@@ -35,5 +35,11 @@ jobs:
       - name: Lint benchmark runner
         run: cargo clippy --manifest-path benchmark/core/Cargo.toml --all-targets --release -- -D warnings
 
+      - name: Check benchmark runner formatting
+        run: cargo fmt --manifest-path benchmark/core/Cargo.toml -- --check
+
+      - name: Test benchmark runner
+        run: cargo test --manifest-path benchmark/core/Cargo.toml --release
+
       - name: Compile benchmark runner
         run: cargo check --manifest-path benchmark/core/Cargo.toml --release
