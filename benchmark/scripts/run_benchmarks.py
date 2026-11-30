@@ -40,9 +40,60 @@ def _read_string_property(body: str, property_name: str, *, required: bool) -> s
     return value.strip()
 
 
+def strip_typescript_comments(source_text: str) -> str:
+    """Remove TypeScript comments without touching comment-like text in strings."""
+    output: list[str] = []
+    index = 0
+    quote: str | None = None
+    escaped = False
+
+    while index < len(source_text):
+        char = source_text[index]
+        next_char = source_text[index + 1] if index + 1 < len(source_text) else ""
+
+        if quote is not None:
+            output.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            index += 1
+            continue
+
+        if char in ('"', "'", "`"):
+            quote = char
+            output.append(char)
+            index += 1
+            continue
+
+        if char == "/" and next_char == "/":
+            index += 2
+            while index < len(source_text) and source_text[index] not in "\\r\\n":
+                index += 1
+            continue
+
+        if char == "/" and next_char == "*":
+            index += 2
+            while index < len(source_text):
+                if source_text[index] == "*" and index + 1 < len(source_text) and source_text[index + 1] == "/":
+                    index += 2
+                    break
+                if source_text[index] in "\\r\\n":
+                    output.append(source_text[index])
+                index += 1
+            continue
+
+        output.append(char)
+        index += 1
+
+    return "".join(output)
+
+
 def parse_benchmark_files(source_text: str) -> list[dict[str, str | None]]:
     """Parse flat BENCHMARK_FILES object literals using JSON-compatible strings."""
-    array_match = ARRAY_PATTERN.search(source_text)
+    array_match = ARRAY_PATTERN.search(strip_typescript_comments(source_text))
     if not array_match:
         raise ValueError("Could not find export const BENCHMARK_FILES = [ ... ] as const in _sources.ts.")
 
