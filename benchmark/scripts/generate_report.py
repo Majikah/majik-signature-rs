@@ -13,6 +13,7 @@ from typing import Any
 
 MIB = 1024 * 1024
 FENCE = chr(96) * 3
+INLINE = chr(96)
 
 
 def format_bytes(value: int | float | None) -> str:
@@ -123,11 +124,91 @@ def mermaid_chart(title: str, labels: list[str], values: list[float], axis_label
     )
 
 
+def system_profile_section(system: dict[str, Any]) -> list[str]:
+    cpu = system.get("cpu") or {}
+    memory = system.get("memory") or {}
+    lines = [
+        "## System and hardware profile",
+        "",
+        f"- **Profile captured:** {markdown_cell(system.get('captured_at_utc'))}",
+        f"- **Host:** {markdown_cell(system.get('host_name'))}",
+        f"- **Operating system:** {markdown_cell(system.get('operating_system'))}",
+        f"- **OS version:** {markdown_cell(system.get('os_version'))}",
+        f"- **Kernel:** {markdown_cell(system.get('kernel_version'))}",
+        f"- **Architecture:** {markdown_cell(system.get('architecture'))}",
+        f"- **Rust compiler:** {markdown_cell(system.get('rust_version'))}",
+        "",
+        "### CPU",
+        "",
+        "| Attribute | Recorded value |",
+        "|---|---|",
+        f"| Model / brand | {markdown_cell(cpu.get('brand'))} |",
+        f"| Vendor ID | {markdown_cell(cpu.get('vendor_id'))} |",
+        f"| Physical cores | {markdown_cell(cpu.get('physical_cores'))} |",
+        f"| Logical threads | {markdown_cell(cpu.get('logical_threads'))} |",
+        f"| Reported frequency | {cpu.get('reported_frequency_mhz') or 'n/a'} MHz |",
+        "",
+        "### RAM and swap",
+        "",
+        "| Metric | Amount |",
+        "|---|---:|",
+        f"| Installed RAM | {format_bytes(memory.get('total_bytes'))} |",
+        f"| Available RAM at capture | {format_bytes(memory.get('available_bytes'))} |",
+        f"| Used RAM at capture | {format_bytes(memory.get('used_bytes'))} |",
+        f"| Free RAM at capture | {format_bytes(memory.get('free_bytes'))} |",
+        f"| Total swap | {format_bytes(memory.get('swap_total_bytes'))} |",
+        f"| Used swap | {format_bytes(memory.get('swap_used_bytes'))} |",
+        f"| Free swap | {format_bytes(memory.get('swap_free_bytes'))} |",
+        "",
+        "Available/used memory is a system snapshot captured before benchmark operations. It is not a per-operation memory trace; per-process RSS and CPU are measured separately for each operation.",
+        "",
+        "### GPU devices",
+        "",
+    ]
+
+    gpus = system.get("gpus") or []
+    if gpus:
+        lines.extend(
+            [
+                "| GPU | Vendor | Driver | Dedicated total | Dedicated free | Dedicated used | Shared memory | Detection source |",
+                "|---|---|---|---:|---:|---:|---:|---|",
+            ]
+        )
+        for gpu in gpus:
+            lines.append(
+                f"| {markdown_cell(gpu.get('name'))} "
+                f"| {markdown_cell(gpu.get('vendor'))} "
+                f"| {markdown_cell(gpu.get('driver_version'))} "
+                f"| {format_bytes(gpu.get('dedicated_memory_total_bytes'))} "
+                f"| {format_bytes(gpu.get('dedicated_memory_free_bytes'))} "
+                f"| {format_bytes(gpu.get('dedicated_memory_used_bytes'))} "
+                f"| {format_bytes(gpu.get('shared_memory_bytes'))} "
+                f"| {markdown_cell(gpu.get('detection_source'))} |"
+            )
+    else:
+        lines.append("No GPU details were detected by the available platform utilities.")
+        lines.append("")
+
+    notes = system.get("gpu_detection_notes") or []
+    if notes:
+        lines.extend(["", "**GPU detection notes**", ""])
+        lines.extend(f"- {note}" for note in notes)
+
+    lines.extend(
+        [
+            "",
+            "GPU data is best-effort platform metadata. Some systems expose only a GPU name/vendor; VRAM and driver fields may be unavailable. A missing GPU entry does not prove the machine has no GPU.",
+            "",
+        ]
+    )
+    return lines
+
+
 def markdown_report(data: dict[str, Any], json_path: Path) -> str:
-    machine = data.get("machine", {})
-    configuration = data.get("configuration", {})
-    results = data.get("results", [])
-    inputs = data.get("inputs", [])
+    system = data.get("system_profile") or {}
+    configuration = data.get("configuration") or {}
+    results = data.get("results") or []
+    inputs = data.get("inputs") or []
     grouped = aggregate_results(results)
     input_by_name = {item.get("name"): item for item in inputs}
 
@@ -143,7 +224,7 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
         "",
         f"> Generated: {data.get('generated_at_utc', 'unknown')}  ",
         f"> Benchmark runner: {data.get('benchmark_version', 'unknown')}  ",
-        f"> Raw machine-readable data: {json_path.name}",
+        f"> Raw machine-readable data: {INLINE}{json_path.name}{INLINE}",
         "",
         "## Executive summary",
         "",
@@ -157,25 +238,19 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
         f"- **Total bytes processed across all operation records:** {format_bytes(total_bytes)}",
         f"- **Ephemeral key setup (outside measured operations):** {format_duration(data.get('key_setup_duration_ms'))}",
         "",
-        "This report is generated exclusively from the recorded JSON dataset. Names, formats, file sizes, charts, and comparison sections are derived from the actual configured files and completed measurements.",
+        "This report is generated exclusively from the recorded JSON dataset. Names, formats, sizes, hardware details, charts and comparison sections are derived from the actual run.",
         "",
-        "## Test machine",
-        "",
-        "| Attribute | Recorded value |",
-        "|---|---|",
-        f"| Host | {markdown_cell(machine.get('host_name'))} |",
-        f"| Operating system | {markdown_cell(machine.get('operating_system'))} |",
-        f"| Architecture | {markdown_cell(machine.get('architecture'))} |",
-        f"| CPU | {markdown_cell(machine.get('cpu_model'))} |",
-        f"| Logical CPUs | {markdown_cell(machine.get('logical_cpu_count'))} |",
-        f"| Installed memory | {format_bytes(machine.get('total_memory_bytes'))} |",
-        f"| Storage description | {markdown_cell(machine.get('storage_description') or 'not supplied')} |",
-        "",
-        "## Actual input files",
-        "",
-        "| Configured name | Actual file | Detected format | Detection method | Actual size |",
-        "|---|---|---|---|---:|",
     ]
+
+    lines.extend(system_profile_section(system))
+    lines.extend(
+        [
+            "## Actual input files",
+            "",
+            "| Configured name | Actual file | Detected format | Detection method | Actual size |",
+            "|---|---|---|---|---:|",
+        ]
+    )
 
     for item in inputs:
         format_value = item.get("format") or "unknown"
@@ -187,18 +262,17 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
             f"| {format_bytes(item.get('file_size_bytes'))} |"
         )
 
-    quote = chr(96)
     lines.extend(["", "### Source paths", ""])
     for item in inputs:
         lines.append(
             f"- **{markdown_cell(item.get('name'))}:** "
-            f"{quote}{item.get('source', 'n/a')}{quote}"
+            f"{INLINE}{item.get('source', 'n/a')}{INLINE}"
         )
 
     lines.extend(
         [
             "",
-            "The configured name is a display label only. The actual file name, byte size, and effective format are detected and recorded by the Rust runner. An explicitly configured format takes precedence; otherwise the runner probes the file header and then falls back to the extension.",
+            "The configured name is a display label only. The actual file name, byte size and effective format are determined and recorded by the runner. An explicitly configured format takes precedence; otherwise the runner probes the file header and then falls back to the extension.",
             "",
             "## Throughput and resource comparison",
             "",
@@ -268,7 +342,12 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
                 [
                     "**Throughput by chunk size**",
                     "",
-                    mermaid_chart(f"{display_name} — {operation} throughput", labels, throughput_values, "MiB/s"),
+                    mermaid_chart(
+                        f"{display_name} — {operation} throughput",
+                        labels,
+                        throughput_values,
+                        "MiB/s",
+                    ),
                     "",
                 ]
             )
@@ -280,7 +359,12 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
                 [
                     "**Peak process resident memory by chunk size**",
                     "",
-                    mermaid_chart(f"{display_name} — {operation} peak RSS", labels, memory_values, "MiB"),
+                    mermaid_chart(
+                        f"{display_name} — {operation} peak RSS",
+                        labels,
+                        memory_values,
+                        "MiB",
+                    ),
                     "",
                 ]
             )
@@ -303,12 +387,11 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
         ]
     )
 
-    for note in data.get("notes", []):
-        lines.append(f"- {note}")
-
+    lines.extend(f"- {note}" for note in data.get("notes", []))
     lines.extend(
         [
             "- Format detection is a metadata probe performed before timed benchmark operations. It reads up to 64 KiB from the beginning of each file and does not alter the source.",
+            "- System-profile CPU, RAM and GPU details are captured once before the run; process RSS/CPU metrics are sampled separately during each measured operation.",
             "- Filesystem cache state is OS-managed and is not forcibly cleared. The operation order can make later passes warmer than earlier passes.",
             "- The core reader benchmark measures raw-content APIs. It does not establish performance for format-specific embedded-container rewriting, archive processing, file output writing, desktop file staging, Tauri IPC, WebView work, or Magika/YARA scanning.",
             "- A sign or verify duration is not a pure cryptographic-only duration because it includes a full reader hashing pass. The independent hash run is a comparison baseline, not a precise subtractive decomposition.",
