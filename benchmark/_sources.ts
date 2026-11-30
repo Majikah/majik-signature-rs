@@ -20,5 +20,24 @@
  * requiring Node.js or a TypeScript runtime. Keep source/name/format as
  * ordinary quoted string properties.
  */
-export const BENCHMARK_FILES = [
+
+interface SourceFile {
+  source: string;
+  name: string;
+  format?: string;
+}
+
+export const BENCHMARK_FILES: SourceFile[] = [
+  {
+    name: "5GB File",
+    source: "D:/[DUMP]/COMP_MajikSignature_Trailer.mov",
+  },
+  {
+    name: "2GB File",
+    source: "C:/PROJECT FILES/Majikah/Marketing and Promo/Majik Signature/Hero Trailer/Majikah_MajikSignature_HeroTrailer_v2_4k.mov",
+  },
+  {
+    name: "150 MB",
+    source: "C:/PROJECT FILES/Majikah/Marketing and Promo/Majik Signature/Reels/1_TrailerCuts/COMP_MajikSignature_Reel_1_UniversalFileSigning.mov"
+  }
 ] as const;
