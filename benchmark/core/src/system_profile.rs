@@ -33,9 +33,8 @@ pub fn collect_system_profile() -> SystemProfile {
         swap_free_bytes: system.free_swap(),
     };
 
-    let host_name = System::host_name()
-        .or_else(|| env::var("COMPUTERNAME").ok())
-        .or_else(|| env::var("HOSTNAME").ok());
+    let host_name =
+        System::host_name().or_else(|| env::var("COMPUTERNAME").ok()).or_else(|| env::var("HOSTNAME").ok());
 
     let mut gpus = detect_nvidia_smi();
     #[allow(unused_variables)]
@@ -158,23 +157,26 @@ fn detect_nvidia_smi() -> Vec<GpuProfile> {
         return Vec::new();
     };
 
-    output.lines().filter_map(|line| {
-        let columns: Vec<&str> = line.splitn(5, ',').map(str::trim).collect();
-        if columns.is_empty() || columns[0].is_empty() {
-            return None;
-        }
-        let value = |index: usize| columns.get(index).copied().unwrap_or("N/A");
-        Some(GpuProfile {
-            name: columns[0].to_string(),
-            vendor: Some("NVIDIA".to_string()),
-            driver_version: non_na(value(4)),
-            dedicated_memory_total_bytes: parse_csv_memory_mib(value(1)),
-            dedicated_memory_free_bytes: parse_csv_memory_mib(value(2)),
-            dedicated_memory_used_bytes: parse_csv_memory_mib(value(3)),
-            shared_memory_bytes: None,
-            detection_source: "nvidia-smi".to_string(),
+    output
+        .lines()
+        .filter_map(|line| {
+            let columns: Vec<&str> = line.splitn(5, ',').map(str::trim).collect();
+            if columns.is_empty() || columns[0].is_empty() {
+                return None;
+            }
+            let value = |index: usize| columns.get(index).copied().unwrap_or("N/A");
+            Some(GpuProfile {
+                name: columns[0].to_string(),
+                vendor: Some("NVIDIA".to_string()),
+                driver_version: non_na(value(4)),
+                dedicated_memory_total_bytes: parse_csv_memory_mib(value(1)),
+                dedicated_memory_free_bytes: parse_csv_memory_mib(value(2)),
+                dedicated_memory_used_bytes: parse_csv_memory_mib(value(3)),
+                shared_memory_bytes: None,
+                detection_source: "nvidia-smi".to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 #[cfg(target_os = "windows")]
@@ -189,8 +191,9 @@ fn detect_windows_gpus() -> Vec<GpuProfile> {
         "ConvertTo-Json -InputObject @($items) -Compress"
     );
 
-    let Some(output) = command_output("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
-        .or_else(|| command_output("pwsh.exe", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT]))
+    let Some(output) =
+        command_output("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+            .or_else(|| command_output("pwsh.exe", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT]))
     else {
         return Vec::new();
     };
@@ -198,31 +201,34 @@ fn detect_windows_gpus() -> Vec<GpuProfile> {
     let Ok(value) = serde_json::from_str::<Value>(&output) else {
         return Vec::new();
     };
-    let entries: Vec<&Value> = value.as_array()
-        .map(|items| items.iter().collect())
-        .unwrap_or_else(|| vec![&value]);
+    let entries: Vec<&Value> =
+        value.as_array().map(|items| items.iter().collect()).unwrap_or_else(|| vec![&value]);
 
-    entries.into_iter().filter_map(|item| {
-        let name = item.get("name")?.as_str()?.trim();
-        if name.is_empty() {
-            return None;
-        }
-        // Win32_VideoController.AdapterRAM is 32-bit; avoid reporting capped values.
-        let adapter_ram = item.get("adapter_ram_bytes")
-            .and_then(parse_unsigned)
-            .filter(|value| *value > 0 && *value < u32::MAX as u64);
+    entries
+        .into_iter()
+        .filter_map(|item| {
+            let name = item.get("name")?.as_str()?.trim();
+            if name.is_empty() {
+                return None;
+            }
+            // Win32_VideoController.AdapterRAM is 32-bit; avoid reporting capped values.
+            let adapter_ram = item
+                .get("adapter_ram_bytes")
+                .and_then(parse_unsigned)
+                .filter(|value| *value > 0 && *value < u32::MAX as u64);
 
-        Some(GpuProfile {
-            name: name.to_string(),
-            vendor: item.get("vendor").and_then(Value::as_str).and_then(non_na),
-            driver_version: item.get("driver_version").and_then(Value::as_str).and_then(non_na),
-            dedicated_memory_total_bytes: adapter_ram,
-            dedicated_memory_free_bytes: None,
-            dedicated_memory_used_bytes: None,
-            shared_memory_bytes: None,
-            detection_source: "Windows Win32_VideoController (PowerShell/CIM)".to_string(),
+            Some(GpuProfile {
+                name: name.to_string(),
+                vendor: item.get("vendor").and_then(Value::as_str).and_then(non_na),
+                driver_version: item.get("driver_version").and_then(Value::as_str).and_then(non_na),
+                dedicated_memory_total_bytes: adapter_ram,
+                dedicated_memory_free_bytes: None,
+                dedicated_memory_used_bytes: None,
+                shared_memory_bytes: None,
+                detection_source: "Windows Win32_VideoController (PowerShell/CIM)".to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -231,46 +237,47 @@ fn detect_linux_gpus() -> Vec<GpuProfile> {
         return Vec::new();
     };
 
-    output.split("\n\n").filter_map(|block| {
-        let mut class = String::new();
-        let mut vendor = None;
-        let mut device = None;
-        for line in block.lines() {
-            if let Some((key, value)) = line.split_once(':') {
-                let value = value.trim();
-                match key.trim() {
-                    "Class" => class = value.to_string(),
-                    "Vendor" => vendor = non_na(value),
-                    "Device" => device = non_na(value),
-                    _ => {}
+    output
+        .split("\n\n")
+        .filter_map(|block| {
+            let mut class = String::new();
+            let mut vendor = None;
+            let mut device = None;
+            for line in block.lines() {
+                if let Some((key, value)) = line.split_once(':') {
+                    let value = value.trim();
+                    match key.trim() {
+                        "Class" => class = value.to_string(),
+                        "Vendor" => vendor = non_na(value),
+                        "Device" => device = non_na(value),
+                        _ => {}
+                    }
                 }
             }
-        }
 
-        let normalized_class = class.to_ascii_lowercase();
-        if !normalized_class.contains("vga")
-            && !normalized_class.contains("3d")
-            && !normalized_class.contains("display")
-        {
-            return None;
-        }
+            let normalized_class = class.to_ascii_lowercase();
+            if !normalized_class.contains("vga")
+                && !normalized_class.contains("3d")
+                && !normalized_class.contains("display")
+            {
+                return None;
+            }
 
-        let device_name = device?;
-        let name = vendor.as_ref()
-            .map(|value| format!("{value} {device_name}"))
-            .unwrap_or(device_name);
+            let device_name = device?;
+            let name = vendor.as_ref().map(|value| format!("{value} {device_name}")).unwrap_or(device_name);
 
-        Some(GpuProfile {
-            name,
-            vendor,
-            driver_version: None,
-            dedicated_memory_total_bytes: None,
-            dedicated_memory_free_bytes: None,
-            dedicated_memory_used_bytes: None,
-            shared_memory_bytes: None,
-            detection_source: "lspci".to_string(),
+            Some(GpuProfile {
+                name,
+                vendor,
+                driver_version: None,
+                dedicated_memory_total_bytes: None,
+                dedicated_memory_free_bytes: None,
+                dedicated_memory_used_bytes: None,
+                shared_memory_bytes: None,
+                detection_source: "lspci".to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 #[cfg(target_os = "macos")]
@@ -282,15 +289,13 @@ fn detect_macos_gpus() -> Vec<GpuProfile> {
         return Vec::new();
     };
 
-    value.get("SPDisplaysDataType")
+    value
+        .get("SPDisplaysDataType")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|item| {
-            let name = item.get("sppci_model")
-                .or_else(|| item.get("_name"))
-                .and_then(Value::as_str)?
-                .trim();
+            let name = item.get("sppci_model").or_else(|| item.get("_name")).and_then(Value::as_str)?.trim();
             if name.is_empty() {
                 return None;
             }
@@ -298,7 +303,8 @@ fn detect_macos_gpus() -> Vec<GpuProfile> {
             let vendor = item.get("spdisplays_vendor").and_then(Value::as_str).and_then(non_na);
             let driver = item.get("spdisplays_driver").and_then(Value::as_str).and_then(non_na);
             let total = item.get("spdisplays_vram").and_then(Value::as_str).and_then(parse_human_memory);
-            let shared = item.get("spdisplays_vram_shared").and_then(Value::as_str).and_then(parse_human_memory);
+            let shared =
+                item.get("spdisplays_vram_shared").and_then(Value::as_str).and_then(parse_human_memory);
 
             Some(GpuProfile {
                 name: name.to_string(),
@@ -329,4 +335,3 @@ fn parse_human_memory(value: &str) -> Option<u64> {
     };
     (amount >= 0.0).then_some((amount * multiplier) as u64)
 }
-

@@ -35,11 +35,7 @@ pub fn resolve_file_format(path: &Path, configured: Option<&str>) -> io::Result<
         .map(normalize_format);
 
     Ok(FileFormatInfo {
-        detected_by: if extension.is_some() {
-            "file_extension".to_string()
-        } else {
-            "unknown".to_string()
-        },
+        detected_by: if extension.is_some() { "file_extension".to_string() } else { "unknown".to_string() },
         format: extension,
     })
 }
@@ -113,10 +109,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temporary_file(extension: &str) -> std::path::PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
         std::env::temp_dir().join(format!("majik-benchmark-format-{unique}.{extension}"))
     }
 

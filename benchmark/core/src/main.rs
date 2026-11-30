@@ -111,11 +111,16 @@ fn parse_sources(
 
         let path = PathBuf::from(raw_path);
         if !path.is_file() {
-            return Err(invalid_input(format!("Input file does not exist or is not a file: {}", path.display())).into());
+            return Err(invalid_input(format!(
+                "Input file does not exist or is not a file: {}",
+                path.display()
+            ))
+            .into());
         }
         let metadata = fs::metadata(&path)?;
         let canonical_path = path.canonicalize()?;
-        let format_info = resolve_file_format(&canonical_path, configured_formats.get(name).map(String::as_str))?;
+        let format_info =
+            resolve_file_format(&canonical_path, configured_formats.get(name).map(String::as_str))?;
 
         sources.push(InputSource {
             name: name.to_string(),
@@ -130,7 +135,8 @@ fn parse_sources(
         if !names.contains(name) {
             return Err(invalid_input(format!(
                 "Format override '{name}' does not match any configured --input NAME=PATH."
-            )).into());
+            ))
+            .into());
         }
     }
 
@@ -150,7 +156,8 @@ fn parse_chunk_sizes(raw: &str) -> Result<Vec<usize>, Box<dyn Error>> {
         if !(64 * 1024..=64 * 1024 * 1024).contains(&value) {
             return Err(invalid_input(format!(
                 "Chunk size {value} is outside the supported 65536–67108864 byte range."
-            )).into());
+            ))
+            .into());
         }
         if !values.contains(&value) {
             values.push(value);
@@ -171,7 +178,8 @@ fn parse_operations(raw: &str) -> Result<Vec<String>, Box<dyn Error>> {
         if !allowed.contains(&value) {
             return Err(invalid_input(format!(
                 "Unknown operation '{value}'. Allowed operations: read,hash,sign,verify."
-            )).into());
+            ))
+            .into());
         }
         if !operations.iter().any(|item| item == value) {
             operations.push(value.to_string());
@@ -181,10 +189,11 @@ fn parse_operations(raw: &str) -> Result<Vec<String>, Box<dyn Error>> {
     if operations.is_empty() {
         return Err(invalid_input("At least one operation is required.").into());
     }
-    if operations.iter().any(|item| item == "verify")
-        && !operations.iter().any(|item| item == "sign")
-    {
-        return Err(invalid_input("The verify operation requires sign in the same run to create its test signature.").into());
+    if operations.iter().any(|item| item == "verify") && !operations.iter().any(|item| item == "sign") {
+        return Err(invalid_input(
+            "The verify operation requires sign in the same run to create its test signature.",
+        )
+        .into());
     }
 
     Ok(operations)
@@ -242,22 +251,29 @@ fn run() -> Result<(), Box<dyn Error>> {
 
         for chunk_size in &chunk_sizes {
             for repeat_index in 1..=cli.repeat {
-                eprintln!(
-                    "  chunk={} bytes | repetition {}/{}",
-                    chunk_size, repeat_index, cli.repeat
-                );
+                eprintln!("  chunk={} bytes | repetition {}/{}", chunk_size, repeat_index, cli.repeat);
 
                 if operation_set.contains("read") {
                     results.push(measure_read(
-                        &source.name, &source.path, source.size_bytes, source.format.as_deref(),
-                        &source.format_detection, *chunk_size, repeat_index,
+                        &source.name,
+                        &source.path,
+                        source.size_bytes,
+                        source.format.as_deref(),
+                        &source.format_detection,
+                        *chunk_size,
+                        repeat_index,
                     )?);
                 }
 
                 if operation_set.contains("hash") {
                     results.push(measure_hash(
-                        &source.name, &source.path, source.size_bytes, source.format.as_deref(),
-                        &source.format_detection, *chunk_size, repeat_index,
+                        &source.name,
+                        &source.path,
+                        source.size_bytes,
+                        source.format.as_deref(),
+                        &source.format_detection,
+                        *chunk_size,
+                        repeat_index,
                     )?);
                 }
 

@@ -46,9 +46,8 @@ impl ResourceSampler {
 
         let thread_stop = Arc::clone(&stop);
         let thread_samples = Arc::clone(&samples);
-        let worker = thread::Builder::new()
-            .name("majik-benchmark-resource-sampler".into())
-            .spawn(move || {
+        let worker =
+            thread::Builder::new().name("majik-benchmark-resource-sampler".into()).spawn(move || {
                 let mut system = System::new();
                 while !thread_stop.load(Ordering::Relaxed) {
                     system.refresh_process(pid);
@@ -67,11 +66,7 @@ impl ResourceSampler {
                 }
             })?;
 
-        Ok(Self {
-            stop,
-            samples,
-            worker: Some(worker),
-        })
+        Ok(Self { stop, samples, worker: Some(worker) })
     }
 
     pub fn finish(mut self) -> ResourceSummary {
@@ -87,11 +82,7 @@ impl ResourceSampler {
                 (value.sum_rss_bytes / value.sample_count as u128) as u64
             };
             let cpu_samples = value.sample_count.saturating_sub(1);
-            let average_cpu = if cpu_samples == 0 {
-                0.0
-            } else {
-                value.sum_cpu_percent / cpu_samples as f64
-            };
+            let average_cpu = if cpu_samples == 0 { 0.0 } else { value.sum_cpu_percent / cpu_samples as f64 };
 
             ResourceSummary {
                 initial_rss_bytes: value.initial_rss_bytes,

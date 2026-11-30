@@ -5,8 +5,7 @@ use std::time::Instant;
 
 use majik_key::MajikKey;
 use majik_signature::{
-    hash_reader, MajikSignature, MajikSignerPublicKeys, StreamingHashOptions,
-    StreamingHashProgress,
+    hash_reader, MajikSignature, MajikSignerPublicKeys, StreamingHashOptions, StreamingHashProgress,
 };
 
 use crate::metrics::ResourceSampler;
@@ -24,11 +23,7 @@ fn latency_summary(values: &[f64]) -> LatencySummary {
         sorted[index.saturating_sub(1).min(sorted.len() - 1)]
     };
 
-    LatencySummary {
-        p50: Some(quantile(50.0)),
-        p95: Some(quantile(95.0)),
-        maximum: sorted.last().copied(),
-    }
+    LatencySummary { p50: Some(quantile(50.0)), p95: Some(quantile(95.0)), maximum: sorted.last().copied() }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -51,11 +46,7 @@ fn build_result(
     hash_strategy: Option<String>,
 ) -> OperationResult {
     let seconds = elapsed_ms / 1000.0;
-    let throughput = if seconds > 0.0 {
-        bytes_processed as f64 / seconds
-    } else {
-        0.0
-    };
+    let throughput = if seconds > 0.0 { bytes_processed as f64 / seconds } else { 0.0 };
 
     OperationResult {
         input_name: input_name.to_string(),
@@ -118,8 +109,22 @@ pub fn measure_read(
     }
 
     Ok(build_result(
-        input_name, path, file_size_bytes, format, format_detection, "read", chunk_size, repeat_index,
-        bytes_processed, elapsed_ms, &latencies, resources, true, None, None, None,
+        input_name,
+        path,
+        file_size_bytes,
+        format,
+        format_detection,
+        "read",
+        chunk_size,
+        repeat_index,
+        bytes_processed,
+        elapsed_ms,
+        &latencies,
+        resources,
+        true,
+        None,
+        None,
+        None,
     ))
 }
 
@@ -160,8 +165,21 @@ pub fn measure_hash(
     let success = result.bytes_processed == file_size_bytes;
 
     Ok(build_result(
-        input_name, path, file_size_bytes, format, format_detection, "hash", chunk_size, repeat_index,
-        result.bytes_processed, elapsed_ms, &latencies, resources, success, None, None,
+        input_name,
+        path,
+        file_size_bytes,
+        format,
+        format_detection,
+        "hash",
+        chunk_size,
+        repeat_index,
+        result.bytes_processed,
+        elapsed_ms,
+        &latencies,
+        resources,
+        success,
+        None,
+        None,
         Some(format!("{:?}", result.strategy)),
     ))
 }
@@ -205,8 +223,22 @@ pub fn measure_sign(
     let success = !signature.content_hash().is_empty();
 
     let result = build_result(
-        input_name, path, file_size_bytes, format, format_detection, "sign", chunk_size, repeat_index,
-        file_size_bytes, elapsed_ms, &latencies, resources, success, None, Some(metadata_bytes), None,
+        input_name,
+        path,
+        file_size_bytes,
+        format,
+        format_detection,
+        "sign",
+        chunk_size,
+        repeat_index,
+        file_size_bytes,
+        elapsed_ms,
+        &latencies,
+        resources,
+        success,
+        None,
+        Some(metadata_bytes),
+        None,
     );
     Ok((result, signature))
 }
@@ -242,9 +274,7 @@ pub fn measure_verify(
             on_progress: Some(&mut on_progress),
             ..StreamingHashOptions::default()
         };
-        MajikSignature::verify_reader_with_options(
-            &mut file, signature, public_keys, None, &mut options,
-        )?
+        MajikSignature::verify_reader_with_options(&mut file, signature, public_keys, None, &mut options)?
     };
 
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -252,7 +282,21 @@ pub fn measure_verify(
     let valid = verification.valid;
 
     Ok(build_result(
-        input_name, path, file_size_bytes, format, format_detection, "verify", chunk_size, repeat_index,
-        file_size_bytes, elapsed_ms, &latencies, resources, valid, Some(valid), None, None,
+        input_name,
+        path,
+        file_size_bytes,
+        format,
+        format_detection,
+        "verify",
+        chunk_size,
+        repeat_index,
+        file_size_bytes,
+        elapsed_ms,
+        &latencies,
+        resources,
+        valid,
+        Some(valid),
+        None,
+        None,
     ))
 }
