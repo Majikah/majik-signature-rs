@@ -1,27 +1,21 @@
 /**
- * Local input files for the Majik Signature core performance lab.
+ * Add one object for every real file you want the core benchmark to process.
  *
- * Replace the empty strings with absolute paths to real files on your machine.
- * Forward slashes work on Windows too, e.g. "D:/Benchmark Files/video-10gb.mp4".
+ * source is a local file path. name is the report label. format is optional:
+ * - when supplied, it is used as the explicit format label;
+ * - otherwise the Rust runner inspects the file header for a known signature;
+ * - if the header is not recognized, the file extension is used as a fallback.
  *
- * The Python runner reads the named string constants below directly. Keep each
- * value as a plain double-quoted string so it remains easy to parse without a
- * TypeScript runtime. The exported array is also convenient for future TS tools.
+ * Prefer forward slashes on Windows, for example:
+ * D:/Benchmark Files/video-10gb.mp4
+ *
+ * The Python orchestrator reads this flat TypeScript configuration without
+ * requiring Node.js or a TypeScript runtime.
  */
-export const BENCHMARK_FILE_100MB = "";
-export const BENCHMARK_FILE_500MB = "";
-export const BENCHMARK_FILE_1GB = "";
-export const BENCHMARK_FILE_5GB = "";
-export const BENCHMARK_FILE_10GB = "";
-export const BENCHMARK_FILE_25GB = "";
-export const BENCHMARK_FILE_50GB = "";
-
-export const BENCHMARK_SOURCES = [
-  { label: "100 MB", path: BENCHMARK_FILE_100MB },
-  { label: "500 MB", path: BENCHMARK_FILE_500MB },
-  { label: "1 GB", path: BENCHMARK_FILE_1GB },
-  { label: "5 GB", path: BENCHMARK_FILE_5GB },
-  { label: "10 GB", path: BENCHMARK_FILE_10GB },
-  { label: "25 GB", path: BENCHMARK_FILE_25GB },
-  { label: "50 GB", path: BENCHMARK_FILE_50GB },
+export const BENCHMARK_FILES = [
+  // {
+  //   source: "D:/Benchmark Files/video-10gb.mp4",
+  //   name: "10 GB MP4 sample",
+  //   format: "mp4", // Optional; omit to detect from content, then extension.
+  // },
 ] as const;
