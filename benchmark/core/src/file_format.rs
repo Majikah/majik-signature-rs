@@ -67,10 +67,10 @@ fn detect_content_format(header: &[u8]) -> Option<&'static str> {
     if header.starts_with(b"ID3") {
         return Some("mp3");
     }
-    if header.starts_with(b"RIFF") && header.get(8..12).is_some_and(|bytes| bytes == b"WAVE") {
+    if header.starts_with(b"RIFF") && header.get(8..12).is_some_and(|bytes| bytes == &b"WAVE"[..]) {
         return Some("wav");
     }
-    if header.starts_with(b"RIFF") && header.get(8..12).is_some_and(|bytes| bytes == b"WEBP") {
+    if header.starts_with(b"RIFF") && header.get(8..12).is_some_and(|bytes| bytes == &b"WEBP"[..]) {
         return Some("webp");
     }
     if header.starts_with(b"BM") {
@@ -82,7 +82,7 @@ fn detect_content_format(header: &[u8]) -> Option<&'static str> {
     if header.starts_with(b"\x1a\x45\xdf\xa3") {
         return Some("mkv");
     }
-    if header.len() >= 8 && header.get(4..8).is_some_and(|bytes| bytes == b"ftyp") {
+    if header.len() >= 8 && header.get(4..8).is_some_and(|bytes| bytes == &b"ftyp"[..]) {
         return Some("mp4");
     }
     if header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06") {
@@ -97,7 +97,7 @@ fn detect_content_format(header: &[u8]) -> Option<&'static str> {
     if header.starts_with(b"Rar!\x1a\x07") {
         return Some("rar");
     }
-    if header.len() >= 262 && header.get(257..262).is_some_and(|bytes| bytes == b"ustar") {
+    if header.len() >= 262 && header.get(257..262).is_some_and(|bytes| bytes == &b"ustar"[..]) {
         return Some("tar");
     }
     if header.starts_with(b"SQLite format 3\0") {
