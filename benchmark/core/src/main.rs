@@ -1,8 +1,10 @@
+mod file_format;
 mod metrics;
 mod models;
 mod operations;
+mod system_profile;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fs;
 use std::io;
@@ -14,9 +16,11 @@ use clap::Parser;
 use majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
 use majik_signature::MajikSignature;
 
-use metrics::{collect_machine_info, RESOURCE_SAMPLING_INTERVAL_MS};
+use file_format::resolve_file_format;
+use metrics::RESOURCE_SAMPLING_INTERVAL_MS;
 use models::{BenchmarkReport, InputInfo, RunConfiguration};
 use operations::{measure_hash, measure_read, measure_sign, measure_verify};
+use system_profile::collect_system_profile;
 
 const DEFAULT_CHUNK_SIZES: &str = "65536,262144,1048576,4194304,16777216,67108864";
 const BENCHMARK_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -27,9 +31,13 @@ const BENCHMARK_VERSION: &str = env!("CARGO_PKG_VERSION");
     about = "Run opt-in, real-file streaming benchmarks against the Majik Signature Rust core."
 )]
 struct Cli {
-    /// Repeat for each source: --input LABEL=ABSOLUTE_FILE_PATH
-    #[arg(long = "input", value_name = "LABEL=PATH", required = true)]
+    /// Repeat for each source: --input NAME=ABSOLUTE_FILE_PATH
+    #[arg(long = "input", value_name = "NAME=PATH", required = true)]
     inputs: Vec<String>,
+
+    /// Optional format overrides: --format NAME=mp4. Otherwise detect content, then extension.
+    #[arg(long = "format", value_name = "NAME=FORMAT")]
+    formats: Vec<String>,
 
     /// Comma-separated chunk sizes in bytes (64 KiB through 64 MiB).
     #[arg(long, default_value = DEFAULT_CHUNK_SIZES)]
@@ -50,31 +58,55 @@ struct Cli {
 
 #[derive(Debug)]
 struct InputSource {
-    label: String,
+    name: String,
     path: PathBuf,
     size_bytes: u64,
+    format: Option<String>,
+    format_detection: String,
 }
 
 fn invalid_input(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
 }
 
-fn parse_sources(values: &[String]) -> Result<Vec<InputSource>, Box<dyn Error>> {
+fn parse_formats(values: &[String]) -> Result<HashMap<String, String>, Box<dyn Error>> {
+    let mut formats = HashMap::new();
+    for value in values {
+        let (name, format) = value
+            .split_once('=')
+            .ok_or_else(|| invalid_input(format!("Invalid format '{value}'. Expected NAME=FORMAT.")))?;
+        let name = name.trim();
+        let format = format.trim().trim_start_matches('.').to_ascii_lowercase();
+
+        if name.is_empty() || format.is_empty() {
+            return Err(invalid_input(format!("Format '{value}' has an empty name or format.")).into());
+        }
+        if formats.insert(name.to_string(), format).is_some() {
+            return Err(invalid_input(format!("Duplicate format override for '{name}'.")).into());
+        }
+    }
+    Ok(formats)
+}
+
+fn parse_sources(
+    values: &[String],
+    configured_formats: &HashMap<String, String>,
+) -> Result<Vec<InputSource>, Box<dyn Error>> {
     let mut sources = Vec::with_capacity(values.len());
-    let mut labels = HashSet::new();
+    let mut names = HashSet::new();
 
     for value in values {
-        let (label, raw_path) = value
+        let (name, raw_path) = value
             .split_once('=')
-            .ok_or_else(|| invalid_input(format!("Invalid input '{value}'. Expected LABEL=PATH.")))?;
-        let label = label.trim();
+            .ok_or_else(|| invalid_input(format!("Invalid input '{value}'. Expected NAME=PATH.")))?;
+        let name = name.trim();
         let raw_path = raw_path.trim();
 
-        if label.is_empty() || raw_path.is_empty() {
-            return Err(invalid_input(format!("Input '{value}' has an empty label or path.")).into());
+        if name.is_empty() || raw_path.is_empty() {
+            return Err(invalid_input(format!("Input '{value}' has an empty name or path.")).into());
         }
-        if !labels.insert(label.to_string()) {
-            return Err(invalid_input(format!("Duplicate input label '{label}'.")).into());
+        if !names.insert(name.to_string()) {
+            return Err(invalid_input(format!("Duplicate input name '{name}'.")).into());
         }
 
         let path = PathBuf::from(raw_path);
@@ -83,16 +115,27 @@ fn parse_sources(values: &[String]) -> Result<Vec<InputSource>, Box<dyn Error>> 
         }
         let metadata = fs::metadata(&path)?;
         let canonical_path = path.canonicalize()?;
+        let format_info = resolve_file_format(&canonical_path, configured_formats.get(name).map(String::as_str))?;
 
         sources.push(InputSource {
-            label: label.to_string(),
+            name: name.to_string(),
             path: canonical_path,
             size_bytes: metadata.len(),
+            format: format_info.format,
+            format_detection: format_info.detected_by,
         });
     }
 
+    for name in configured_formats.keys() {
+        if !names.contains(name) {
+            return Err(invalid_input(format!(
+                "Format override '{name}' does not match any configured --input NAME=PATH."
+            )).into());
+        }
+    }
+
     if sources.is_empty() {
-        return Err(invalid_input("At least one --input LABEL=PATH is required.").into());
+        return Err(invalid_input("At least one --input NAME=PATH is required.").into());
     }
 
     Ok(sources)
@@ -153,10 +196,14 @@ fn run() -> Result<(), Box<dyn Error>> {
         return Err(invalid_input("--repeat must be at least 1.").into());
     }
 
-    let sources = parse_sources(&cli.inputs)?;
+    let configured_formats = parse_formats(&cli.formats)?;
+    let sources = parse_sources(&cli.inputs, &configured_formats)?;
     let chunk_sizes = parse_chunk_sizes(&cli.chunk_sizes)?;
     let operations = parse_operations(&cli.operations)?;
     let operation_set: HashSet<String> = operations.iter().cloned().collect();
+
+    eprintln!("Capturing CPU, memory, GPU, and operating-system profile...");
+    let system_profile = collect_system_profile();
 
     eprintln!("Preparing an ephemeral in-memory benchmark signing key...");
     let key_started = Instant::now();
@@ -173,19 +220,23 @@ fn run() -> Result<(), Box<dyn Error>> {
     let inputs: Vec<InputInfo> = sources
         .iter()
         .map(|source| InputInfo {
-            label: source.label.clone(),
+            name: source.name.clone(),
             file_name: source.path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-            source_path: source.path.to_string_lossy().into_owned(),
+            source: source.path.to_string_lossy().into_owned(),
             file_size_bytes: source.size_bytes,
+            format: source.format.clone(),
+            format_detection: source.format_detection.clone(),
         })
         .collect();
 
     let mut results = Vec::new();
     for source in &sources {
         eprintln!(
-            "Input {}: {} bytes ({})",
-            source.label,
+            "Input {}: {} bytes | format={} ({}) | {}",
+            source.name,
             source.size_bytes,
+            source.format.as_deref().unwrap_or("unknown"),
+            source.format_detection,
             source.path.display()
         );
 
@@ -198,20 +249,29 @@ fn run() -> Result<(), Box<dyn Error>> {
 
                 if operation_set.contains("read") {
                     results.push(measure_read(
-                        &source.label, &source.path, source.size_bytes, *chunk_size, repeat_index,
+                        &source.name, &source.path, source.size_bytes, source.format.as_deref(),
+                        &source.format_detection, *chunk_size, repeat_index,
                     )?);
                 }
 
                 if operation_set.contains("hash") {
                     results.push(measure_hash(
-                        &source.label, &source.path, source.size_bytes, *chunk_size, repeat_index,
+                        &source.name, &source.path, source.size_bytes, source.format.as_deref(),
+                        &source.format_detection, *chunk_size, repeat_index,
                     )?);
                 }
 
                 let mut signature = None;
                 if operation_set.contains("sign") {
                     let (result, created_signature) = measure_sign(
-                        &source.label, &source.path, source.size_bytes, *chunk_size, repeat_index, &key,
+                        &source.name,
+                        &source.path,
+                        source.size_bytes,
+                        source.format.as_deref(),
+                        &source.format_detection,
+                        *chunk_size,
+                        repeat_index,
+                        &key,
                     )?;
                     results.push(result);
                     signature = Some(created_signature);
@@ -222,9 +282,11 @@ fn run() -> Result<(), Box<dyn Error>> {
                         invalid_input("Verification requested but no signature was generated.")
                     })?;
                     results.push(measure_verify(
-                        &source.label,
+                        &source.name,
                         &source.path,
                         source.size_bytes,
+                        source.format.as_deref(),
+                        &source.format_detection,
                         *chunk_size,
                         repeat_index,
                         signature,
@@ -236,12 +298,12 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let report = BenchmarkReport {
-        schema_version: 1,
+        schema_version: 2,
         benchmark_name: "Majik Signature Core Performance Lab".to_string(),
         benchmark_version: BENCHMARK_VERSION.to_string(),
         generated_at_utc: Utc::now().to_rfc3339(),
         git_commit: std::env::var("GITHUB_SHA").ok(),
-        machine: collect_machine_info(),
+        system_profile,
         configuration: RunConfiguration {
             operations: operations.clone(),
             chunk_sizes_bytes: chunk_sizes.clone(),
@@ -253,10 +315,12 @@ fn run() -> Result<(), Box<dyn Error>> {
         inputs,
         results,
         notes: vec![
+            "The hardware/system profile is captured once at the start of each benchmark run. GPU discovery uses available vendor/OS utilities and unavailable values remain null or are documented in gpu_detection_notes.".to_string(),
             "The ephemeral benchmark key is generated once before measured operations. Key generation and derivation are reported separately and excluded from per-operation timings.".to_string(),
             "The read operation measures sequential File::read calls. Hash measures file reading plus incremental SHA-256. Sign and verify each include reader hashing plus the corresponding hybrid cryptographic operation.".to_string(),
             "Progress-callback latency for hash, sign, and verify is callback-to-callback elapsed time; it is not an isolated measurement of storage latency or SHA-256 CPU time.".to_string(),
             "The operating system controls filesystem caching. The runner does not flush caches or claim cold-cache measurements; operation order is read, hash, sign, verify.".to_string(),
+            "File format metadata is resolved before timing: explicit format override, then recognized file-content signature, then file extension, then unknown.".to_string(),
             "This core runner does not measure format-aware embedded-container rewriting, output-file writes, Tauri IPC, WebView work, antivirus scanning, or desktop application overhead.".to_string(),
             "Resource metrics are process-level samples taken every 200 ms. Very short operations may have few samples; the initial resident-set measurement is retained as the baseline.".to_string(),
         ],
