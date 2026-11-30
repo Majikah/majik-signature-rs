@@ -104,7 +104,7 @@ impl ResourceSampler {
             }
         });
 
-        snapshot.unwrap_or_else(|_| ResourceSummary {
+        snapshot.unwrap_or(ResourceSummary {
             initial_rss_bytes: 0,
             peak_rss_bytes: 0,
             average_rss_bytes: 0,
