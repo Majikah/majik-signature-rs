@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::env;
 use std::process::Command;
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use serde_json::Value;
 use sysinfo::{CpuExt, System, SystemExt};
 
