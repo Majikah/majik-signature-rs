@@ -3,11 +3,11 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::time::Instant;
 
+use majik_key::MajikKey;
 use majik_signature::{
     hash_reader, MajikSignature, MajikSignerPublicKeys, StreamingHashOptions,
     StreamingHashProgress,
 };
-use majik_key::MajikKey;
 
 use crate::metrics::ResourceSampler;
 use crate::models::{LatencySummary, OperationResult, ResourceSummary};
@@ -32,9 +32,11 @@ fn latency_summary(values: &[f64]) -> LatencySummary {
 }
 
 fn build_result(
-    label: &str,
+    input_name: &str,
     path: &Path,
     file_size_bytes: u64,
+    format: Option<&str>,
+    format_detection: &str,
     operation: &str,
     chunk_size_bytes: usize,
     repeat_index: u32,
@@ -55,10 +57,12 @@ fn build_result(
     };
 
     OperationResult {
-        input_label: label.to_string(),
+        input_name: input_name.to_string(),
         file_name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-        source_path: path.to_string_lossy().into_owned(),
+        source: path.to_string_lossy().into_owned(),
         file_size_bytes,
+        format: format.map(str::to_string),
+        format_detection: format_detection.to_string(),
         operation: operation.to_string(),
         chunk_size_bytes,
         repeat_index,
@@ -76,10 +80,13 @@ fn build_result(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn measure_read(
-    label: &str,
+    input_name: &str,
     path: &Path,
     file_size_bytes: u64,
+    format: Option<&str>,
+    format_detection: &str,
     chunk_size: usize,
     repeat_index: u32,
 ) -> io::Result<OperationResult> {
@@ -110,15 +117,18 @@ pub fn measure_read(
     }
 
     Ok(build_result(
-        label, path, file_size_bytes, "read", chunk_size, repeat_index, bytes_processed,
-        elapsed_ms, &latencies, resources, true, None, None, None,
+        input_name, path, file_size_bytes, format, format_detection, "read", chunk_size, repeat_index,
+        bytes_processed, elapsed_ms, &latencies, resources, true, None, None, None,
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn measure_hash(
-    label: &str,
+    input_name: &str,
     path: &Path,
     file_size_bytes: u64,
+    format: Option<&str>,
+    format_detection: &str,
     chunk_size: usize,
     repeat_index: u32,
 ) -> Result<OperationResult, Box<dyn std::error::Error>> {
@@ -149,15 +159,19 @@ pub fn measure_hash(
     let success = result.bytes_processed == file_size_bytes;
 
     Ok(build_result(
-        label, path, file_size_bytes, "hash", chunk_size, repeat_index, result.bytes_processed,
-        elapsed_ms, &latencies, resources, success, None, None, Some(format!("{:?}", result.strategy)),
+        input_name, path, file_size_bytes, format, format_detection, "hash", chunk_size, repeat_index,
+        result.bytes_processed, elapsed_ms, &latencies, resources, success, None, None,
+        Some(format!("{:?}", result.strategy)),
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn measure_sign(
-    label: &str,
+    input_name: &str,
     path: &Path,
     file_size_bytes: u64,
+    format: Option<&str>,
+    format_detection: &str,
     chunk_size: usize,
     repeat_index: u32,
     key: &MajikKey,
@@ -190,16 +204,19 @@ pub fn measure_sign(
     let success = !signature.content_hash().is_empty();
 
     let result = build_result(
-        label, path, file_size_bytes, "sign", chunk_size, repeat_index, file_size_bytes,
-        elapsed_ms, &latencies, resources, success, None, Some(metadata_bytes), None,
+        input_name, path, file_size_bytes, format, format_detection, "sign", chunk_size, repeat_index,
+        file_size_bytes, elapsed_ms, &latencies, resources, success, None, Some(metadata_bytes), None,
     );
     Ok((result, signature))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn measure_verify(
-    label: &str,
+    input_name: &str,
     path: &Path,
     file_size_bytes: u64,
+    format: Option<&str>,
+    format_detection: &str,
     chunk_size: usize,
     repeat_index: u32,
     signature: &MajikSignature,
@@ -234,7 +251,7 @@ pub fn measure_verify(
     let valid = verification.valid;
 
     Ok(build_result(
-        label, path, file_size_bytes, "verify", chunk_size, repeat_index, file_size_bytes,
-        elapsed_ms, &latencies, resources, valid, Some(valid), None, None,
+        input_name, path, file_size_bytes, format, format_detection, "verify", chunk_size, repeat_index,
+        file_size_bytes, elapsed_ms, &latencies, resources, valid, Some(valid), None, None,
     ))
 }
