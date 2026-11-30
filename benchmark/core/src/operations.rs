@@ -31,6 +31,7 @@ fn latency_summary(values: &[f64]) -> LatencySummary {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_result(
     input_name: &str,
     path: &Path,
