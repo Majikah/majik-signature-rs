@@ -3,7 +3,7 @@ use std::process::Command;
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use serde_json::Value;
-use sysinfo::{CpuExt, System, SystemExt};
+use sysinfo::System;
 
 use crate::models::{CpuProfile, GpuProfile, MemoryProfile, SystemProfile};
 
@@ -19,7 +19,7 @@ pub fn collect_system_profile() -> SystemProfile {
         vendor_id: first_cpu.map(|cpu| cpu.vendor_id().trim().to_string()).filter(|value| !value.is_empty()),
         physical_cores: system.physical_core_count(),
         logical_threads: cpus.len(),
-        reported_frequency_mhz: cpus.iter().map(CpuExt::frequency).max().filter(|value| *value > 0),
+        reported_frequency_mhz: cpus.iter().map(|cpu| cpu.frequency()).max().filter(|value| *value > 0),
     };
 
     let memory = MemoryProfile {
