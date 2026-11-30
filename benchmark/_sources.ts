@@ -9,13 +9,16 @@
  * Prefer forward slashes on Windows, for example:
  * D:/Benchmark Files/video-10gb.mp4
  *
+ * Example entry:
+ * {
+ *   source: "D:/Benchmark Files/video-10gb.mp4",
+ *   name: "10 GB MP4 sample",
+ *   format: "mp4", // Optional.
+ * }
+ *
  * The Python orchestrator reads this flat TypeScript configuration without
- * requiring Node.js or a TypeScript runtime.
+ * requiring Node.js or a TypeScript runtime. Keep source/name/format as
+ * ordinary quoted string properties.
  */
 export const BENCHMARK_FILES = [
-  // {
-  //   source: "D:/Benchmark Files/video-10gb.mp4",
-  //   name: "10 GB MP4 sample",
-  //   format: "mp4", // Optional; omit to detect from content, then extension.
-  // },
 ] as const;
