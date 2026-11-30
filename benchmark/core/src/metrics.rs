@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use sysinfo::{ProcessExt, System, SystemExt};
+use sysinfo::System;
 
 use crate::models::ResourceSummary;
 
@@ -33,7 +33,7 @@ impl ResourceSampler {
 
         let mut initial_system = System::new();
         initial_system.refresh_process(pid);
-        let initial_rss = initial_system.process(pid).map(ProcessExt::memory).unwrap_or(0);
+        let initial_rss = initial_system.process(pid).map(|process| process.memory()).unwrap_or(0);
 
         let samples = Arc::new(Mutex::new(Samples {
             initial_rss_bytes: initial_rss,
