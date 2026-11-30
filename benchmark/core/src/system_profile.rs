@@ -11,6 +11,7 @@ use crate::models::{CpuProfile, GpuProfile, MemoryProfile, SystemProfile};
 pub fn collect_system_profile() -> SystemProfile {
     let mut system = System::new();
     system.refresh_memory();
+    system.refresh_cpu();
 
     let cpus = system.cpus();
     let first_cpu = cpus.first();
