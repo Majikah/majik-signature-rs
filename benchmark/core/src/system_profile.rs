@@ -115,6 +115,7 @@ fn command_first_line(program: &str, args: &[&str]) -> Option<String> {
         .map(str::to_string)
 }
 
+#[cfg(target_os = "windows")]
 fn parse_unsigned(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| value.as_str()?.trim().parse::<u64>().ok())
 }
