@@ -1,13 +1,12 @@
-use std::env;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use sysinfo::System;
+use sysinfo::{ProcessExt, System, SystemExt};
 
-use crate::models::{MachineInfo, ResourceSummary};
+use crate::models::ResourceSummary;
 
 pub const RESOURCE_SAMPLING_INTERVAL_MS: u64 = 200;
 
@@ -32,9 +31,9 @@ impl ResourceSampler {
         let pid = sysinfo::get_current_pid()
             .map_err(|error| io::Error::other(format!("Unable to resolve benchmark process ID: {error}")))?;
 
-        let mut initial_system = System::new_all();
-        initial_system.refresh_all();
-        let initial_rss = initial_system.process(pid).map(|process| process.memory()).unwrap_or(0);
+        let mut initial_system = System::new();
+        initial_system.refresh_process(pid);
+        let initial_rss = initial_system.process(pid).map(ProcessExt::memory).unwrap_or(0);
 
         let samples = Arc::new(Mutex::new(Samples {
             initial_rss_bytes: initial_rss,
@@ -123,26 +122,5 @@ impl Drop for ResourceSampler {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
-    }
-}
-
-pub fn collect_machine_info() -> MachineInfo {
-    let mut system = System::new_all();
-    system.refresh_all();
-
-    let host_name = env::var("COMPUTERNAME")
-        .or_else(|_| env::var("HOSTNAME"))
-        .ok()
-        .filter(|value| !value.trim().is_empty());
-    let cpu_model = system.cpus().first().map(|cpu| cpu.brand().trim().to_string());
-
-    MachineInfo {
-        host_name,
-        operating_system: env::consts::OS.to_string(),
-        architecture: env::consts::ARCH.to_string(),
-        cpu_model,
-        logical_cpu_count: system.cpus().len(),
-        total_memory_bytes: system.total_memory(),
-        storage_description: env::var("MAJIK_BENCHMARK_STORAGE").ok(),
     }
 }
