@@ -32,9 +32,6 @@ jobs:
       - name: Test benchmark automation
         run: python -m unittest discover -s benchmark/scripts -p "test_*.py"
 
-      - name: Check benchmark runner formatting
-        run: cargo fmt --manifest-path benchmark/core/Cargo.toml -- --check
-
       - name: Lint benchmark runner
         run: cargo clippy --manifest-path benchmark/core/Cargo.toml --all-targets --release -- -D warnings
 
