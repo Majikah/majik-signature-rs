@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate configured benchmark source paths without starting any benchmark."""
+"""Validate configured benchmark file sources without starting any benchmark."""
 
 from __future__ import annotations
 
@@ -14,35 +14,34 @@ def main() -> int:
     parser.add_argument(
         "--require-at-least-one",
         action="store_true",
-        help="Return an error when no file paths have been configured.",
+        help="Return an error when no benchmark file objects have been configured.",
     )
     args = parser.parse_args()
 
     try:
         sources = load_sources()
-    except (OSError, UnicodeError) as error:
+    except (OSError, UnicodeError, ValueError) as error:
         print(f"Unable to load benchmark sources: {error}", file=sys.stderr)
         return 2
 
     show_sources(sources)
-    configured = [source for source in sources if source["path"]]
+    if not sources:
+        print("\nNo files configured yet.")
+        return 1 if args.require_at_least_one else 0
+
     invalid = []
-    for source in configured:
-        path = resolve_source_path(source["path"])
+    for source in sources:
+        path = resolve_source_path(str(source["source"]))
         if not path.is_file():
-            invalid.append((source["constant"], path))
+            invalid.append((str(source["name"]), path))
 
     if invalid:
         print("\nInvalid source paths:", file=sys.stderr)
-        for constant, path in invalid:
-            print(f"  {constant}: {path}", file=sys.stderr)
+        for name, path in invalid:
+            print(f"  {name}: {path}", file=sys.stderr)
         return 1
 
-    if not configured:
-        print("\nNo paths configured yet.")
-        return 1 if args.require_at_least_one else 0
-
-    print(f"\nValidated {len(configured)} configured file source(s).")
+    print(f"\nValidated {len(sources)} configured file source(s).")
     return 0
 
 
