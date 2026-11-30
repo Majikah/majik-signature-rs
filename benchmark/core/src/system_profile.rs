@@ -32,11 +32,12 @@ pub fn collect_system_profile() -> SystemProfile {
         swap_free_bytes: system.free_swap(),
     };
 
-    let host_name = system.host_name()
+    let host_name = System::host_name()
         .or_else(|| env::var("COMPUTERNAME").ok())
         .or_else(|| env::var("HOSTNAME").ok());
 
     let mut gpus = detect_nvidia_smi();
+    #[allow(unused_variables)]
     let nvidia_smi_found = !gpus.is_empty();
     let mut detection_notes = Vec::new();
     if !nvidia_smi_found {
@@ -98,9 +99,9 @@ pub fn collect_system_profile() -> SystemProfile {
     SystemProfile {
         captured_at_utc: chrono::Utc::now().to_rfc3339(),
         host_name,
-        operating_system: system.name(),
-        os_version: system.os_version(),
-        kernel_version: system.kernel_version(),
+        operating_system: System::name(),
+        os_version: System::os_version(),
+        kernel_version: System::kernel_version(),
         architecture: env::consts::ARCH.to_string(),
         cpu,
         memory,
