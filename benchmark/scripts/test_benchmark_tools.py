@@ -43,6 +43,21 @@ class BenchmarkFileConfigTests(unittest.TestCase):
     def test_empty_array_is_valid_configuration(self) -> None:
         self.assertEqual(parse_benchmark_files("export const BENCHMARK_FILES = [] as const;"), [])
 
+    def test_ignores_commented_entries_but_preserves_comment_markers_in_paths(self) -> None:
+        text = r"""
+        export const BENCHMARK_FILES = [
+          // { source: "D:/ignored.bin", name: "commented out" },
+          {
+            source: "D:/folder//name/video.mp4",
+            name: "Active source", /* optional format intentionally omitted */
+          },
+        ] as const;
+        """
+        files = parse_benchmark_files(text)
+        self.assertEqual(len(files), 1)
+        self.assertEqual(files[0]["name"], "Active source")
+        self.assertEqual(files[0]["source"], "D:/folder//name/video.mp4")
+
     def test_rejects_duplicate_names(self) -> None:
         text = """
         export const BENCHMARK_FILES = [
