@@ -55,14 +55,14 @@ def strip_typescript_comments(source_text: str) -> str:
             output.append(char)
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == quote:
                 quote = None
             index += 1
             continue
 
-        if char in ('"', "'", "`"):
+        if char == '"' or char == "'" or char == chr(96):
             quote = char
             output.append(char)
             index += 1
@@ -70,7 +70,7 @@ def strip_typescript_comments(source_text: str) -> str:
 
         if char == "/" and next_char == "/":
             index += 2
-            while index < len(source_text) and source_text[index] not in "\\r\\n":
+            while index < len(source_text) and source_text[index] not in "\r\n":
                 index += 1
             continue
 
@@ -80,7 +80,7 @@ def strip_typescript_comments(source_text: str) -> str:
                 if source_text[index] == "*" and index + 1 < len(source_text) and source_text[index + 1] == "/":
                     index += 2
                     break
-                if source_text[index] in "\\r\\n":
+                if source_text[index] in "\r\n":
                     output.append(source_text[index])
                 index += 1
             continue
@@ -89,7 +89,6 @@ def strip_typescript_comments(source_text: str) -> str:
         index += 1
 
     return "".join(output)
-
 
 def parse_benchmark_files(source_text: str) -> list[dict[str, str | None]]:
     """Parse flat BENCHMARK_FILES object literals using JSON-compatible strings."""
