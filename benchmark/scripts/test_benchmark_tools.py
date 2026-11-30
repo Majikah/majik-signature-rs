@@ -148,10 +148,49 @@ class ReportAggregationTests(unittest.TestCase):
             }],
             "notes": [],
         }
+        data["system_profile"] = {
+            "captured_at_utc": "2026-12-01T00:00:00Z",
+            "host_name": "benchmark-host",
+            "operating_system": "windows",
+            "os_version": "11",
+            "kernel_version": "10.0",
+            "architecture": "x86_64",
+            "cpu": {
+                "brand": "Test CPU",
+                "vendor_id": "GenuineTest",
+                "physical_cores": 4,
+                "logical_threads": 8,
+                "reported_frequency_mhz": 4200,
+            },
+            "memory": {
+                "total_bytes": 16 * 1024 * 1024 * 1024,
+                "available_bytes": 8 * 1024 * 1024 * 1024,
+                "used_bytes": 8 * 1024 * 1024 * 1024,
+                "free_bytes": 4 * 1024 * 1024 * 1024,
+                "swap_total_bytes": 2 * 1024 * 1024 * 1024,
+                "swap_used_bytes": 0,
+                "swap_free_bytes": 2 * 1024 * 1024 * 1024,
+            },
+            "gpus": [{
+                "name": "Test GPU",
+                "vendor": "Test Vendor",
+                "driver_version": "1.0",
+                "dedicated_memory_total_bytes": 8 * 1024 * 1024 * 1024,
+                "dedicated_memory_free_bytes": 6 * 1024 * 1024 * 1024,
+                "dedicated_memory_used_bytes": 2 * 1024 * 1024 * 1024,
+                "shared_memory_bytes": None,
+                "detection_source": "test",
+            }],
+            "gpu_detection_notes": [],
+            "rust_version": "rustc test",
+        }
         report = markdown_report(data, Path("latest.json"))
         self.assertIn("Movie sample", report)
         self.assertIn("mp4", report)
         self.assertIn("content signature", report.lower())
+        self.assertIn("Test CPU", report)
+        self.assertIn("Test GPU", report)
+        self.assertIn("Available RAM at capture", report)
 
 
 if __name__ == "__main__":
