@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a data-driven Markdown report and Mermaid charts from benchmark JSON."""
+"""Generate an adaptive Markdown report and Mermaid charts from benchmark JSON."""
 
 from __future__ import annotations
 
@@ -36,12 +36,26 @@ def format_duration(milliseconds: float | None) -> str:
     minutes, remainder = divmod(seconds, 60)
     if minutes < 60:
         return f"{int(minutes)}m {remainder:05.2f}s"
-    hours, remainder = divmod(minutes, 60)
-    return f"{int(hours)}h {int(remainder)}m {remainder % 1 * 60:04.1f}s"
+    hours, remaining_minutes = divmod(minutes, 60)
+    return f"{int(hours)}h {int(remaining_minutes)}m {remainder:04.1f}s"
 
 
 def format_chunk(value: int) -> str:
     return format_bytes(value).replace(".00", "")
+
+
+def markdown_cell(value: Any) -> str:
+    return str(value if value is not None else "n/a").replace("|", r"\|").replace("\n", " ")
+
+
+def humanize_detection(value: str | None) -> str:
+    labels = {
+        "configured": "Explicit configuration",
+        "content_signature": "Content signature",
+        "file_extension": "File extension fallback",
+        "unknown": "Unknown",
+    }
+    return labels.get(value or "unknown", value or "Unknown")
 
 
 def median(values: list[float]) -> float | None:
@@ -51,7 +65,7 @@ def median(values: list[float]) -> float | None:
 def aggregate_results(results: list[dict[str, Any]]) -> dict[tuple[str, str], list[dict[str, Any]]]:
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for result in results:
-        grouped[(result["input_label"], result["operation"])].append(result)
+        grouped[(result["input_name"], result["operation"])].append(result)
     return grouped
 
 
@@ -115,6 +129,7 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
     results = data.get("results", [])
     inputs = data.get("inputs", [])
     grouped = aggregate_results(results)
+    input_by_name = {item.get("name"): item for item in inputs}
 
     operations = configuration.get("operations", [])
     chunk_sizes = configuration.get("chunk_sizes_bytes", [])
@@ -128,72 +143,90 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
         "",
         f"> Generated: {data.get('generated_at_utc', 'unknown')}  ",
         f"> Benchmark runner: {data.get('benchmark_version', 'unknown')}  ",
-        f"> Raw machine-readable data: {chr(96)}{json_path.name}{chr(96)}",
+        f"> Raw machine-readable data: {json_path.name}",
         "",
         "## Executive summary",
         "",
-        f"- **Input files:** {len(inputs)}",
+        f"- **Configured input files:** {len(inputs)}",
         f"- **Measured operation records:** {len(results)}",
-        f"- **Operations:** {', '.join(operations) if operations else 'not specified'}",
-        f"- **Chunk sizes:** {', '.join(format_chunk(int(value)) for value in chunk_sizes) if chunk_sizes else 'not specified'}",
+        f"- **Operations requested:** {', '.join(operations) if operations else 'not specified'}",
+        f"- **Chunk sizes tested:** {', '.join(format_chunk(int(value)) for value in chunk_sizes) if chunk_sizes else 'not specified'}",
         f"- **Repetitions per configuration:** {repeat_count}",
         f"- **Successful records:** {successful}",
         f"- **Failed records:** {failed}",
         f"- **Total bytes processed across all operation records:** {format_bytes(total_bytes)}",
         f"- **Ephemeral key setup (outside measured operations):** {format_duration(data.get('key_setup_duration_ms'))}",
         "",
-        "This report contains measurements from the supplied JSON file only. It does not infer or fill in missing measurements.",
+        "This report is generated exclusively from the recorded JSON dataset. Names, formats, file sizes, charts, and comparison sections are derived from the actual configured files and completed measurements.",
         "",
         "## Test machine",
         "",
         "| Attribute | Recorded value |",
         "|---|---|",
-        f"| Host | {machine.get('host_name') or 'n/a'} |",
-        f"| Operating system | {machine.get('operating_system', 'n/a')} |",
-        f"| Architecture | {machine.get('architecture', 'n/a')} |",
-        f"| CPU | {machine.get('cpu_model') or 'n/a'} |",
-        f"| Logical CPUs | {machine.get('logical_cpu_count', 'n/a')} |",
+        f"| Host | {markdown_cell(machine.get('host_name'))} |",
+        f"| Operating system | {markdown_cell(machine.get('operating_system'))} |",
+        f"| Architecture | {markdown_cell(machine.get('architecture'))} |",
+        f"| CPU | {markdown_cell(machine.get('cpu_model'))} |",
+        f"| Logical CPUs | {markdown_cell(machine.get('logical_cpu_count'))} |",
         f"| Installed memory | {format_bytes(machine.get('total_memory_bytes'))} |",
-        f"| Storage description | {machine.get('storage_description') or 'not supplied'} |",
+        f"| Storage description | {markdown_cell(machine.get('storage_description') or 'not supplied')} |",
         "",
-        "## Input files",
+        "## Actual input files",
         "",
-        "| Label | File | Actual size |",
-        "|---|---|---:|",
+        "| Configured name | Actual file | Detected format | Detection method | Actual size |",
+        "|---|---|---|---|---:|",
     ]
 
     for item in inputs:
+        format_value = item.get("format") or "unknown"
         lines.append(
-            f"| {item.get('label', 'n/a')} | {item.get('file_name', 'n/a')} | "
-            f"{format_bytes(item.get('file_size_bytes'))} |"
+            f"| {markdown_cell(item.get('name'))} "
+            f"| {markdown_cell(item.get('file_name'))} "
+            f"| {markdown_cell(format_value)} "
+            f"| {humanize_detection(item.get('format_detection'))} "
+            f"| {format_bytes(item.get('file_size_bytes'))} |"
+        )
+
+    quote = chr(96)
+    lines.extend(["", "### Source paths", ""])
+    for item in inputs:
+        lines.append(
+            f"- **{markdown_cell(item.get('name'))}:** "
+            f"{quote}{item.get('source', 'n/a')}{quote}"
         )
 
     lines.extend(
         [
             "",
-            "The label is a configuration name, not a claim about the actual size. All throughput calculations use the file's actual byte count recorded by the runner.",
+            "The configured name is a display label only. The actual file name, byte size, and effective format are detected and recorded by the Rust runner. An explicitly configured format takes precedence; otherwise the runner probes the file header and then falls back to the extension.",
             "",
-            "## Throughput comparison",
+            "## Throughput and resource comparison",
             "",
-            "Throughput is calculated as bytes processed divided by wall-clock operation duration. The read stage is a sequential file-read baseline; hash includes file reading and incremental SHA-256; sign and verify each include reader hashing plus the corresponding hybrid cryptographic operation.",
+            "Throughput is calculated from actual bytes processed divided by operation wall-clock duration. The read stage is a sequential file-read baseline; hash includes file reading and incremental SHA-256; sign and verify each include reader hashing plus the corresponding hybrid cryptographic operation.",
             "",
         ]
     )
 
-    if not results:
-        lines.extend(["No benchmark results were present in the input JSON.", ""])
+    if not inputs:
+        lines.extend(["No input files were recorded in this benchmark dataset.", ""])
+    elif not results:
+        lines.extend(["No benchmark operation results were recorded for the configured inputs.", ""])
     else:
-        for (label, operation), rows in sorted(grouped.items()):
+        for (input_name, operation), rows in sorted(grouped.items()):
             summary = aggregate_chunks(rows)
-            file_info = next((item for item in inputs if item.get("label") == label), {})
+            input_info = input_by_name.get(input_name, {})
+            display_name = input_info.get("name", input_name)
+            format_value = input_info.get("format") or "unknown"
             lines.extend(
                 [
-                    f"### {label} — {operation}",
+                    f"### {display_name} — {operation}",
                     "",
-                    f"File: **{file_info.get('file_name', 'n/a')}** · {format_bytes(file_info.get('file_size_bytes'))}",
+                    f"- **File:** {markdown_cell(input_info.get('file_name'))}",
+                    f"- **Actual size:** {format_bytes(input_info.get('file_size_bytes'))}",
+                    f"- **Format:** {markdown_cell(format_value)} ({humanize_detection(input_info.get('format_detection'))})",
                     "",
-                    "| Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result |",
-                    "|---:|---:|---:|---:|---:|---|",
+                    "| Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |",
+                    "|---:|---:|---:|---:|---:|---|---:|",
                 ]
             )
 
@@ -208,24 +241,24 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
                     f"| {item['throughput_mib_per_second']:,.2f} MiB/s "
                     f"| {format_bytes(item['peak_rss_bytes'])} "
                     f"| {format_duration(item['p95_chunk_latency_ms'])} "
-                    f"| {status} |"
+                    f"| {status} "
+                    f"| {item['sample_count']} |"
                 )
 
-            best = max(
-                summary,
-                key=lambda item: item["throughput_mib_per_second"]
-                if item["throughput_mib_per_second"] is not None
-                else -1,
-            )
-            lines.extend(
-                [
-                    "",
-                    f"**Highest measured throughput:** {format_chunk(best['chunk_size_bytes'])} at "
-                    f"{best['throughput_mib_per_second']:,.2f} MiB/s "
-                    f"({format_duration(best['duration_ms'])} median duration).",
-                    "",
-                ]
-            )
+            valid_throughputs = [
+                item for item in summary if item["throughput_mib_per_second"] is not None
+            ]
+            if valid_throughputs:
+                best = max(valid_throughputs, key=lambda item: item["throughput_mib_per_second"])
+                lines.extend(
+                    [
+                        "",
+                        f"**Highest measured throughput:** {format_chunk(best['chunk_size_bytes'])} at "
+                        f"{best['throughput_mib_per_second']:,.2f} MiB/s "
+                        f"({format_duration(best['duration_ms'])} median duration).",
+                        "",
+                    ]
+                )
 
             labels = [format_chunk(item["chunk_size_bytes"]) for item in summary]
             throughput_values = [
@@ -235,7 +268,7 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
                 [
                     "**Throughput by chunk size**",
                     "",
-                    mermaid_chart(f"{label} {operation} throughput", labels, throughput_values, "MiB/s"),
+                    mermaid_chart(f"{display_name} — {operation} throughput", labels, throughput_values, "MiB/s"),
                     "",
                 ]
             )
@@ -247,7 +280,7 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
                 [
                     "**Peak process resident memory by chunk size**",
                     "",
-                    mermaid_chart(f"{label} {operation} peak RSS", labels, memory_values, "MiB"),
+                    mermaid_chart(f"{display_name} — {operation} peak RSS", labels, memory_values, "MiB"),
                     "",
                 ]
             )
@@ -275,16 +308,17 @@ def markdown_report(data: dict[str, Any], json_path: Path) -> str:
 
     lines.extend(
         [
+            "- Format detection is a metadata probe performed before timed benchmark operations. It reads up to 64 KiB from the beginning of each file and does not alter the source.",
             "- Filesystem cache state is OS-managed and is not forcibly cleared. The operation order can make later passes warmer than earlier passes.",
-            "- The core reader benchmark measures raw-content APIs. It does not establish performance for format-specific embedded signing, archive processing, file output writing, desktop file staging, Tauri IPC, WebView work, or Magika/YARA scanning.",
+            "- The core reader benchmark measures raw-content APIs. It does not establish performance for format-specific embedded-container rewriting, archive processing, file output writing, desktop file staging, Tauri IPC, WebView work, or Magika/YARA scanning.",
             "- A sign or verify duration is not a pure cryptographic-only duration because it includes a full reader hashing pass. The independent hash run is a comparison baseline, not a precise subtractive decomposition.",
             "- Memory sampling is interval-based. Very short operations may complete between samples, so sample count and sampling interval should be considered when interpreting peak values.",
             "",
             "## Reproducibility",
             "",
-            f"- Benchmark schema version: {chr(96)}{data.get('schema_version', 'unknown')}{chr(96)}",
-            f"- Git commit (when supplied by the execution environment): {chr(96)}{data.get('git_commit') or 'not recorded'}{chr(96)}",
-            f"- API scope: {chr(96)}{configuration.get('api_scope', 'not recorded')}{chr(96)}",
+            f"- Benchmark schema version: {data.get('schema_version', 'unknown')}",
+            f"- Git commit (when supplied by the execution environment): {data.get('git_commit') or 'not recorded'}",
+            f"- API scope: {configuration.get('api_scope', 'not recorded')}",
             f"- Resource sampling interval: {configuration.get('resource_sampling_interval_ms', 'n/a')} ms",
             "",
             "Re-run the same input files, chunk sizes, repetition count, and machine/storage configuration when comparing code revisions. Keep the generated JSON alongside the Markdown report for full per-run analysis.",
@@ -303,7 +337,7 @@ def main() -> int:
     input_path = Path(args.input).expanduser().resolve()
     output_path = Path(args.output).expanduser().resolve()
     data = json.loads(input_path.read_text(encoding="utf-8"))
-    if data.get("schema_version") != 1:
+    if data.get("schema_version") != 2:
         raise SystemExit(f"Unsupported benchmark schema version: {data.get('schema_version')!r}")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
