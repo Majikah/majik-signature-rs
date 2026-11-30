@@ -38,31 +38,44 @@ pub fn collect_system_profile() -> SystemProfile {
         .or_else(|| env::var("HOSTNAME").ok());
 
     let mut gpus = detect_nvidia_smi();
+    let nvidia_smi_found = !gpus.is_empty();
     let mut detection_notes = Vec::new();
-    if gpus.is_empty() {
-        detection_notes.push("nvidia-smi was unavailable or did not report a compatible NVIDIA GPU.".to_string());
+    if !nvidia_smi_found {
+        detection_notes.push(
+            "nvidia-smi did not report NVIDIA GPU details (the GPU may be absent or the utility unavailable).".to_string(),
+        );
     }
 
     #[cfg(target_os = "windows")]
     {
-        let detected = detect_windows_gpus();
+        let mut detected = detect_windows_gpus();
         if detected.is_empty() {
             detection_notes.push(
                 "Windows Win32_VideoController enumeration did not return GPU details. PowerShell/CIM may be unavailable or GPU information may be restricted."
                     .to_string(),
             );
         }
+        if nvidia_smi_found {
+            detected.retain(|gpu| {
+                !gpu.vendor.as_deref().unwrap_or_default().to_ascii_lowercase().contains("nvidia")
+            });
+        }
         gpus.extend(detected);
     }
 
     #[cfg(target_os = "linux")]
     {
-        let detected = detect_linux_gpus();
+        let mut detected = detect_linux_gpus();
         if detected.is_empty() {
             detection_notes.push(
                 "lspci did not return display-controller details. Install/use pciutils or a vendor tool such as nvidia-smi."
                     .to_string(),
             );
+        }
+        if nvidia_smi_found {
+            detected.retain(|gpu| {
+                !gpu.vendor.as_deref().unwrap_or_default().to_ascii_lowercase().contains("nvidia")
+            });
         }
         gpus.extend(detected);
     }
@@ -76,7 +89,6 @@ pub fn collect_system_profile() -> SystemProfile {
         gpus.extend(detected);
     }
 
-    deduplicate_gpus(&mut gpus);
     if gpus.is_empty() {
         detection_notes.push(
             "No GPU details were detected. GPU absence is not inferred; detection may be limited by missing OS/vendor utilities or permissions."
@@ -317,10 +329,3 @@ fn parse_human_memory(value: &str) -> Option<u64> {
     (amount >= 0.0).then_some((amount * multiplier) as u64)
 }
 
-fn deduplicate_gpus(gpus: &mut Vec<GpuProfile>) {
-    let mut seen = HashSet::new();
-    gpus.retain(|gpu| {
-        let key = gpu.name.trim().to_ascii_lowercase();
-        !key.is_empty() && seen.insert(key)
-    });
-}
