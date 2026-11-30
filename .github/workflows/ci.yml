@@ -24,3 +24,22 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features --locked
       - run: cargo doc --workspace --no-deps
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Test benchmark automation
+        run: python -m unittest discover -s benchmark/scripts -p "test_*.py"
+
+      - name: Lint benchmark runner
+        run: cargo clippy --manifest-path benchmark/core/Cargo.toml --all-targets --release -- -D warnings
+
+      - name: Check benchmark runner formatting
+        run: cargo fmt --manifest-path benchmark/core/Cargo.toml -- --check
+
+      - name: Test benchmark runner
+        run: cargo test --manifest-path benchmark/core/Cargo.toml --release
+
+      - name: Compile benchmark runner
+        run: cargo check --manifest-path benchmark/core/Cargo.toml --release

@@ -1,0 +1,20 @@
+[package]
+name = "majik-signature-benchmark"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "Opt-in large-file performance benchmark runner for Majik Signature"
+
+# Keep the benchmark runner in its own workspace so the root library package
+# and its published dependency graph are not changed by benchmark-only tooling.
+[workspace]
+
+[dependencies]
+majik-signature = { path = "../.." }
+majik-key = "1.2.0"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = "0.30.13"
