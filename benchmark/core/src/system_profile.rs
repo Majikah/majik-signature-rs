@@ -8,17 +8,17 @@ use sysinfo::System;
 use crate::models::{CpuProfile, GpuProfile, MemoryProfile, SystemProfile};
 
 /// Capture a hardware/software snapshot for every benchmark execution.
-pub fn collect_system_profile() -> SystemProfile {
-    let mut system = System::new();
+pub fn collect_system_profile() -> Result<SystemProfile, sysinfo::Error> {
+    let mut system = System::new()?;
     system.refresh_memory();
-    system.refresh_cpu();
+    system.refresh_cpu_all();
 
     let cpus = system.cpus();
     let first_cpu = cpus.first();
     let cpu = CpuProfile {
         brand: first_cpu.map(|cpu| cpu.brand().trim().to_string()).filter(|value| !value.is_empty()),
         vendor_id: first_cpu.map(|cpu| cpu.vendor_id().trim().to_string()).filter(|value| !value.is_empty()),
-        physical_cores: system.physical_core_count(),
+        physical_cores: System::physical_core_count().ok(),
         logical_threads: cpus.len(),
         reported_frequency_mhz: cpus.iter().map(|cpu| cpu.frequency()).max().filter(|value| *value > 0),
     };
@@ -33,8 +33,10 @@ pub fn collect_system_profile() -> SystemProfile {
         swap_free_bytes: system.free_swap(),
     };
 
-    let host_name =
-        System::host_name().or_else(|| env::var("COMPUTERNAME").ok()).or_else(|| env::var("HOSTNAME").ok());
+    let host_name = System::host_name()
+        .ok()
+        .or_else(|| env::var("COMPUTERNAME").ok())
+        .or_else(|| env::var("HOSTNAME").ok());
 
     let mut gpus = detect_nvidia_smi();
     #[allow(unused_variables)]
@@ -96,19 +98,19 @@ pub fn collect_system_profile() -> SystemProfile {
         );
     }
 
-    SystemProfile {
+    Ok(SystemProfile {
         captured_at_utc: chrono::Utc::now().to_rfc3339(),
         host_name,
-        operating_system: System::name(),
-        os_version: System::os_version(),
-        kernel_version: System::kernel_version(),
+        operating_system: System::name().ok(),
+        os_version: System::os_version().ok(),
+        kernel_version: System::kernel_version().ok(),
         architecture: env::consts::ARCH.to_string(),
         cpu,
         memory,
         gpus,
         gpu_detection_notes: detection_notes,
         rust_version: command_first_line("rustc", &["--version"]),
-    }
+    })
 }
 
 fn command_output(program: &str, args: &[&str]) -> Option<String> {

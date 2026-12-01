@@ -212,7 +212,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let operation_set: HashSet<String> = operations.iter().cloned().collect();
 
     eprintln!("Capturing CPU, memory, GPU, and operating-system profile...");
-    let system_profile = collect_system_profile();
+    let system_profile = collect_system_profile()?;
 
     eprintln!("Preparing an ephemeral in-memory benchmark signing key...");
     let key_started = Instant::now();

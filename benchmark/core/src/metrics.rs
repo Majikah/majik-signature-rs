@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use sysinfo::System;
+use sysinfo::{ProcessesToUpdate, System};
 
 use crate::models::ResourceSummary;
 
@@ -31,9 +31,10 @@ impl ResourceSampler {
         let pid = sysinfo::get_current_pid()
             .map_err(|error| io::Error::other(format!("Unable to resolve benchmark process ID: {error}")))?;
 
-        let mut initial_system = System::new();
-        initial_system.refresh_process(pid);
-        let initial_rss = initial_system.process(pid).map(|process| process.memory()).unwrap_or(0);
+        let mut system = System::new()
+            .map_err(|error| io::Error::other(format!("Unable to initialize system metrics: {error}")))?;
+        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+        let initial_rss = system.process(pid).map(|process| process.memory()).unwrap_or(0);
 
         let samples = Arc::new(Mutex::new(Samples {
             initial_rss_bytes: initial_rss,
@@ -48,9 +49,8 @@ impl ResourceSampler {
         let thread_samples = Arc::clone(&samples);
         let worker =
             thread::Builder::new().name("majik-benchmark-resource-sampler".into()).spawn(move || {
-                let mut system = System::new();
                 while !thread_stop.load(Ordering::Relaxed) {
-                    system.refresh_process(pid);
+                    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
                     if let Some(process) = system.process(pid) {
                         let rss = process.memory();
                         let cpu = process.cpu_usage() as f64;
