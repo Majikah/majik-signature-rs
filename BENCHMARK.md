@@ -1,26 +1,26 @@
 # Majik Signature Core Performance Report
 
-> Generated: 2026-11-30T20:43:29.427382800+00:00  
+> Generated: 2026-12-01T14:11:55.374465500+00:00  
 > Benchmark runner: 0.1.0  
 > Raw machine-readable data: `latest.json`
 
 ## Executive summary
 
 - **Configured input files:** 3
-- **Measured operation records:** 72
+- **Measured operation records:** 360
 - **Operations requested:** read, hash, sign, verify
 - **Chunk sizes tested:** 64 KiB, 256 KiB, 1 MiB, 4 MiB, 16 MiB, 64 MiB
-- **Repetitions per configuration:** 1
-- **Successful records:** 72
+- **Repetitions per configuration:** 5
+- **Successful records:** 360
 - **Failed records:** 0
-- **Total bytes processed across all operation records:** 162.09 GiB
-- **Ephemeral key setup (outside measured operations):** 0.335 s
+- **Total bytes processed across all operation records:** 810.44 GiB
+- **Ephemeral key setup (outside measured operations):** 0.255 s
 
 This report is generated exclusively from the recorded JSON dataset. Names, formats, sizes, hardware details, charts and comparison sections are derived from the actual run.
 
 ## System and hardware profile
 
-- **Profile captured:** 2026-11-30T20:40:50.650614100+00:00
+- **Profile captured:** 2026-12-01T14:02:51.511888+00:00
 - **Host:** DESKTOP-ZELIJAH
 - **Operating system:** Windows
 - **OS version:** 11 (26300)
@@ -43,12 +43,12 @@ This report is generated exclusively from the recorded JSON dataset. Names, form
 | Metric | Amount |
 |---|---:|
 | Installed RAM | 63.94 GiB |
-| Available RAM at capture | 14.70 GiB |
-| Used RAM at capture | 49.24 GiB |
-| Free RAM at capture | 14.70 GiB |
-| Total swap | 24.00 GiB |
-| Used swap | 15.84 GiB |
-| Free swap | 8.16 GiB |
+| Available RAM at capture | 30.88 GiB |
+| Used RAM at capture | 33.06 GiB |
+| Free RAM at capture | 30.88 GiB |
+| Total swap | 23.00 GiB |
+| Used swap | 0.00 B |
+| Free swap | 23.00 GiB |
 
 Available/used memory is a system snapshot captured before benchmark operations. It is not a per-operation memory trace; per-process RSS and CPU are measured separately for each operation.
 
@@ -56,7 +56,7 @@ Available/used memory is a system snapshot captured before benchmark operations.
 
 | GPU | Vendor | Driver | Dedicated total | Dedicated free | Dedicated used | Shared memory | Detection source |
 |---|---|---|---:|---:|---:|---:|---|
-| NVIDIA GeForce RTX 2060 | NVIDIA | 610.88 | 6.00 GiB | 3.99 GiB | 1.83 GiB | n/a | nvidia-smi |
+| NVIDIA GeForce RTX 2060 | NVIDIA | 610.88 | 6.00 GiB | 4.13 GiB | 1.68 GiB | n/a | nvidia-smi |
 
 GPU data is best-effort platform metadata. Some systems expose only a GPU name/vendor; VRAM and driver fields may be unavailable. A missing GPU entry does not prove the machine has no GPU.
 
@@ -88,14 +88,14 @@ Throughput is calculated from actual bytes processed divided by operation wall-c
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 0.126 s | 1,226.51 MiB/s | 15.69 MiB | 0.000 s | PASS | 1 |
-| 256 KiB | 0.121 s | 1,275.75 MiB/s | 15.88 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 0.124 s | 1,251.78 MiB/s | 16.63 MiB | 0.001 s | PASS | 1 |
-| 4 MiB | 0.129 s | 1,202.50 MiB/s | 19.12 MiB | 0.004 s | PASS | 1 |
-| 16 MiB | 0.142 s | 1,089.64 MiB/s | 17.27 MiB | 0.017 s | PASS | 1 |
-| 64 MiB | 0.175 s | 886.92 MiB/s | 17.63 MiB | 0.069 s | PASS | 1 |
+| 64 KiB | 0.112 s | 1,380.93 MiB/s | 15.26 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 0.109 s | 1,426.66 MiB/s | 15.39 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 0.109 s | 1,417.48 MiB/s | 16.15 MiB | 0.001 s | PASS | 5 |
+| 4 MiB | 0.111 s | 1,391.23 MiB/s | 19.18 MiB | 0.003 s | PASS | 5 |
+| 16 MiB | 0.125 s | 1,235.94 MiB/s | 31.20 MiB | 0.015 s | PASS | 5 |
+| 64 MiB | 0.148 s | 1,045.47 MiB/s | 79.20 MiB | 0.058 s | PASS | 5 |
 
-**Highest measured throughput:** 256 KiB at 1,275.75 MiB/s (0.121 s median duration).
+**Highest measured throughput:** 256 KiB at 1,426.66 MiB/s (0.109 s median duration).
 
 **Throughput by chunk size**
 
@@ -103,8 +103,8 @@ Throughput is calculated from actual bytes processed divided by operation wall-c
 xychart-beta
     title "150 MB — hash throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1429
-    bar [1226.509, 1275.750, 1251.776, 1202.499, 1089.640, 886.924]
+    y-axis "MiB/s" 0 --> 1598
+    bar [1380.929, 1426.658, 1417.476, 1391.232, 1235.936, 1045.469]
 ```
 
 **Peak process resident memory by chunk size**
@@ -113,8 +113,8 @@ xychart-beta
 xychart-beta
     title "150 MB — hash peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 22
-    bar [15.691, 15.875, 16.629, 19.121, 17.270, 17.629]
+    y-axis "MiB" 0 --> 89
+    bar [15.262, 15.395, 16.152, 19.176, 31.195, 79.203]
 ```
 
 ### 150 MB — read
@@ -125,14 +125,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 0.236 s | 657.05 MiB/s | 15.70 MiB | 0.000 s | PASS | 1 |
-| 256 KiB | 0.036 s | 4,290.89 MiB/s | 15.90 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 0.040 s | 3,853.80 MiB/s | 16.63 MiB | 0.000 s | PASS | 1 |
-| 4 MiB | 0.047 s | 3,299.98 MiB/s | 18.16 MiB | 0.002 s | PASS | 1 |
-| 16 MiB | 0.055 s | 2,823.73 MiB/s | 17.76 MiB | 0.007 s | PASS | 1 |
-| 64 MiB | 0.058 s | 2,666.10 MiB/s | 18.61 MiB | 0.027 s | PASS | 1 |
+| 64 KiB | 0.034 s | 4,528.04 MiB/s | 15.20 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 0.031 s | 4,999.53 MiB/s | 15.45 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 0.032 s | 4,917.37 MiB/s | 16.16 MiB | 0.000 s | PASS | 5 |
+| 4 MiB | 0.033 s | 4,633.44 MiB/s | 19.18 MiB | 0.001 s | PASS | 5 |
+| 16 MiB | 0.043 s | 3,576.31 MiB/s | 31.20 MiB | 0.006 s | PASS | 5 |
+| 64 MiB | 0.046 s | 3,337.09 MiB/s | 79.20 MiB | 0.023 s | PASS | 5 |
 
-**Highest measured throughput:** 256 KiB at 4,290.89 MiB/s (0.036 s median duration).
+**Highest measured throughput:** 256 KiB at 4,999.53 MiB/s (0.031 s median duration).
 
 **Throughput by chunk size**
 
@@ -140,8 +140,8 @@ xychart-beta
 xychart-beta
     title "150 MB — read throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 4806
-    bar [657.046, 4290.894, 3853.799, 3299.984, 2823.731, 2666.095]
+    y-axis "MiB/s" 0 --> 5600
+    bar [4528.040, 4999.531, 4917.373, 4633.439, 3576.311, 3337.091]
 ```
 
 **Peak process resident memory by chunk size**
@@ -150,8 +150,8 @@ xychart-beta
 xychart-beta
     title "150 MB — read peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 21
-    bar [15.699, 15.898, 16.629, 18.156, 17.762, 18.613]
+    y-axis "MiB" 0 --> 89
+    bar [15.203, 15.453, 16.156, 19.184, 31.195, 79.199]
 ```
 
 ### 150 MB — sign
@@ -162,14 +162,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 0.128 s | 1,207.76 MiB/s | 15.68 MiB | 0.000 s | PASS | 1 |
-| 256 KiB | 0.122 s | 1,270.32 MiB/s | 15.88 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 0.121 s | 1,280.72 MiB/s | 16.63 MiB | 0.001 s | PASS | 1 |
-| 4 MiB | 0.132 s | 1,170.48 MiB/s | 17.41 MiB | 0.004 s | PASS | 1 |
-| 16 MiB | 0.142 s | 1,093.53 MiB/s | 16.62 MiB | 0.017 s | PASS | 1 |
-| 64 MiB | 0.189 s | 819.43 MiB/s | 16.99 MiB | 0.073 s | PASS | 1 |
+| 64 KiB | 0.113 s | 1,366.25 MiB/s | 15.23 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 0.110 s | 1,409.06 MiB/s | 15.40 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 0.111 s | 1,401.02 MiB/s | 16.16 MiB | 0.001 s | PASS | 5 |
+| 4 MiB | 0.113 s | 1,374.75 MiB/s | 19.18 MiB | 0.003 s | PASS | 5 |
+| 16 MiB | 0.126 s | 1,230.10 MiB/s | 31.20 MiB | 0.015 s | PASS | 5 |
+| 64 MiB | 0.150 s | 1,034.47 MiB/s | 79.21 MiB | 0.059 s | PASS | 5 |
 
-**Highest measured throughput:** 1 MiB at 1,280.72 MiB/s (0.121 s median duration).
+**Highest measured throughput:** 256 KiB at 1,409.06 MiB/s (0.110 s median duration).
 
 **Throughput by chunk size**
 
@@ -177,8 +177,8 @@ xychart-beta
 xychart-beta
     title "150 MB — sign throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1435
-    bar [1207.755, 1270.321, 1280.722, 1170.476, 1093.532, 819.431]
+    y-axis "MiB/s" 0 --> 1579
+    bar [1366.254, 1409.057, 1401.024, 1374.747, 1230.102, 1034.469]
 ```
 
 **Peak process resident memory by chunk size**
@@ -187,8 +187,8 @@ xychart-beta
 xychart-beta
     title "150 MB — sign peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 20
-    bar [15.684, 15.875, 16.629, 17.406, 16.621, 16.992]
+    y-axis "MiB" 0 --> 89
+    bar [15.234, 15.402, 16.156, 19.176, 31.203, 79.211]
 ```
 
 ### 150 MB — verify
@@ -199,14 +199,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 0.129 s | 1,202.91 MiB/s | 15.69 MiB | 0.000 s | VERIFIED | 1 |
-| 256 KiB | 0.121 s | 1,280.52 MiB/s | 15.88 MiB | 0.000 s | VERIFIED | 1 |
-| 1 MiB | 0.121 s | 1,280.71 MiB/s | 16.63 MiB | 0.001 s | VERIFIED | 1 |
-| 4 MiB | 0.130 s | 1,196.17 MiB/s | 17.50 MiB | 0.004 s | VERIFIED | 1 |
-| 16 MiB | 0.144 s | 1,077.60 MiB/s | 16.91 MiB | 0.017 s | VERIFIED | 1 |
-| 64 MiB | 0.181 s | 858.14 MiB/s | 17.15 MiB | 0.073 s | VERIFIED | 1 |
+| 64 KiB | 0.113 s | 1,369.19 MiB/s | 15.24 MiB | 0.000 s | VERIFIED | 5 |
+| 256 KiB | 0.110 s | 1,414.70 MiB/s | 15.43 MiB | 0.000 s | VERIFIED | 5 |
+| 1 MiB | 0.109 s | 1,418.39 MiB/s | 16.18 MiB | 0.001 s | VERIFIED | 5 |
+| 4 MiB | 0.112 s | 1,383.34 MiB/s | 19.21 MiB | 0.003 s | VERIFIED | 5 |
+| 16 MiB | 0.127 s | 1,216.40 MiB/s | 31.23 MiB | 0.015 s | VERIFIED | 5 |
+| 64 MiB | 0.149 s | 1,041.25 MiB/s | 79.24 MiB | 0.059 s | VERIFIED | 5 |
 
-**Highest measured throughput:** 1 MiB at 1,280.71 MiB/s (0.121 s median duration).
+**Highest measured throughput:** 1 MiB at 1,418.39 MiB/s (0.109 s median duration).
 
 **Throughput by chunk size**
 
@@ -214,8 +214,8 @@ xychart-beta
 xychart-beta
     title "150 MB — verify throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1435
-    bar [1202.908, 1280.519, 1280.711, 1196.168, 1077.600, 858.139]
+    y-axis "MiB/s" 0 --> 1589
+    bar [1369.186, 1414.696, 1418.394, 1383.335, 1216.398, 1041.253]
 ```
 
 **Peak process resident memory by chunk size**
@@ -224,8 +224,8 @@ xychart-beta
 xychart-beta
     title "150 MB — verify peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 20
-    bar [15.688, 15.883, 16.633, 17.504, 16.914, 17.152]
+    y-axis "MiB" 0 --> 89
+    bar [15.242, 15.426, 16.180, 19.211, 31.234, 79.238]
 ```
 
 ### 2GB File — hash
@@ -236,14 +236,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 1.494 s | 1,188.93 MiB/s | 15.87 MiB | 0.000 s | PASS | 1 |
-| 256 KiB | 1.488 s | 1,194.02 MiB/s | 15.86 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 1.454 s | 1,221.47 MiB/s | 16.60 MiB | 0.001 s | PASS | 1 |
-| 4 MiB | 1.615 s | 1,099.59 MiB/s | 19.57 MiB | 0.004 s | PASS | 1 |
-| 16 MiB | 1.618 s | 1,097.56 MiB/s | 31.57 MiB | 0.016 s | PASS | 1 |
-| 64 MiB | 1.601 s | 1,109.42 MiB/s | 79.60 MiB | 0.060 s | PASS | 1 |
+| 64 KiB | 1.305 s | 1,361.19 MiB/s | 15.44 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 1.271 s | 1,397.36 MiB/s | 15.34 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 1.268 s | 1,400.35 MiB/s | 16.08 MiB | 0.001 s | PASS | 5 |
+| 4 MiB | 1.278 s | 1,389.81 MiB/s | 19.08 MiB | 0.003 s | PASS | 5 |
+| 16 MiB | 1.375 s | 1,291.79 MiB/s | 31.09 MiB | 0.013 s | PASS | 5 |
+| 64 MiB | 1.400 s | 1,268.71 MiB/s | 79.11 MiB | 0.051 s | PASS | 5 |
 
-**Highest measured throughput:** 1 MiB at 1,221.47 MiB/s (1.454 s median duration).
+**Highest measured throughput:** 1 MiB at 1,400.35 MiB/s (1.268 s median duration).
 
 **Throughput by chunk size**
 
@@ -251,8 +251,8 @@ xychart-beta
 xychart-beta
     title "2GB File — hash throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1369
-    bar [1188.933, 1194.025, 1221.472, 1099.585, 1097.556, 1109.422]
+    y-axis "MiB/s" 0 --> 1569
+    bar [1361.192, 1397.356, 1400.351, 1389.810, 1291.791, 1268.709]
 ```
 
 **Peak process resident memory by chunk size**
@@ -261,8 +261,8 @@ xychart-beta
 xychart-beta
     title "2GB File — hash peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 90
-    bar [15.871, 15.859, 16.602, 19.574, 31.574, 79.602]
+    y-axis "MiB" 0 --> 89
+    bar [15.441, 15.340, 16.082, 19.082, 31.094, 79.113]
 ```
 
 ### 2GB File — read
@@ -273,14 +273,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 22.154 s | 80.17 MiB/s | 15.79 MiB | 0.001 s | PASS | 1 |
-| 256 KiB | 0.496 s | 3,584.36 MiB/s | 15.84 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 0.494 s | 3,599.09 MiB/s | 16.59 MiB | 0.000 s | PASS | 1 |
-| 4 MiB | 0.540 s | 3,286.97 MiB/s | 19.57 MiB | 0.002 s | PASS | 1 |
-| 16 MiB | 0.638 s | 2,782.80 MiB/s | 31.57 MiB | 0.007 s | PASS | 1 |
-| 64 MiB | 0.612 s | 2,902.90 MiB/s | 79.60 MiB | 0.024 s | PASS | 1 |
+| 64 KiB | 0.380 s | 4,668.31 MiB/s | 15.46 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 0.351 s | 5,053.31 MiB/s | 15.46 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 0.345 s | 5,147.02 MiB/s | 16.21 MiB | 0.000 s | PASS | 5 |
+| 4 MiB | 0.356 s | 4,990.72 MiB/s | 19.09 MiB | 0.001 s | PASS | 5 |
+| 16 MiB | 0.470 s | 3,779.14 MiB/s | 31.09 MiB | 0.005 s | PASS | 5 |
+| 64 MiB | 0.476 s | 3,730.38 MiB/s | 79.12 MiB | 0.018 s | PASS | 5 |
 
-**Highest measured throughput:** 1 MiB at 3,599.09 MiB/s (0.494 s median duration).
+**Highest measured throughput:** 1 MiB at 5,147.02 MiB/s (0.345 s median duration).
 
 **Throughput by chunk size**
 
@@ -288,8 +288,8 @@ xychart-beta
 xychart-beta
     title "2GB File — read throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 4031
-    bar [80.175, 3584.364, 3599.092, 3286.969, 2782.799, 2902.901]
+    y-axis "MiB/s" 0 --> 5765
+    bar [4668.306, 5053.306, 5147.022, 4990.719, 3779.139, 3730.381]
 ```
 
 **Peak process resident memory by chunk size**
@@ -298,8 +298,8 @@ xychart-beta
 xychart-beta
     title "2GB File — read peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 90
-    bar [15.785, 15.840, 16.590, 19.574, 31.574, 79.602]
+    y-axis "MiB" 0 --> 89
+    bar [15.465, 15.465, 16.207, 19.090, 31.090, 79.117]
 ```
 
 ### 2GB File — sign
@@ -310,14 +310,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 1.502 s | 1,182.74 MiB/s | 15.88 MiB | 0.000 s | PASS | 1 |
-| 256 KiB | 1.461 s | 1,215.43 MiB/s | 15.85 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 1.466 s | 1,211.91 MiB/s | 16.57 MiB | 0.001 s | PASS | 1 |
-| 4 MiB | 1.579 s | 1,125.25 MiB/s | 19.57 MiB | 0.004 s | PASS | 1 |
-| 16 MiB | 1.610 s | 1,103.51 MiB/s | 31.57 MiB | 0.015 s | PASS | 1 |
-| 64 MiB | 1.598 s | 1,111.35 MiB/s | 79.60 MiB | 0.059 s | PASS | 1 |
+| 64 KiB | 1.305 s | 1,360.94 MiB/s | 15.45 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 1.305 s | 1,360.99 MiB/s | 15.45 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 1.264 s | 1,405.42 MiB/s | 16.08 MiB | 0.001 s | PASS | 5 |
+| 4 MiB | 1.276 s | 1,392.03 MiB/s | 19.07 MiB | 0.003 s | PASS | 5 |
+| 16 MiB | 1.377 s | 1,289.86 MiB/s | 31.09 MiB | 0.013 s | PASS | 5 |
+| 64 MiB | 1.404 s | 1,265.11 MiB/s | 79.11 MiB | 0.051 s | PASS | 5 |
 
-**Highest measured throughput:** 256 KiB at 1,215.43 MiB/s (1.461 s median duration).
+**Highest measured throughput:** 1 MiB at 1,405.42 MiB/s (1.264 s median duration).
 
 **Throughput by chunk size**
 
@@ -325,8 +325,8 @@ xychart-beta
 xychart-beta
     title "2GB File — sign throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1362
-    bar [1182.739, 1215.433, 1211.913, 1125.247, 1103.511, 1111.355]
+    y-axis "MiB/s" 0 --> 1575
+    bar [1360.944, 1360.993, 1405.420, 1392.026, 1289.860, 1265.112]
 ```
 
 **Peak process resident memory by chunk size**
@@ -335,8 +335,8 @@ xychart-beta
 xychart-beta
     title "2GB File — sign peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 90
-    bar [15.883, 15.852, 16.574, 19.574, 31.574, 79.602]
+    y-axis "MiB" 0 --> 89
+    bar [15.445, 15.449, 16.078, 19.074, 31.094, 79.105]
 ```
 
 ### 2GB File — verify
@@ -347,14 +347,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 1.507 s | 1,178.82 MiB/s | 15.90 MiB | 0.000 s | VERIFIED | 1 |
-| 256 KiB | 1.493 s | 1,189.48 MiB/s | 15.87 MiB | 0.000 s | VERIFIED | 1 |
-| 1 MiB | 1.455 s | 1,220.93 MiB/s | 16.58 MiB | 0.001 s | VERIFIED | 1 |
-| 4 MiB | 1.581 s | 1,123.65 MiB/s | 19.58 MiB | 0.004 s | VERIFIED | 1 |
-| 16 MiB | 1.610 s | 1,103.46 MiB/s | 31.61 MiB | 0.016 s | VERIFIED | 1 |
-| 64 MiB | 1.595 s | 1,113.40 MiB/s | 79.64 MiB | 0.061 s | VERIFIED | 1 |
+| 64 KiB | 1.300 s | 1,366.58 MiB/s | 15.46 MiB | 0.000 s | VERIFIED | 5 |
+| 256 KiB | 1.270 s | 1,398.76 MiB/s | 15.48 MiB | 0.000 s | VERIFIED | 5 |
+| 1 MiB | 1.265 s | 1,404.22 MiB/s | 16.09 MiB | 0.001 s | VERIFIED | 5 |
+| 4 MiB | 1.278 s | 1,390.34 MiB/s | 19.11 MiB | 0.003 s | VERIFIED | 5 |
+| 16 MiB | 1.382 s | 1,285.41 MiB/s | 31.13 MiB | 0.013 s | VERIFIED | 5 |
+| 64 MiB | 1.394 s | 1,273.81 MiB/s | 79.15 MiB | 0.050 s | VERIFIED | 5 |
 
-**Highest measured throughput:** 1 MiB at 1,220.93 MiB/s (1.455 s median duration).
+**Highest measured throughput:** 1 MiB at 1,404.22 MiB/s (1.265 s median duration).
 
 **Throughput by chunk size**
 
@@ -362,8 +362,8 @@ xychart-beta
 xychart-beta
     title "2GB File — verify throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1368
-    bar [1178.815, 1189.480, 1220.933, 1123.645, 1103.456, 1113.397]
+    y-axis "MiB/s" 0 --> 1573
+    bar [1366.577, 1398.756, 1404.221, 1390.341, 1285.410, 1273.811]
 ```
 
 **Peak process resident memory by chunk size**
@@ -372,8 +372,8 @@ xychart-beta
 xychart-beta
     title "2GB File — verify peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB" 0 --> 90
-    bar [15.898, 15.867, 16.578, 19.578, 31.605, 79.641]
+    y-axis "MiB" 0 --> 89
+    bar [15.461, 15.484, 16.094, 19.109, 31.129, 79.148]
 ```
 
 ### 5GB File — hash
@@ -384,14 +384,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 4.206 s | 1,184.99 MiB/s | 15.59 MiB | 0.000 s | PASS | 1 |
-| 256 KiB | 4.079 s | 1,221.90 MiB/s | 15.75 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 4.033 s | 1,236.03 MiB/s | 16.34 MiB | 0.001 s | PASS | 1 |
-| 4 MiB | 4.217 s | 1,182.04 MiB/s | 19.30 MiB | 0.004 s | PASS | 1 |
-| 16 MiB | 3.936 s | 1,266.51 MiB/s | 31.38 MiB | 0.013 s | PASS | 1 |
-| 64 MiB | 4.207 s | 1,184.80 MiB/s | 79.38 MiB | 0.058 s | PASS | 1 |
+| 64 KiB | 3.668 s | 1,358.78 MiB/s | 15.95 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 3.452 s | 1,444.18 MiB/s | 15.30 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 3.479 s | 1,432.86 MiB/s | 15.91 MiB | 0.001 s | PASS | 5 |
+| 4 MiB | 3.486 s | 1,429.95 MiB/s | 18.85 MiB | 0.003 s | PASS | 5 |
+| 16 MiB | 3.793 s | 1,314.13 MiB/s | 30.91 MiB | 0.013 s | PASS | 5 |
+| 64 MiB | 3.834 s | 1,300.07 MiB/s | 78.92 MiB | 0.051 s | PASS | 5 |
 
-**Highest measured throughput:** 16 MiB at 1,266.51 MiB/s (3.936 s median duration).
+**Highest measured throughput:** 256 KiB at 1,444.18 MiB/s (3.452 s median duration).
 
 **Throughput by chunk size**
 
@@ -399,8 +399,8 @@ xychart-beta
 xychart-beta
     title "5GB File — hash throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1419
-    bar [1184.994, 1221.905, 1236.034, 1182.043, 1266.508, 1184.797]
+    y-axis "MiB/s" 0 --> 1618
+    bar [1358.783, 1444.177, 1432.856, 1429.946, 1314.133, 1300.068]
 ```
 
 **Peak process resident memory by chunk size**
@@ -410,7 +410,7 @@ xychart-beta
     title "5GB File — hash peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
     y-axis "MiB" 0 --> 89
-    bar [15.590, 15.746, 16.344, 19.301, 31.383, 79.383]
+    bar [15.949, 15.301, 15.910, 18.848, 30.914, 78.918]
 ```
 
 ### 5GB File — read
@@ -421,14 +421,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 14.693 s | 339.25 MiB/s | 15.62 MiB | 0.001 s | PASS | 1 |
-| 256 KiB | 1.265 s | 3,939.48 MiB/s | 15.75 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 1.286 s | 3,877.40 MiB/s | 16.34 MiB | 0.000 s | PASS | 1 |
-| 4 MiB | 1.475 s | 3,379.56 MiB/s | 19.30 MiB | 0.002 s | PASS | 1 |
-| 16 MiB | 1.372 s | 3,631.81 MiB/s | 31.34 MiB | 0.005 s | PASS | 1 |
-| 64 MiB | 1.404 s | 3,550.93 MiB/s | 79.38 MiB | 0.020 s | PASS | 1 |
+| 64 KiB | 1.029 s | 4,843.66 MiB/s | 15.96 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 0.884 s | 5,636.97 MiB/s | 15.26 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 0.908 s | 5,487.96 MiB/s | 15.91 MiB | 0.000 s | PASS | 5 |
+| 4 MiB | 0.915 s | 5,448.52 MiB/s | 18.91 MiB | 0.001 s | PASS | 5 |
+| 16 MiB | 1.277 s | 3,903.82 MiB/s | 30.87 MiB | 0.005 s | PASS | 5 |
+| 64 MiB | 1.244 s | 4,007.31 MiB/s | 78.93 MiB | 0.017 s | PASS | 5 |
 
-**Highest measured throughput:** 256 KiB at 3,939.48 MiB/s (1.265 s median duration).
+**Highest measured throughput:** 256 KiB at 5,636.97 MiB/s (0.884 s median duration).
 
 **Throughput by chunk size**
 
@@ -436,8 +436,8 @@ xychart-beta
 xychart-beta
     title "5GB File — read throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 4413
-    bar [339.250, 3939.482, 3877.396, 3379.555, 3631.805, 3550.927]
+    y-axis "MiB/s" 0 --> 6314
+    bar [4843.656, 5636.969, 5487.959, 5448.522, 3903.817, 4007.308]
 ```
 
 **Peak process resident memory by chunk size**
@@ -447,7 +447,7 @@ xychart-beta
     title "5GB File — read peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
     y-axis "MiB" 0 --> 89
-    bar [15.617, 15.746, 16.340, 19.301, 31.340, 79.383]
+    bar [15.957, 15.262, 15.910, 18.910, 30.867, 78.930]
 ```
 
 ### 5GB File — sign
@@ -458,14 +458,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 4.241 s | 1,175.44 MiB/s | 15.63 MiB | 0.000 s | PASS | 1 |
-| 256 KiB | 4.090 s | 1,218.83 MiB/s | 15.75 MiB | 0.000 s | PASS | 1 |
-| 1 MiB | 4.030 s | 1,236.84 MiB/s | 16.34 MiB | 0.001 s | PASS | 1 |
-| 4 MiB | 4.349 s | 1,146.24 MiB/s | 19.28 MiB | 0.004 s | PASS | 1 |
-| 16 MiB | 3.945 s | 1,263.48 MiB/s | 31.39 MiB | 0.013 s | PASS | 1 |
-| 64 MiB | 4.115 s | 1,211.38 MiB/s | 79.38 MiB | 0.055 s | PASS | 1 |
+| 64 KiB | 3.548 s | 1,404.87 MiB/s | 16.00 MiB | 0.000 s | PASS | 5 |
+| 256 KiB | 3.458 s | 1,441.54 MiB/s | 15.30 MiB | 0.000 s | PASS | 5 |
+| 1 MiB | 3.474 s | 1,434.95 MiB/s | 15.91 MiB | 0.001 s | PASS | 5 |
+| 4 MiB | 3.492 s | 1,427.32 MiB/s | 18.85 MiB | 0.003 s | PASS | 5 |
+| 16 MiB | 3.799 s | 1,312.00 MiB/s | 30.92 MiB | 0.013 s | PASS | 5 |
+| 64 MiB | 3.816 s | 1,306.32 MiB/s | 78.93 MiB | 0.051 s | PASS | 5 |
 
-**Highest measured throughput:** 16 MiB at 1,263.48 MiB/s (3.945 s median duration).
+**Highest measured throughput:** 256 KiB at 1,441.54 MiB/s (3.458 s median duration).
 
 **Throughput by chunk size**
 
@@ -473,8 +473,8 @@ xychart-beta
 xychart-beta
     title "5GB File — sign throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1416
-    bar [1175.439, 1218.829, 1236.840, 1146.237, 1263.481, 1211.375]
+    y-axis "MiB/s" 0 --> 1615
+    bar [1404.869, 1441.538, 1434.954, 1427.319, 1312.004, 1306.317]
 ```
 
 **Peak process resident memory by chunk size**
@@ -484,7 +484,7 @@ xychart-beta
     title "5GB File — sign peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
     y-axis "MiB" 0 --> 89
-    bar [15.629, 15.746, 16.344, 19.281, 31.387, 79.383]
+    bar [15.996, 15.301, 15.910, 18.848, 30.918, 78.926]
 ```
 
 ### 5GB File — verify
@@ -495,14 +495,14 @@ xychart-beta
 
 | Chunk size | Median duration | Median throughput | Peak RSS | P95 chunk latency | Result | Runs |
 |---:|---:|---:|---:|---:|---|---:|
-| 64 KiB | 4.164 s | 1,197.17 MiB/s | 15.84 MiB | 0.000 s | VERIFIED | 1 |
-| 256 KiB | 4.048 s | 1,231.23 MiB/s | 15.77 MiB | 0.000 s | VERIFIED | 1 |
-| 1 MiB | 4.077 s | 1,222.48 MiB/s | 16.38 MiB | 0.001 s | VERIFIED | 1 |
-| 4 MiB | 3.935 s | 1,266.71 MiB/s | 19.31 MiB | 0.004 s | VERIFIED | 1 |
-| 16 MiB | 3.946 s | 1,263.11 MiB/s | 31.39 MiB | 0.013 s | VERIFIED | 1 |
-| 64 MiB | 4.190 s | 1,189.71 MiB/s | 79.39 MiB | 0.056 s | VERIFIED | 1 |
+| 64 KiB | 3.644 s | 1,367.96 MiB/s | 15.92 MiB | 0.000 s | VERIFIED | 5 |
+| 256 KiB | 3.460 s | 1,440.60 MiB/s | 15.31 MiB | 0.000 s | VERIFIED | 5 |
+| 1 MiB | 3.467 s | 1,437.74 MiB/s | 15.95 MiB | 0.001 s | VERIFIED | 5 |
+| 4 MiB | 3.495 s | 1,426.15 MiB/s | 18.88 MiB | 0.003 s | VERIFIED | 5 |
+| 16 MiB | 3.810 s | 1,308.23 MiB/s | 30.95 MiB | 0.013 s | VERIFIED | 5 |
+| 64 MiB | 3.831 s | 1,300.98 MiB/s | 78.96 MiB | 0.051 s | VERIFIED | 5 |
 
-**Highest measured throughput:** 4 MiB at 1,266.71 MiB/s (3.935 s median duration).
+**Highest measured throughput:** 256 KiB at 1,440.60 MiB/s (3.460 s median duration).
 
 **Throughput by chunk size**
 
@@ -510,8 +510,8 @@ xychart-beta
 xychart-beta
     title "5GB File — verify throughput"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
-    y-axis "MiB/s" 0 --> 1419
-    bar [1197.174, 1231.229, 1222.476, 1266.714, 1263.107, 1189.708]
+    y-axis "MiB/s" 0 --> 1614
+    bar [1367.962, 1440.598, 1437.737, 1426.148, 1308.228, 1300.983]
 ```
 
 **Peak process resident memory by chunk size**
@@ -521,7 +521,7 @@ xychart-beta
     title "5GB File — verify peak RSS"
     x-axis ["64 KiB", "256 KiB", "1 MiB", "4 MiB", "16 MiB", "64 MiB"]
     y-axis "MiB" 0 --> 89
-    bar [15.836, 15.766, 16.375, 19.312, 31.387, 79.387]
+    bar [15.922, 15.312, 15.949, 18.875, 30.949, 78.965]
 ```
 
 ## Metric definitions and interpretation
