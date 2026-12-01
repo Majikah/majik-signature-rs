@@ -21,12 +21,6 @@
  * ordinary quoted string properties.
  */
 
-interface SourceFile {
-  source: string;
-  name: string;
-  format?: string;
-}
-
 export const BENCHMARK_FILES = [
   {
     name: "5GB File",
@@ -43,3 +37,10 @@ export const BENCHMARK_FILES = [
       "C:/PROJECT FILES/Majikah/Marketing and Promo/Majik Signature/Reels/1_TrailerCuts/COMP_MajikSignature_Reel_1_UniversalFileSigning.mov",
   },
 ] as const;
+
+
+interface SourceFile {
+  source: string;
+  name: string;
+  format?: string;
+}
