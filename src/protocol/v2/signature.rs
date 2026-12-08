@@ -21,8 +21,7 @@ use majik_key::{KeyId, MajikKey};
 
 use crate::core::constants::{
     ED25519_PUBLIC_KEY_LEN, ED25519_SECRET_KEY_LEN, ED25519_SIGNATURE_LEN,
-    MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS,
-    ML_DSA_87_PUBLIC_KEY_LEN,
+    MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, ML_DSA_87_PUBLIC_KEY_LEN,
     ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
@@ -31,17 +30,14 @@ use crate::core::hash_agility::{HashAlgorithmId, MajikHash};
 use crate::core::time::now_iso;
 use crate::core::validator::MajikSignatureValidator;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry,
-    SignerKeyEntry, VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry,
+    VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
 
 /// Default V2 signing profile: classical Ed25519 plus post-quantum ML-DSA-87.
-pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = [
-    "classic:ed25519",
-    "pq:ml-dsa-87",
-];
+pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = ["classic:ed25519", "pq:ml-dsa-87"];
 
 /// Metadata for one signature algorithm implemented by this Rust build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,10 +181,7 @@ fn decode_canonical_base64(value: &str, field: &str, expected_bytes: usize) -> R
         ));
     }
     let decoded = B64.decode(value).map_err(|error| {
-        MajikSignatureError::with_cause(
-            format!("{field} must be canonical Base64"),
-            error,
-        )
+        MajikSignatureError::with_cause(format!("{field} must be canonical Base64"), error)
     })?;
     if decoded.len() != expected_bytes || B64.encode(&decoded) != value {
         return Err(MajikSignatureError::validation(
@@ -237,20 +230,15 @@ fn sign_with_handler(algorithm: &str, message: &[u8], private_key: &[u8]) -> R<V
             let key = ml_dsa_87::PrivateKey::try_from_bytes(*secret).map_err(|error| {
                 MajikSignatureError::key(format!("Invalid ML-DSA-87 secret key: {error}"))
             })?;
-            key.try_sign(message, &[]).map(|signature| signature.to_vec()).map_err(|error| {
-                MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}"))
-            })
+            key.try_sign(message, &[])
+                .map(|signature| signature.to_vec())
+                .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
         }
         _ => unreachable!("handler lookup is authoritative"),
     }
 }
 
-fn verify_with_handler(
-    algorithm: &str,
-    message: &[u8],
-    signature: &[u8],
-    public_key: &[u8],
-) -> R<bool> {
+fn verify_with_handler(algorithm: &str, message: &[u8], signature: &[u8], public_key: &[u8]) -> R<bool> {
     let info = SignatureHandlerRegistry::get(algorithm).ok_or_else(|| {
         MajikSignatureError::validation(
             format!("No SignatureHandler is registered for {algorithm}"),
@@ -283,9 +271,7 @@ fn verify_with_handler(
             let key = ml_dsa_87::PublicKey::try_from_bytes(public)
                 .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 public key"))?;
             let sig: [u8; ML_DSA_87_SIGNATURE_LEN] =
-                signature.try_into().map_err(|_| {
-                    MajikSignatureError::verification("Invalid ML-DSA-87 signature length")
-                })?;
+                signature.try_into().map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 signature length"))?;
             Ok(key.verify(message, &sig, &[]))
         }
         _ => unreachable!("handler lookup is authoritative"),
@@ -305,21 +291,14 @@ impl MajikSignatureRecordV2 {
     /// obtained from the unlocked MajikKey and held in zeroizing buffers.
     pub fn sign(content: &[u8], key: &MajikKey, options: Option<&SignOptionsV2>) -> R<Self> {
         if key.is_locked() {
-            return Err(MajikSignatureError::key(
-                "MajikKey is locked. Call unlock() before signing.",
-            ));
+            return Err(MajikSignatureError::key("MajikKey is locked. Call unlock() before signing."));
         }
         let defaults = SignOptionsV2::default();
         let options = options.unwrap_or(&defaults);
         let algorithms = options
             .algorithms
             .clone()
-            .unwrap_or_else(|| {
-                DEFAULT_SIGNATURE_ALGORITHMS
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            });
+            .unwrap_or_else(|| DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
         let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
 
         let hash_algorithm = options.hash_algorithm.unwrap_or_default();
@@ -353,10 +332,7 @@ impl MajikSignatureRecordV2 {
                     info.public_key_bytes
                 )));
             }
-            keys.push(SignerKeyEntry {
-                id: algorithm.clone(),
-                public_key: bytes_to_base64(&public_key),
-            });
+            keys.push(SignerKeyEntry { id: algorithm.clone(), public_key: bytes_to_base64(&public_key) });
         }
         keys.sort_by(|left, right| left.id.cmp(&right.id));
 
@@ -393,10 +369,7 @@ impl MajikSignatureRecordV2 {
                     "SignatureHandler {algorithm} returned an invalid signature length"
                 )));
             }
-            signatures.push(SignatureEntry {
-                alg: algorithm.clone(),
-                signature: B64.encode(signature),
-            });
+            signatures.push(SignatureEntry { alg: algorithm.clone(), signature: B64.encode(signature) });
         }
         signatures.sort_by(|left, right| left.alg.cmp(&right.alg));
         unsigned.signatures = signatures;
@@ -455,10 +428,7 @@ impl MajikSignatureRecordV2 {
         validate_record_shape(&self.data)?;
         if self.data.payload_version != 2 {
             return Ok(invalid(
-                Some(
-                    "This V2 Rust verifier currently verifies payloadVersion 2 records only"
-                        .into(),
-                ),
+                Some("This V2 Rust verifier currently verifies payloadVersion 2 records only".into()),
                 None,
             ));
         }
@@ -475,10 +445,7 @@ impl MajikSignatureRecordV2 {
         embedded_keys.sort_by(|left, right| left.id.cmp(&right.id));
         if expected_keys != embedded_keys {
             return Ok(invalid(
-                Some(
-                    "Supplied trusted public keys do not exactly match the V2 signer key set"
-                        .into(),
-                ),
+                Some("Supplied trusted public keys do not exactly match the V2 signer key set".into()),
                 None,
             ));
         }
@@ -486,10 +453,7 @@ impl MajikSignatureRecordV2 {
         let hash = MajikHash::from_json(&self.data.content_hash)?;
         let computed = MajikHash::digest(content, hash.alg());
         if !hash.equals(&computed) {
-            return Ok(invalid(
-                Some("Content digest does not match the signed contentHash".into()),
-                None,
-            ));
+            return Ok(invalid(Some("Content digest does not match the signed contentHash".into()), None));
         }
 
         let payload = build_signing_payload_v2(&self.data)?;
@@ -500,26 +464,22 @@ impl MajikSignatureRecordV2 {
                     Some("signatures.alg"),
                 )
             })?;
-            let key_entry = expected_keys.iter().find(|entry| entry.id == signature_entry.alg)
-                .ok_or_else(|| MajikSignatureError::validation(
-                    format!("Trusted signer has no public key for {}", signature_entry.alg),
-                    Some("keys"),
-                ))?;
-            let public_key = decode_canonical_base64(
-                &key_entry.public_key,
-                "keys.publicKey",
-                info.public_key_bytes,
-            )?;
+            let key_entry =
+                expected_keys.iter().find(|entry| entry.id == signature_entry.alg).ok_or_else(|| {
+                    MajikSignatureError::validation(
+                        format!("Trusted signer has no public key for {}", signature_entry.alg),
+                        Some("keys"),
+                    )
+                })?;
+            let public_key =
+                decode_canonical_base64(&key_entry.public_key, "keys.publicKey", info.public_key_bytes)?;
             let signature = decode_canonical_base64(
                 &signature_entry.signature,
                 "signatures.signature",
                 info.signature_bytes,
             )?;
             if !verify_with_handler(&signature_entry.alg, &payload, &signature, &public_key)? {
-                return Ok(invalid(
-                    Some(format!("Invalid {} signature", info.name)),
-                    None,
-                ));
+                return Ok(invalid(Some(format!("Invalid {} signature", info.name)), None));
             }
         }
 
@@ -533,10 +493,7 @@ impl MajikSignatureRecordV2 {
             })?;
             let verification_time = now.unwrap_or_else(Timestamp::now);
             if verification_time > expiry {
-                return Ok(invalid(
-                    Some(format!("Signature expired at {valid_until}")),
-                    Some(true),
-                ));
+                return Ok(invalid(Some(format!("Signature expired at {valid_until}")), Some(true)));
             }
         }
 
@@ -561,10 +518,7 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
         ));
     }
     if record.payload_version != 1 && record.payload_version != 2 {
-        return Err(MajikSignatureError::validation(
-            "payloadVersion must be 1 or 2",
-            Some("payloadVersion"),
-        ));
+        return Err(MajikSignatureError::validation("payloadVersion must be 1 or 2", Some("payloadVersion")));
     }
     if record.signer_id.is_empty() || record.signer_id.len() > MAX_SIGNER_ID_CHARS {
         return Err(MajikSignatureError::validation(
