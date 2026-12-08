@@ -264,20 +264,28 @@ fn verify_with_handler(
     match algorithm {
         "classic:ed25519" => {
             let public: [u8; ED25519_PUBLIC_KEY_LEN] =
-                public_key.try_into().map_err(|_| MajikSignatureError::verification("Invalid Ed25519 public key length"))?;
+                public_key.try_into().map_err(|_| {
+                    MajikSignatureError::verification("Invalid Ed25519 public key length")
+                })?;
             let verifying_key = VerifyingKey::from_bytes(&public)
                 .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 public key"))?;
             let parsed = EdSignature::from_slice(signature)
-                .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 signature encoding"))?;
+                .map_err(|_| {
+                    MajikSignatureError::verification("Invalid Ed25519 signature encoding")
+                })?;
             Ok(verifying_key.verify_strict(message, &parsed).is_ok())
         }
         "pq:ml-dsa-87" => {
             let public: [u8; ML_DSA_87_PUBLIC_KEY_LEN] =
-                public_key.try_into().map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 public key length"))?;
+                public_key.try_into().map_err(|_| {
+                    MajikSignatureError::verification("Invalid ML-DSA-87 public key length")
+                })?;
             let key = ml_dsa_87::PublicKey::try_from_bytes(public)
                 .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 public key"))?;
             let sig: [u8; ML_DSA_87_SIGNATURE_LEN] =
-                signature.try_into().map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 signature length"))?;
+                signature.try_into().map_err(|_| {
+                    MajikSignatureError::verification("Invalid ML-DSA-87 signature length")
+                })?;
             Ok(key.verify(message, &sig, &[]))
         }
         _ => unreachable!("handler lookup is authoritative"),
@@ -306,7 +314,12 @@ impl MajikSignatureRecordV2 {
         let algorithms = options
             .algorithms
             .clone()
-            .unwrap_or_else(|| DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
+            .unwrap_or_else(|| {
+                DEFAULT_SIGNATURE_ALGORITHMS
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect()
+            });
         let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
 
         let hash_algorithm = options.hash_algorithm.unwrap_or_default();
@@ -442,7 +455,10 @@ impl MajikSignatureRecordV2 {
         validate_record_shape(&self.data)?;
         if self.data.payload_version != 2 {
             return Ok(invalid(
-                Some("This V2 Rust verifier currently verifies payloadVersion 2 records only".into()),
+                Some(
+                    "This V2 Rust verifier currently verifies payloadVersion 2 records only"
+                        .into(),
+                ),
                 None,
             ));
         }
@@ -459,7 +475,10 @@ impl MajikSignatureRecordV2 {
         embedded_keys.sort_by(|left, right| left.id.cmp(&right.id));
         if expected_keys != embedded_keys {
             return Ok(invalid(
-                Some("Supplied trusted public keys do not exactly match the V2 signer key set".into()),
+                Some(
+                    "Supplied trusted public keys do not exactly match the V2 signer key set"
+                        .into(),
+                ),
                 None,
             ));
         }
@@ -467,7 +486,10 @@ impl MajikSignatureRecordV2 {
         let hash = MajikHash::from_json(&self.data.content_hash)?;
         let computed = MajikHash::digest(content, hash.alg());
         if !hash.equals(&computed) {
-            return Ok(invalid(Some("Content digest does not match the signed contentHash".into()), None));
+            return Ok(invalid(
+                Some("Content digest does not match the signed contentHash".into()),
+                None,
+            ));
         }
 
         let payload = build_signing_payload_v2(&self.data)?;
