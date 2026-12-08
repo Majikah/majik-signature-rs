@@ -142,58 +142,22 @@ impl MajikSignatureHandler {
                     .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
             }
             "pq:slh-dsa-sha2-128s" => {
-                slh_dsa_sign!(
-                    slh_dsa_sha2_128s,
-                    SLH_DSA_128S_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                slh_dsa_sign!(slh_dsa_sha2_128s, SLH_DSA_128S_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:slh-dsa-sha2-128f" => {
-                slh_dsa_sign!(
-                    slh_dsa_sha2_128f,
-                    SLH_DSA_128F_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                slh_dsa_sign!(slh_dsa_sha2_128f, SLH_DSA_128F_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:slh-dsa-sha2-192s" => {
-                slh_dsa_sign!(
-                    slh_dsa_sha2_192s,
-                    SLH_DSA_192S_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                slh_dsa_sign!(slh_dsa_sha2_192s, SLH_DSA_192S_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:slh-dsa-sha2-192f" => {
-                slh_dsa_sign!(
-                    slh_dsa_sha2_192f,
-                    SLH_DSA_192F_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                slh_dsa_sign!(slh_dsa_sha2_192f, SLH_DSA_192F_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:slh-dsa-sha2-256s" => {
-                slh_dsa_sign!(
-                    slh_dsa_sha2_256s,
-                    SLH_DSA_256S_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                slh_dsa_sign!(slh_dsa_sha2_256s, SLH_DSA_256S_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:slh-dsa-sha2-256f" => {
-                slh_dsa_sign!(
-                    slh_dsa_sha2_256f,
-                    SLH_DSA_256F_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                slh_dsa_sign!(slh_dsa_sha2_256f, SLH_DSA_256F_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:slh-dsa-shake-128s" => {
                 slh_dsa_sign!(
