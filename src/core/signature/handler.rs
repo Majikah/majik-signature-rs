@@ -4,6 +4,11 @@ use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, Verifying
 use fips204::traits::{SerDes as _, Signer as _, Verifier as _};
 use fips204::{ml_dsa_44, ml_dsa_65, ml_dsa_87};
 use fips205::traits::{SerDes as _, Signer as _, Verifier as _};
+use fips205::{
+    slh_dsa_sha2_128f, slh_dsa_sha2_128s, slh_dsa_sha2_192f, slh_dsa_sha2_192s,
+    slh_dsa_sha2_256f, slh_dsa_sha2_256s, slh_dsa_shake_128f, slh_dsa_shake_128s,
+    slh_dsa_shake_192f, slh_dsa_shake_192s, slh_dsa_shake_256f, slh_dsa_shake_256s,
+};
 use zeroize::Zeroizing;
 
 use crate::core::constants::{
@@ -54,7 +59,7 @@ macro_rules! ml_dsa_verify {
 
 /// Sign with an FIPS 205 SLH-DSA parameter set using fresh hedging randomness.
 macro_rules! slh_dsa_sign {
-    ($module:path, $private_len:expr) => {{
+    ($module:ident, $private_len:expr) => {{
         let mut secret = Zeroizing::new([0u8; $private_len]);
         secret.copy_from_slice(private_key);
         let key = $module::PrivateKey::try_from_bytes(*secret)
@@ -67,7 +72,7 @@ macro_rules! slh_dsa_sign {
 
 /// Verify with an FIPS 205 SLH-DSA parameter set.
 macro_rules! slh_dsa_verify {
-    ($module:path, $public_len:expr, $signature_len:expr) => {{
+    ($module:ident, $public_len:expr, $signature_len:expr) => {{
         let public: [u8; $public_len] = public_key.try_into().map_err(|_| {
             MajikSignatureError::verification(format!("Invalid {algorithm} public key length"))
         })?;
@@ -114,29 +119,29 @@ impl MajikSignatureHandler {
                     .map(|signature| signature.to_vec())
                     .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
             }
-            "pq:slh-dsa-sha2-128s" => slh_dsa_sign!(fips205::slh_dsa_sha2_128s, SLH_DSA_128S_SECRET_KEY_LEN),
-            "pq:slh-dsa-sha2-128f" => slh_dsa_sign!(fips205::slh_dsa_sha2_128f, SLH_DSA_128F_SECRET_KEY_LEN),
-            "pq:slh-dsa-sha2-192s" => slh_dsa_sign!(fips205::slh_dsa_sha2_192s, SLH_DSA_192S_SECRET_KEY_LEN),
-            "pq:slh-dsa-sha2-192f" => slh_dsa_sign!(fips205::slh_dsa_sha2_192f, SLH_DSA_192F_SECRET_KEY_LEN),
-            "pq:slh-dsa-sha2-256s" => slh_dsa_sign!(fips205::slh_dsa_sha2_256s, SLH_DSA_256S_SECRET_KEY_LEN),
-            "pq:slh-dsa-sha2-256f" => slh_dsa_sign!(fips205::slh_dsa_sha2_256f, SLH_DSA_256F_SECRET_KEY_LEN),
+            "pq:slh-dsa-sha2-128s" => slh_dsa_sign!(slh_dsa_sha2_128s, SLH_DSA_128S_SECRET_KEY_LEN),
+            "pq:slh-dsa-sha2-128f" => slh_dsa_sign!(slh_dsa_sha2_128f, SLH_DSA_128F_SECRET_KEY_LEN),
+            "pq:slh-dsa-sha2-192s" => slh_dsa_sign!(slh_dsa_sha2_192s, SLH_DSA_192S_SECRET_KEY_LEN),
+            "pq:slh-dsa-sha2-192f" => slh_dsa_sign!(slh_dsa_sha2_192f, SLH_DSA_192F_SECRET_KEY_LEN),
+            "pq:slh-dsa-sha2-256s" => slh_dsa_sign!(slh_dsa_sha2_256s, SLH_DSA_256S_SECRET_KEY_LEN),
+            "pq:slh-dsa-sha2-256f" => slh_dsa_sign!(slh_dsa_sha2_256f, SLH_DSA_256F_SECRET_KEY_LEN),
             "pq:slh-dsa-shake-128s" => {
-                slh_dsa_sign!(fips205::slh_dsa_shake_128s, SLH_DSA_128S_SECRET_KEY_LEN)
+                slh_dsa_sign!(slh_dsa_shake_128s, SLH_DSA_128S_SECRET_KEY_LEN)
             }
             "pq:slh-dsa-shake-128f" => {
-                slh_dsa_sign!(fips205::slh_dsa_shake_128f, SLH_DSA_128F_SECRET_KEY_LEN)
+                slh_dsa_sign!(slh_dsa_shake_128f, SLH_DSA_128F_SECRET_KEY_LEN)
             }
             "pq:slh-dsa-shake-192s" => {
-                slh_dsa_sign!(fips205::slh_dsa_shake_192s, SLH_DSA_192S_SECRET_KEY_LEN)
+                slh_dsa_sign!(slh_dsa_shake_192s, SLH_DSA_192S_SECRET_KEY_LEN)
             }
             "pq:slh-dsa-shake-192f" => {
-                slh_dsa_sign!(fips205::slh_dsa_shake_192f, SLH_DSA_192F_SECRET_KEY_LEN)
+                slh_dsa_sign!(slh_dsa_shake_192f, SLH_DSA_192F_SECRET_KEY_LEN)
             }
             "pq:slh-dsa-shake-256s" => {
-                slh_dsa_sign!(fips205::slh_dsa_shake_256s, SLH_DSA_256S_SECRET_KEY_LEN)
+                slh_dsa_sign!(slh_dsa_shake_256s, SLH_DSA_256S_SECRET_KEY_LEN)
             }
             "pq:slh-dsa-shake-256f" => {
-                slh_dsa_sign!(fips205::slh_dsa_shake_256f, SLH_DSA_256F_SECRET_KEY_LEN)
+                slh_dsa_sign!(slh_dsa_shake_256f, SLH_DSA_256F_SECRET_KEY_LEN)
             }
             _ => unreachable!("handler lookup is authoritative"),
         }
@@ -174,62 +179,62 @@ impl MajikSignatureHandler {
                 Ok(key.verify(message, &sig, &[]))
             }
             "pq:slh-dsa-sha2-128s" => slh_dsa_verify!(
-                fips205::slh_dsa_sha2_128s,
+                slh_dsa_sha2_128s,
                 SLH_DSA_128S_PUBLIC_KEY_LEN,
                 SLH_DSA_128S_SIGNATURE_LEN
             ),
             "pq:slh-dsa-sha2-128f" => slh_dsa_verify!(
-                fips205::slh_dsa_sha2_128f,
+                slh_dsa_sha2_128f,
                 SLH_DSA_128F_PUBLIC_KEY_LEN,
                 SLH_DSA_128F_SIGNATURE_LEN
             ),
             "pq:slh-dsa-sha2-192s" => slh_dsa_verify!(
-                fips205::slh_dsa_sha2_192s,
+                slh_dsa_sha2_192s,
                 SLH_DSA_192S_PUBLIC_KEY_LEN,
                 SLH_DSA_192S_SIGNATURE_LEN
             ),
             "pq:slh-dsa-sha2-192f" => slh_dsa_verify!(
-                fips205::slh_dsa_sha2_192f,
+                slh_dsa_sha2_192f,
                 SLH_DSA_192F_PUBLIC_KEY_LEN,
                 SLH_DSA_192F_SIGNATURE_LEN
             ),
             "pq:slh-dsa-sha2-256s" => slh_dsa_verify!(
-                fips205::slh_dsa_sha2_256s,
+                slh_dsa_sha2_256s,
                 SLH_DSA_256S_PUBLIC_KEY_LEN,
                 SLH_DSA_256S_SIGNATURE_LEN
             ),
             "pq:slh-dsa-sha2-256f" => slh_dsa_verify!(
-                fips205::slh_dsa_sha2_256f,
+                slh_dsa_sha2_256f,
                 SLH_DSA_256F_PUBLIC_KEY_LEN,
                 SLH_DSA_256F_SIGNATURE_LEN
             ),
             "pq:slh-dsa-shake-128s" => slh_dsa_verify!(
-                fips205::slh_dsa_shake_128s,
+                slh_dsa_shake_128s,
                 SLH_DSA_128S_PUBLIC_KEY_LEN,
                 SLH_DSA_128S_SIGNATURE_LEN
             ),
             "pq:slh-dsa-shake-128f" => slh_dsa_verify!(
-                fips205::slh_dsa_shake_128f,
+                slh_dsa_shake_128f,
                 SLH_DSA_128F_PUBLIC_KEY_LEN,
                 SLH_DSA_128F_SIGNATURE_LEN
             ),
             "pq:slh-dsa-shake-192s" => slh_dsa_verify!(
-                fips205::slh_dsa_shake_192s,
+                slh_dsa_shake_192s,
                 SLH_DSA_192S_PUBLIC_KEY_LEN,
                 SLH_DSA_192S_SIGNATURE_LEN
             ),
             "pq:slh-dsa-shake-192f" => slh_dsa_verify!(
-                fips205::slh_dsa_shake_192f,
+                slh_dsa_shake_192f,
                 SLH_DSA_192F_PUBLIC_KEY_LEN,
                 SLH_DSA_192F_SIGNATURE_LEN
             ),
             "pq:slh-dsa-shake-256s" => slh_dsa_verify!(
-                fips205::slh_dsa_shake_256s,
+                slh_dsa_shake_256s,
                 SLH_DSA_256S_PUBLIC_KEY_LEN,
                 SLH_DSA_256S_SIGNATURE_LEN
             ),
             "pq:slh-dsa-shake-256f" => slh_dsa_verify!(
-                fips205::slh_dsa_shake_256f,
+                slh_dsa_shake_256f,
                 SLH_DSA_256F_PUBLIC_KEY_LEN,
                 SLH_DSA_256F_SIGNATURE_LEN
             ),
