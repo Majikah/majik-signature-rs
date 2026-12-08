@@ -38,9 +38,7 @@ macro_rules! ml_dsa_sign {
         })?;
         key.try_sign($message, &[])
             .map(|signature| signature.to_vec())
-            .map_err(|error| {
-                MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm))
-            })
+            .map_err(|error| MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm)))
     }};
 }
 
@@ -78,9 +76,7 @@ macro_rules! slh_dsa_sign {
         })?;
         key.try_sign($message, &[], true)
             .map(|signature| signature.to_vec())
-            .map_err(|error| {
-                MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm))
-            })
+            .map_err(|error| MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm)))
     }};
 }
 
