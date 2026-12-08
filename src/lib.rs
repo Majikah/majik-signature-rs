@@ -48,10 +48,9 @@ pub use crate::core::payload::{build_signing_payload, build_tsa_canonical_bytes,
 pub use crate::core::session_context::{build_session_context_hash, MajikSessionSigningContext};
 pub use crate::core::validator::MajikSignatureValidator;
 pub use crate::protocol::v2::{
-    build_signing_payload_v2, ExpectedSignerV2, MajikSignatureCompactV2JSON,
-    MajikSignatureRecordV2, MajikSignatureV2JSON, SignOptionsV2,
-    SignatureAlgorithmInfo, SignatureEntry, SignatureHandlerRegistry, SignerKeyEntry,
-    VerificationResultV2, V2HashAlgorithm, DEFAULT_SIGNATURE_ALGORITHMS,
+    build_signing_payload_v2, ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureRecordV2,
+    MajikSignatureV2JSON, SignOptionsV2, SignatureAlgorithmInfo, SignatureEntry, SignatureHandlerRegistry,
+    SignerKeyEntry, V2HashAlgorithm, VerificationResultV2, DEFAULT_SIGNATURE_ALGORITHMS,
 };
 
 // ── Streaming content hashing ────────────────────────────────────────────────
