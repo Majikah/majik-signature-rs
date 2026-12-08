@@ -26,7 +26,7 @@ use crate::core::constants::{
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::bytes_to_base64;
-use crate::core::hash_agility::{HashAlgorithmId, MajikHash};
+use crate::core::hash_agility::MajikHash;
 use crate::core::time::now_iso;
 use crate::core::validator::MajikSignatureValidator;
 use crate::protocol::v2::types::{
