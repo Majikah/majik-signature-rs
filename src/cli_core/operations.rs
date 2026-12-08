@@ -13,14 +13,12 @@ use serde_json::{json, Map, Value};
 use crate::cli_core::io::*;
 use crate::cli_core::key::{load_majik_key, load_signing_key, lock_key};
 use crate::cli_core::types::*;
-use crate::core::embed::majik_embed::{
-    OrderOptions, SignAndEmbedOptions, SignDetachedOptions, VerifyFileOptions,
-};
-use crate::core::envelope::MajikSignatureEnvelope;
-use crate::core::mjksmap::MajikSignatureMap;
 use crate::core::order::OrderEntry;
-use crate::core::types::*;
-use crate::majik_signature::{KeyOrPublicKeys, MajikSignature};
+use crate::protocol::v1::embed::{OrderOptions, SignAndEmbedOptions, SignDetachedOptions, VerifyFileOptions};
+use crate::protocol::v1::envelope::MajikSignatureEnvelope;
+use crate::protocol::v1::mjksmap::MajikSignatureMap;
+use crate::protocol::v1::signature::{KeyOrPublicKeys, MajikSignature};
+use crate::protocol::v1::types::*;
 
 fn result(command: &str, data: Value, ok: bool, message: &str) -> CliResult {
     let data = match data {
@@ -153,8 +151,8 @@ fn failures_value(f: &[(String, String)]) -> Value {
 
 // ── sign ─────────────────────────────────────────────────────────────────────
 
-fn embed_opts(mime: &str) -> crate::core::types::EmbedOptions {
-    crate::core::types::EmbedOptions { mime_type: Some(mime.to_string()), force_fallback: false }
+fn embed_opts(mime: &str) -> crate::protocol::v1::types::EmbedOptions {
+    crate::protocol::v1::types::EmbedOptions { mime_type: Some(mime.to_string()), force_fallback: false }
 }
 
 fn sign_single_embedded(

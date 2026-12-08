@@ -3,9 +3,9 @@
 //! A signed file is *canonical* when `embed(strip(bytes), envelope) == bytes`, i.e. it contains
 //! nothing outside the signed content and the signature envelope.
 
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::buffer_equal;
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Result of checking whether file bytes are already in the handler's canonical unsigned form.

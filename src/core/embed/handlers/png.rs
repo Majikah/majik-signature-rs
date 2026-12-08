@@ -1,11 +1,11 @@
 //! Port of `core/embed/handlers/png.ts` — `iTXt` chunk before `IEND`.
 
 use crate::core::embed::constants::PNG_KEYWORD;
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{
     concat_bytes, crc32, index_of, read_uint32_be, slice, text_decode, write_uint32_be,
 };
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 

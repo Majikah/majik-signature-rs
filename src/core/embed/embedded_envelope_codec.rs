@@ -8,8 +8,8 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 
-use crate::core::envelope::MajikSignatureEnvelope;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 
 /// Identifies a CBOR-encoded embedded envelope: `MJKSIG:CBOR:<MJKSIG_CBOR_VERSION>:`.
 /// Embedded JSON envelopes do not start with this prefix.

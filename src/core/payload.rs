@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::core::constants::{
     MAJIK_SIGNATURE_ATTESTATION_DOMAIN, MAJIK_SIGNATURE_DOMAIN, MAJIK_SIGNATURE_VERSION, MAJIK_TSA_DOMAIN,
 };
-use crate::core::types::{MajikSignatureJSON, MajikTsaPayload};
+use crate::protocol::v1::types::{MajikSignatureJSON, MajikTsaPayload};
 
 /// Inputs used to construct the canonical, domain-separated per-signer payload (TS `PayloadFields`).
 ///

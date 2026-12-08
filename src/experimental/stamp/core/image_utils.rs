@@ -10,7 +10,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{ColorType, ImageEncoder, ImageFormat};
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::stamp::core::types::ImageMimeType;
+use crate::experimental::stamp::core::types::ImageMimeType;
 
 /// Minimum edge length (px) for DCT embedding capacity.
 pub const MIN_DIMENSION: usize = 640;

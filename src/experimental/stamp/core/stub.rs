@@ -3,8 +3,8 @@
 //! Layout: `MSIG`(4) · version u16 BE(2) · pHash(8) · Ed25519 pubkey(32) · timestamp ms
 //! u64 BE(8) · signerId UTF-8, NUL-padded/truncated(32) · Ed25519 signature(64).
 
-use crate::core::stamp::core::types::ImageSignatureStub;
 use crate::core::time::{parse_iso_millis, to_iso_string};
+use crate::experimental::stamp::core::types::ImageSignatureStub;
 
 const MAGIC: [u8; 4] = [0x4d, 0x53, 0x49, 0x47]; // "MSIG"
 const VERSION: u16 = 1;

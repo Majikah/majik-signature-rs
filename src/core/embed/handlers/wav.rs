@@ -1,8 +1,8 @@
 //! Port of `core/embed/handlers/wav.ts` — `LIST/INFO/ISIG` RIFF chunk.
 
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{concat_bytes, read_uint32_le, slice, text_decode, write_uint32_le};
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
 
 struct Chunk<'a> {
     kind: String,

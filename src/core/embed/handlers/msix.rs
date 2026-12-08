@@ -3,8 +3,8 @@
 
 use std::io::Cursor;
 
+use crate::core::embed::types::FormatHandler;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::types::FormatHandler;
 
 const MSIX_MIME_TYPES: &[&str] = &["application/msix", "application/appx"];
 

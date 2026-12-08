@@ -1,9 +1,10 @@
-//! Hash algorithms, value objects, validators, and legacy compatibility helpers.
+//! Hash algorithms, value objects, validators, streaming, and legacy compatibility helpers.
 
 pub mod handler;
 pub mod legacy;
 pub mod majik_hash;
 pub mod registry;
+pub mod streaming;
 pub mod validator;
 
 pub use handler::{

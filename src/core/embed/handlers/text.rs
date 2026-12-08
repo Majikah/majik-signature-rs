@@ -4,9 +4,9 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{concat_bytes, includes_bytes, matches_at, text_decode};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::types::FormatHandler;
 
 const BEGIN_MARKER: &str = "<!-- MAJIK-SIGNATURE-BEGIN -->";
 const END_MARKER: &str = "<!-- MAJIK-SIGNATURE-END -->";

@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::core::stamp::core::types::ImageSigningPayloadFields;
+use crate::experimental::stamp::core::types::ImageSigningPayloadFields;
 
 const DOMAIN_PREFIX: &str = "majik-image-v1:";
 
