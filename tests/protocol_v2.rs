@@ -1,7 +1,7 @@
 use majik_key::{MajikKey, MajikKeyCreateOptions};
 use majik_signature::{
-    HashAlgorithmId, MajikHash, MajikSignatureRecordV2, SignOptionsV2,
-    SignatureHandlerRegistry, ExpectedSignerV2, DEFAULT_SIGNATURE_ALGORITHMS,
+    ExpectedSignerV2, HashAlgorithmId, MajikHash, MajikSignatureRecordV2, SignOptionsV2,
+    SignatureHandlerRegistry, DEFAULT_SIGNATURE_ALGORITHMS,
 };
 
 const MNEMONIC: &str =
@@ -9,23 +9,15 @@ const MNEMONIC: &str =
 const PASSPHRASE: &str = "V2ProtocolParityTestPassphrase123!";
 
 fn create_key() -> MajikKey {
-    MajikKey::create(
-        MNEMONIC,
-        PASSPHRASE,
-        Some("V2 protocol tests"),
-        &MajikKeyCreateOptions::default(),
-    )
-    .unwrap()
+    MajikKey::create(MNEMONIC, PASSPHRASE, Some("V2 protocol tests"), &MajikKeyCreateOptions::default())
+        .unwrap()
 }
 
 #[test]
 fn hash_registry_and_canonical_hex_are_algorithm_agile() {
     let hash = MajikHash::digest(b"abc", HashAlgorithmId::Sha256);
     assert_eq!(hash.alg().as_str(), "hash:sha-256");
-    assert_eq!(
-        hash.to_hex(),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
+    assert_eq!(hash.to_hex(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     assert_eq!(MajikHash::from_json(&hash.to_json()).unwrap(), hash);
 
     let sha3 = MajikHash::digest(b"abc", HashAlgorithmId::Sha3_256);
@@ -62,11 +54,8 @@ fn default_v2_signature_is_hybrid_and_verifies_against_trusted_keys() {
     );
     assert_eq!(SignatureHandlerRegistry::list().len(), 2);
 
-    let trusted = ExpectedSignerV2::from_majik_key(
-        &key,
-        &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string),
-    )
-    .unwrap();
+    let trusted =
+        ExpectedSignerV2::from_majik_key(&key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();
     let result = record.verify(content, &trusted, None).unwrap();
     assert!(result.valid, "{:?}", result.reason);
 }
@@ -96,10 +85,7 @@ fn unsupported_algorithms_fail_closed_without_fallback() {
     let unsupported = vec!["pq:slh-dsa-sha2-128s".to_string()];
     assert!(SignatureHandlerRegistry::resolve(&unsupported).is_err());
 
-    let explicit_empty = Some(SignOptionsV2 {
-        algorithms: Some(Vec::new()),
-        ..Default::default()
-    });
+    let explicit_empty = Some(SignOptionsV2 { algorithms: Some(Vec::new()), ..Default::default() });
     let key = create_key();
     assert!(MajikSignatureRecordV2::sign(b"content", &key, explicit_empty.as_ref()).is_err());
 }
