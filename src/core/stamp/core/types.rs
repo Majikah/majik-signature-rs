@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::types::MajikSignatureJSON;
+use crate::protocol::v1::types::MajikSignatureJSON;
 
 /// The 150-byte stub hidden in the DCT layer (hex fields as in TS).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -5,7 +5,7 @@ use crate::core::embed::utils::{
     concat_bytes, crc32, index_of, read_uint32_be, slice, text_decode, write_uint32_be,
 };
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 

@@ -3,7 +3,7 @@
 use crate::core::embed::constants::ID3_TXXX_DESCRIPTION;
 use crate::core::embed::utils::{concat_bytes, index_of, slice, text_decode};
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 struct Frame<'a> {
     id: String,

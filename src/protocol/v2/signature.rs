@@ -9,7 +9,7 @@ use crate::core::hash::{bytes_to_base64, HashValidator, MajikHash};
 use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
 use crate::core::signature::{MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator};
 use crate::core::time::now_iso;
-use crate::core::validator::MajikSignatureValidator;
+use crate::core::validator::CoreSignatureValidator;
 use crate::protocol::v2::types::{
     ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry,
     VerificationResultV2,
@@ -70,9 +70,9 @@ impl MajikSignatureRecordV2 {
         let hash_algorithm = options.hash_algorithm.unwrap_or_default();
         let content_hash = MajikHash::digest(content, hash_algorithm).to_json();
         let timestamp = options.timestamp.clone().unwrap_or_else(now_iso);
-        MajikSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
-        MajikSignatureValidator::validate_content_type(options.content_type.as_deref())?;
-        MajikSignatureValidator::validate_valid_until(options.valid_until.as_deref())?;
+        CoreSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
+        CoreSignatureValidator::validate_content_type(options.content_type.as_deref())?;
+        CoreSignatureValidator::validate_valid_until(options.valid_until.as_deref())?;
 
         let signer_id = key.fingerprint().to_string();
         if signer_id.is_empty() || signer_id.len() > MAX_SIGNER_ID_CHARS {
@@ -290,9 +290,9 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
             Some("signerId"),
         ));
     }
-    MajikSignatureValidator::validate_timestamp_for_signing(&record.timestamp)?;
-    MajikSignatureValidator::validate_content_type(record.content_type.as_deref())?;
-    MajikSignatureValidator::validate_valid_until(record.valid_until.as_deref())?;
+    CoreSignatureValidator::validate_timestamp_for_signing(&record.timestamp)?;
+    CoreSignatureValidator::validate_content_type(record.content_type.as_deref())?;
+    CoreSignatureValidator::validate_valid_until(record.valid_until.as_deref())?;
     HashValidator::parse_json(&record.content_hash)?;
     if record.keys.is_empty() || record.keys.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
         return Err(MajikSignatureError::validation(

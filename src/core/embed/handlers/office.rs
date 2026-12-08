@@ -5,7 +5,7 @@
 use crate::core::embed::constants::OFFICE_ZIP_ENTRY;
 use crate::core::embed::zipio::{list_names, unzip_bounded, unzip_filtered, zip_stored};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 const OFFICE_MIME_TYPES: &[&str] = &[
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -5,7 +5,7 @@
 
 use crate::core::embed::utils::buffer_equal;
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Result of checking whether file bytes are already in the handler's canonical unsigned form.

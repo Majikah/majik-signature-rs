@@ -2,7 +2,7 @@
 
 use crate::core::embed::utils::{append_trailer, extract_trailer};
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 const EBML_MAGIC: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
 const MIME: &[&str] = &["video/x-matroska", "video/webm", "audio/webm", "audio/x-matroska"];

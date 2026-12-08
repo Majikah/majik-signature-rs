@@ -3,7 +3,7 @@
 
 use crate::core::embed::utils::{concat_bytes, includes_bytes, matches_at};
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 const MAGIC: &[u8] = b"\n%%MajikSig%%\n";
 

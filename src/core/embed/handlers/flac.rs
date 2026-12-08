@@ -2,7 +2,7 @@
 
 use crate::core::embed::utils::{concat_bytes, slice, text_decode};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 const FLAC_MAGIC: &[u8] = b"fLaC";
 const APPLICATION_ID: &[u8] = b"MAJK";

@@ -13,27 +13,28 @@ pub mod anchor;
 pub mod cli_core;
 /// Core signature, envelope, manifest, streaming, and serialization types and functions.
 pub mod core;
-mod majik_signature;
+
 /// Explicit V1/V2 signature protocol surfaces and version detection.
 pub mod protocol;
 
 // ── Main class ──────────────────────────────────────────────────────────────
-pub use crate::majik_signature::*;
+pub use crate::protocol::v1::signature::*;
 
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;
 pub use crate::core::cbor::*;
+pub use crate::protocol::v1::cbor::*;
 pub use crate::core::constants::*;
 pub use crate::core::errors::*;
-pub use crate::core::types::*;
+pub use crate::protocol::v1::types::*;
 
 // ── Envelope / map / embed / order ──────────────────────────────────────────
-pub use crate::core::embed::embedded_envelope_codec::{
+pub use crate::protocol::v1::embedded_envelope_codec::{
     parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
 };
-pub use crate::core::embed::majik_embed::*;
-pub use crate::core::envelope::*;
-pub use crate::core::mjksmap::MajikSignatureMap;
+pub use crate::protocol::v1::embed::*;
+pub use crate::protocol::v1::envelope::*;
+pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 pub use crate::core::order::*;
 pub use crate::core::stamp::core::types::{
     ImageMimeType, ImageSignOptions, ImageSignatureStub, ImageVerificationResult, VerificationLayer,
@@ -50,7 +51,8 @@ pub use crate::core::signature::{
     MajikSignatureHandler, SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator,
     DEFAULT_SIGNATURE_ALGORITHMS,
 };
-pub use crate::core::validator::MajikSignatureValidator;
+pub use crate::protocol::v1::validator::MajikSignatureValidator;
+pub use crate::core::validator::CoreSignatureValidator;
 pub use crate::protocol::v2::{
     ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureRecordV2, MajikSignatureV2,
     MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry, V2HashAlgorithm,

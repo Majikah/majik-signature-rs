@@ -1,7 +1,7 @@
 //! Port of `core/embed/registry.ts` — ordered format-handler lookup with a universal fallback.
 
 use crate::core::embed::fallback::FallbackHandler;
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 #[derive(Default)]
 /// Registry of available format handlers and the selection rules used by file orchestration.

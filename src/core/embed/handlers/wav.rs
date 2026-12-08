@@ -2,7 +2,7 @@
 
 use crate::core::embed::utils::{concat_bytes, read_uint32_le, slice, text_decode, write_uint32_le};
 use crate::core::errors::MajikSignatureResult;
-use crate::core::types::FormatHandler;
+use crate::core::embed::types::FormatHandler;
 
 struct Chunk<'a> {
     kind: String,

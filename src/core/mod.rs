@@ -8,14 +8,10 @@ pub mod collate;
 pub mod constants;
 /// Format-specific file embedding/extraction and high-level orchestration.
 pub mod embed;
-/// Multi-signer envelope model, validation, and immutable builder operations.
-pub mod envelope;
 /// Typed error and result types used by the public crate API.
 pub mod errors;
 /// Hashing and Base64 conversion primitives used by signing and verification.
 pub mod hash;
-/// Path-indexed detached-signature batch manifest and MJKSMAP container codec.
-pub mod mjksmap;
 /// Chronological signing-order verification and result types.
 pub mod order;
 /// Canonical signing-payload builders shared by sign and verify operations.
@@ -30,8 +26,6 @@ pub mod stamp;
 pub mod streaming;
 /// Timestamp parsing and normalization helpers used by verification.
 pub mod time;
-/// Shared protocol data models and option/result types.
-pub mod types;
 /// Input shape, size, encoding, and metadata validation helpers.
 pub mod validator;
 

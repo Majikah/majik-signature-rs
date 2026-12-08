@@ -3,7 +3,7 @@
 //!
 //! Layer 1 (*DCT*): a 150-byte Ed25519-signed stub (pHash + signer + timestamp), Reed-Solomon
 //! protected, hidden in mid-frequency DCT coefficients — survives recompression down to ≈ Q70.
-//! Layer 2 (*pixel row*): the full hybrid [`crate::core::types::MajikSignatureJSON`] in rows appended below the image.
+//! Layer 2 (*pixel row*): the full hybrid [`crate::protocol::v1::types::MajikSignatureJSON`] in rows appended below the image.
 //!
 //! ### Deliberate difference from the TS implementation
 //! TS hashes the *canvas-encoded PNG bytes* of the DCT image for the layer-2 signature, and on
@@ -29,8 +29,8 @@ use crate::core::stamp::core::reed_solomon::{rs_decode, rs_encode, RS_TOTAL_BYTE
 use crate::core::stamp::core::stub::{deserialize_stub, serialize_stub};
 use crate::core::stamp::core::types::*;
 use crate::core::time::now_iso;
-use crate::core::types::{MajikSignatureJSON, MajikSignerPublicKeys};
-use crate::majik_signature::MajikSignature;
+use crate::protocol::v1::types::{MajikSignatureJSON, MajikSignerPublicKeys};
+use crate::protocol::v1::signature::MajikSignature;
 
 /// Errors of the stamp subsystem (TS `MajikImageSignatureError` / `MajikImageCapacityError`).
 #[derive(Debug, thiserror::Error)]
@@ -164,7 +164,7 @@ impl MajikImageSignature {
         let full_sig = MajikSignature::sign(
             &pixels_with_dct,
             key,
-            Some(&crate::core::types::SignOptions {
+            Some(&crate::protocol::v1::types::SignOptions {
                 content_type: Some("image/majik-signed".into()),
                 timestamp: Some(timestamp),
                 ..Default::default()
@@ -427,7 +427,7 @@ fn ed25519_sign_with_key(key: &MajikKey, payload: &[u8]) -> Result<([u8; 64], Ve
     let secret = key
         .get_private_key(KeyId::Ed25519)
         .map_err(|e| MajikSignatureError::key_with_cause("Failed to read Ed25519 secret key", e))?;
-    crate::core::validator::MajikSignatureValidator::validate_ed_secret_key(&secret)?;
+    crate::protocol::v1::validator::MajikSignatureValidator::validate_ed_secret_key(&secret)?;
     let public = key
         .get_public_key(KeyId::Ed25519)
         .map_err(|e| MajikSignatureError::key_with_cause("Failed to read Ed25519 public key", e))?;
