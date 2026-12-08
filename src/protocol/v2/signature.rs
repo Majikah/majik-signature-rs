@@ -251,27 +251,24 @@ fn verify_with_handler(algorithm: &str, message: &[u8], signature: &[u8], public
 
     match algorithm {
         "classic:ed25519" => {
-            let public: [u8; ED25519_PUBLIC_KEY_LEN] =
-                public_key.try_into().map_err(|_| {
-                    MajikSignatureError::verification("Invalid Ed25519 public key length")
-                })?;
+            let public: [u8; ED25519_PUBLIC_KEY_LEN] = public_key
+                .try_into()
+                .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 public key length"))?;
             let verifying_key = VerifyingKey::from_bytes(&public)
                 .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 public key"))?;
             let parsed = EdSignature::from_slice(signature)
-                .map_err(|_| {
-                    MajikSignatureError::verification("Invalid Ed25519 signature encoding")
-                })?;
+                .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 signature encoding"))?;
             Ok(verifying_key.verify_strict(message, &parsed).is_ok())
         }
         "pq:ml-dsa-87" => {
-            let public: [u8; ML_DSA_87_PUBLIC_KEY_LEN] =
-                public_key.try_into().map_err(|_| {
-                    MajikSignatureError::verification("Invalid ML-DSA-87 public key length")
-                })?;
+            let public: [u8; ML_DSA_87_PUBLIC_KEY_LEN] = public_key
+                .try_into()
+                .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 public key length"))?;
             let key = ml_dsa_87::PublicKey::try_from_bytes(public)
                 .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 public key"))?;
-            let sig: [u8; ML_DSA_87_SIGNATURE_LEN] =
-                signature.try_into().map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 signature length"))?;
+            let sig: [u8; ML_DSA_87_SIGNATURE_LEN] = signature
+                .try_into()
+                .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 signature length"))?;
             Ok(key.verify(message, &sig, &[]))
         }
         _ => unreachable!("handler lookup is authoritative"),
