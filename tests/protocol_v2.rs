@@ -65,11 +65,8 @@ fn v2_verification_rejects_tampered_content_and_untrusted_key_sets() {
     let key = create_key();
     let content = b"original content";
     let record = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
-    let trusted = ExpectedSignerV2::from_majik_key(
-        &key,
-        &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string),
-    )
-    .unwrap();
+    let trusted =
+        ExpectedSignerV2::from_majik_key(&key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();
 
     let tampered = record.verify(b"changed content", &trusted, None).unwrap();
     assert!(!tampered.valid);
