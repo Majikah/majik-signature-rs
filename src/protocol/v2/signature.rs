@@ -28,7 +28,6 @@ fn resolve_key_id(algorithm: &str) -> R<KeyId> {
     }
 }
 
-
 /// Build canonical V2 payload bytes through the shared core payload module.
 fn build_record_signing_payload_v2(record: &MajikSignatureV2JSON) -> Vec<u8> {
     let algorithms = record.keys.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>();
