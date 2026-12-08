@@ -14,6 +14,8 @@ pub mod cli_core;
 /// Core signature, envelope, manifest, streaming, and serialization types and functions.
 pub mod core;
 mod majik_signature;
+/// Explicit V1/V2 signature protocol surfaces and version detection.
+pub mod protocol;
 
 // ── Main class ──────────────────────────────────────────────────────────────
 pub use crate::majik_signature::*;
@@ -39,11 +41,21 @@ pub use crate::core::stamp::core::types::{
 pub use crate::core::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
 
 // ── Low-level utilities (opt-in) ────────────────────────────────────────────
-pub use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
+pub use crate::core::hash::*;
 pub use crate::core::payload::build_signature_attestation_bytes;
 pub use crate::core::payload::{build_signing_payload, build_tsa_canonical_bytes, PayloadFields};
+pub use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
 pub use crate::core::session_context::{build_session_context_hash, MajikSessionSigningContext};
+pub use crate::core::signature::{
+    MajikSignatureHandler, SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator,
+    DEFAULT_SIGNATURE_ALGORITHMS,
+};
 pub use crate::core::validator::MajikSignatureValidator;
+pub use crate::protocol::v2::{
+    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureRecordV2, MajikSignatureV2,
+    MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry, V2HashAlgorithm,
+    VerificationResultV2,
+};
 
 // ── Streaming content hashing ────────────────────────────────────────────────
 pub use crate::core::streaming::*;

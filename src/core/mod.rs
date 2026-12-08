@@ -22,6 +22,8 @@ pub mod order;
 pub mod payload;
 /// SignRoom session-context schema and canonical context hash builder.
 pub mod session_context;
+/// Signature primitive adapters, algorithm registry, and validation.
+pub mod signature;
 /// Experimental dual-layer image stamping helpers; distinct from the core file-signature format.
 pub mod stamp;
 /// Bounded-memory reader-based hashing and batch signing/verification types.

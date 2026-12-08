@@ -1,0 +1,361 @@
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine as _;
+use jiff::Timestamp;
+use majik_key::{KeyId, MajikKey};
+
+use crate::core::constants::{MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS};
+use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use crate::core::hash::{bytes_to_base64, HashValidator, MajikHash};
+use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
+use crate::core::signature::{MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator};
+use crate::core::time::now_iso;
+use crate::core::validator::MajikSignatureValidator;
+use crate::protocol::v2::types::{
+    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry,
+    VerificationResultV2,
+};
+
+type R<T> = MajikSignatureResult<T>;
+
+fn resolve_key_id(algorithm: &str) -> R<KeyId> {
+    match algorithm {
+        "classic:ed25519" => Ok(KeyId::Ed25519),
+        "pq:ml-dsa-87" => Ok(KeyId::MlDsa87),
+        _ => Err(MajikSignatureError::validation(
+            format!("No Rust signature adapter is registered for {algorithm}"),
+            Some("alg"),
+        )),
+    }
+}
+
+/// Build canonical V2 payload bytes through the shared core payload module.
+fn build_record_signing_payload_v2(record: &MajikSignatureV2JSON) -> Vec<u8> {
+    let algorithms = record.keys.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>();
+    build_signing_payload_v2(&PayloadFieldsV2 {
+        signer_id: &record.signer_id,
+        algorithms: &algorithms,
+        keys: &record.keys,
+        timestamp: &record.timestamp,
+        content_type: record.content_type.as_deref(),
+        content_hash: &record.content_hash,
+        allowlist_hash: record.allowlist_hash.as_ref(),
+        policy_hash: record.policy_hash.as_ref(),
+        valid_until: record.valid_until.as_deref(),
+        version_chain_hash: record.version_chain_hash.as_ref(),
+        session_context_hash: record.session_context_hash.as_ref(),
+    })
+}
+
+/// Immutable V2 signature record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MajikSignatureRecordV2 {
+    data: MajikSignatureV2JSON,
+}
+
+impl MajikSignatureRecordV2 {
+    /// Sign content using the selected V2 signature handler set.
+    ///
+    /// The default profile is Ed25519 + ML-DSA-87. Private key material is
+    /// obtained from the unlocked MajikKey and held in zeroizing buffers.
+    pub fn sign(content: &[u8], key: &MajikKey, options: Option<&SignOptionsV2>) -> R<Self> {
+        if key.is_locked() {
+            return Err(MajikSignatureError::key("MajikKey is locked. Call unlock() before signing."));
+        }
+        let defaults = SignOptionsV2::default();
+        let options = options.unwrap_or(&defaults);
+        let algorithms = options.algorithms.clone().unwrap_or_else(|| {
+            crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
+        });
+        let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
+
+        let hash_algorithm = options.hash_algorithm.unwrap_or_default();
+        let content_hash = MajikHash::digest(content, hash_algorithm).to_json();
+        let timestamp = options.timestamp.clone().unwrap_or_else(now_iso);
+        MajikSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
+        MajikSignatureValidator::validate_content_type(options.content_type.as_deref())?;
+        MajikSignatureValidator::validate_valid_until(options.valid_until.as_deref())?;
+
+        let signer_id = key.fingerprint().to_string();
+        if signer_id.is_empty() || signer_id.len() > MAX_SIGNER_ID_CHARS {
+            return Err(MajikSignatureError::validation(
+                "MajikKey fingerprint is outside the supported length",
+                Some("signerId"),
+            ));
+        }
+
+        let mut keys = Vec::with_capacity(algorithms.len());
+        for algorithm in &algorithms {
+            let key_id = resolve_key_id(algorithm)?;
+            let public_key = key.get_public_key(key_id).map_err(|error| {
+                MajikSignatureError::key_with_cause(
+                    format!("Failed to read public key for {algorithm}"),
+                    error,
+                )
+            })?;
+            let info = SignatureHandlerRegistry::require(algorithm)?;
+            if public_key.len() != info.public_key_bytes {
+                return Err(MajikSignatureError::key(format!(
+                    "Public key for {algorithm} must contain exactly {} bytes",
+                    info.public_key_bytes
+                )));
+            }
+            keys.push(SignerKeyEntry { id: algorithm.clone(), public_key: bytes_to_base64(&public_key) });
+        }
+        keys.sort_by(|left, right| left.id.cmp(&right.id));
+
+        let mut unsigned = MajikSignatureV2JSON {
+            version: 2,
+            payload_version: 2,
+            signer_id,
+            keys,
+            content_hash,
+            content_type: options.content_type.clone(),
+            timestamp,
+            signatures: Vec::new(),
+            allowlist_hash: options.allowlist_hash.as_ref().map(MajikHash::to_json),
+            valid_until: options.valid_until.clone(),
+            version_chain_hash: options.version_chain_hash.as_ref().map(MajikHash::to_json),
+            session_context_hash: options.session_context_hash.as_ref().map(MajikHash::to_json),
+            policy_hash: options.policy_hash.as_ref().map(MajikHash::to_json),
+        };
+
+        let payload = build_record_signing_payload_v2(&unsigned);
+        let mut signatures = Vec::with_capacity(algorithms.len());
+        for algorithm in &algorithms {
+            let key_id = resolve_key_id(algorithm)?;
+            let private_key = key.get_private_key(key_id).map_err(|error| {
+                MajikSignatureError::key_with_cause(
+                    format!("Failed to read private key for {algorithm}"),
+                    error,
+                )
+            })?;
+            let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key)?;
+            let info = SignatureHandlerRegistry::get(algorithm).expect("resolved handler exists");
+            if signature.len() != info.signature_bytes {
+                return Err(MajikSignatureError::new(format!(
+                    "SignatureHandler {algorithm} returned an invalid signature length"
+                )));
+            }
+            signatures.push(SignatureEntry { alg: algorithm.clone(), signature: B64.encode(signature) });
+        }
+        signatures.sort_by(|left, right| left.alg.cmp(&right.alg));
+        unsigned.signatures = signatures;
+        Ok(Self { data: unsigned })
+    }
+
+    /// Strictly parse a V2 JSON record. Parsing validates structure, not signer trust.
+    pub fn from_json(input: MajikSignatureV2JSON) -> R<Self> {
+        validate_record_shape(&input)?;
+        Ok(Self { data: input })
+    }
+
+    /// Return a detached JSON snapshot.
+    pub fn to_json(&self) -> MajikSignatureV2JSON {
+        self.data.clone()
+    }
+
+    /// Return the signer fingerprint.
+    pub fn signer_id(&self) -> &str {
+        &self.data.signer_id
+    }
+
+    /// Return the algorithm-tagged content hash.
+    pub fn content_hash(&self) -> R<MajikHash> {
+        MajikHash::from_json(&self.data.content_hash)
+    }
+
+    /// Return the sorted algorithms represented in this record.
+    pub fn algorithms(&self) -> Vec<String> {
+        self.data.signatures.iter().map(|entry| entry.alg.clone()).collect()
+    }
+
+    /// Re-run structural validation without verifying cryptographic signatures.
+    pub fn validate(&self) -> R<()> {
+        validate_record_shape(&self.data)
+    }
+
+    /// Verify content and every signature using a separately supplied trusted signer.
+    pub fn verify(
+        &self,
+        content: &[u8],
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+    ) -> R<VerificationResultV2> {
+        let invalid = |reason: Option<String>, expired: Option<bool>| VerificationResultV2 {
+            valid: false,
+            signer_id: Some(self.data.signer_id.clone()),
+            content_hash: Some(self.data.content_hash.clone()),
+            algorithms: Some(self.algorithms()),
+            timestamp: self.data.timestamp.clone(),
+            content_type: self.data.content_type.clone(),
+            expired,
+            reason,
+        };
+
+        validate_record_shape(&self.data)?;
+        if self.data.payload_version != 2 {
+            return Ok(invalid(
+                Some("This V2 Rust verifier currently verifies payloadVersion 2 records only".into()),
+                None,
+            ));
+        }
+        if expected_signer.signer_id != self.data.signer_id {
+            return Ok(invalid(
+                Some("Trusted signer fingerprint does not match signature signerId".into()),
+                None,
+            ));
+        }
+
+        let mut expected_keys = expected_signer.keys.clone();
+        expected_keys.sort_by(|left, right| left.id.cmp(&right.id));
+        let mut embedded_keys = self.data.keys.clone();
+        embedded_keys.sort_by(|left, right| left.id.cmp(&right.id));
+        if expected_keys != embedded_keys {
+            return Ok(invalid(
+                Some("Supplied trusted public keys do not exactly match the V2 signer key set".into()),
+                None,
+            ));
+        }
+
+        let hash = MajikHash::from_json(&self.data.content_hash)?;
+        let computed = MajikHash::digest(content, hash.alg());
+        if !hash.equals(&computed) {
+            return Ok(invalid(Some("Content digest does not match the signed contentHash".into()), None));
+        }
+
+        let payload = build_record_signing_payload_v2(&self.data);
+        for signature_entry in &self.data.signatures {
+            let info = SignatureHandlerRegistry::require(&signature_entry.alg)?;
+            let key_entry =
+                expected_keys.iter().find(|entry| entry.id == signature_entry.alg).ok_or_else(|| {
+                    MajikSignatureError::validation(
+                        format!("Trusted signer has no public key for {}", signature_entry.alg),
+                        Some("keys"),
+                    )
+                })?;
+            let public_key = SignatureValidator::validate_public_key(
+                &signature_entry.alg,
+                &key_entry.public_key,
+                "keys.publicKey",
+            )?;
+            let signature = SignatureValidator::validate_signature(
+                &signature_entry.alg,
+                &signature_entry.signature,
+                "signatures.signature",
+            )?;
+            if !MajikSignatureHandler::verify(&signature_entry.alg, &payload, &signature, &public_key)? {
+                return Ok(invalid(Some(format!("Invalid {} signature", info.name)), None));
+            }
+        }
+
+        if let Some(valid_until) = self.data.valid_until.as_deref() {
+            let expiry = valid_until.parse::<Timestamp>().map_err(|error| {
+                MajikSignatureError::validation_with_cause(
+                    "validUntil must be a valid ISO 8601 timestamp",
+                    Some("validUntil"),
+                    MajikSignatureError::with_cause("Timestamp parse failed", error),
+                )
+            })?;
+            let verification_time = now.unwrap_or_else(Timestamp::now);
+            if verification_time > expiry {
+                return Ok(invalid(Some(format!("Signature expired at {valid_until}")), Some(true)));
+            }
+        }
+
+        Ok(VerificationResultV2 {
+            valid: true,
+            signer_id: Some(self.data.signer_id.clone()),
+            content_hash: Some(self.data.content_hash.clone()),
+            algorithms: Some(self.algorithms()),
+            timestamp: self.data.timestamp.clone(),
+            content_type: self.data.content_type.clone(),
+            expired: Some(false),
+            reason: None,
+        })
+    }
+}
+
+fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
+    if record.version != 2 {
+        return Err(MajikSignatureError::validation(
+            "V2 signature record version must be 2",
+            Some("version"),
+        ));
+    }
+    if record.payload_version != 1 && record.payload_version != 2 {
+        return Err(MajikSignatureError::validation("payloadVersion must be 1 or 2", Some("payloadVersion")));
+    }
+    if record.signer_id.is_empty() || record.signer_id.len() > MAX_SIGNER_ID_CHARS {
+        return Err(MajikSignatureError::validation(
+            "signerId must be a non-empty bounded string",
+            Some("signerId"),
+        ));
+    }
+    MajikSignatureValidator::validate_timestamp_for_signing(&record.timestamp)?;
+    MajikSignatureValidator::validate_content_type(record.content_type.as_deref())?;
+    MajikSignatureValidator::validate_valid_until(record.valid_until.as_deref())?;
+    HashValidator::parse_json(&record.content_hash)?;
+    if record.keys.is_empty() || record.keys.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
+        return Err(MajikSignatureError::validation(
+            "keys must contain a non-empty bounded algorithm set",
+            Some("keys"),
+        ));
+    }
+    if record.signatures.is_empty()
+        || record.signatures.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD
+        || record.signatures.len() != record.keys.len()
+    {
+        return Err(MajikSignatureError::validation(
+            "signatures must contain exactly one entry per key algorithm",
+            Some("signatures"),
+        ));
+    }
+
+    let key_ids = record.keys.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>();
+    let algorithm_ids = SignatureHandlerRegistry::resolve(&key_ids)?;
+    let signature_ids = record.signatures.iter().map(|entry| entry.alg.clone()).collect::<Vec<_>>();
+    let normalized_signature_ids = SignatureHandlerRegistry::resolve(&signature_ids)?;
+    if algorithm_ids != normalized_signature_ids {
+        return Err(MajikSignatureError::validation(
+            "keys and signatures must declare the same unique algorithm set",
+            Some("signatures"),
+        ));
+    }
+
+    let mut previous: Option<&str> = None;
+    for entry in &record.keys {
+        if previous.is_some_and(|value| value >= entry.id.as_str()) {
+            return Err(MajikSignatureError::validation(
+                "keys must be sorted by algorithm ID and must not contain duplicates",
+                Some("keys"),
+            ));
+        }
+        previous = Some(&entry.id);
+        SignatureValidator::validate_public_key(&entry.id, &entry.public_key, "keys.publicKey")?;
+    }
+    let mut previous_signature: Option<&str> = None;
+    for entry in &record.signatures {
+        if previous_signature.is_some_and(|value| value >= entry.alg.as_str()) {
+            return Err(MajikSignatureError::validation(
+                "signatures must be sorted by algorithm ID and must not contain duplicates",
+                Some("signatures"),
+            ));
+        }
+        previous_signature = Some(&entry.alg);
+        SignatureValidator::validate_signature(&entry.alg, &entry.signature, "signatures.signature")?;
+    }
+
+    if let Some(value) = record.allowlist_hash.as_ref() {
+        HashValidator::parse_json(value)?;
+    }
+    if let Some(value) = record.version_chain_hash.as_ref() {
+        HashValidator::parse_json(value)?;
+    }
+    if let Some(value) = record.session_context_hash.as_ref() {
+        MajikHash::from_json(value)?;
+    }
+    if let Some(value) = record.policy_hash.as_ref() {
+        MajikHash::from_json(value)?;
+    }
+    Ok(())
+}

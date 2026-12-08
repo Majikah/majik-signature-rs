@@ -128,3 +128,70 @@ pub fn build_tsa_canonical_bytes(payload: &MajikTsaPayload) -> Vec<u8> {
     out.extend_from_slice(&body);
     out
 }
+
+/// V2 domain separator. It is distinct from the frozen V1 prefix.
+pub const MAJIK_SIGNATURE_V2_DOMAIN: &str = "majik-signature-v2:";
+
+/// Inputs used to build the canonical V2 per-signer signing payload.
+#[derive(Debug, Clone)]
+pub struct PayloadFieldsV2<'a> {
+    pub signer_id: &'a str,
+    pub algorithms: &'a [String],
+    pub keys: &'a [crate::protocol::v2::types::SignerKeyEntry],
+    pub timestamp: &'a str,
+    pub content_type: Option<&'a str>,
+    pub content_hash: &'a crate::core::hash::MajikHashJSON,
+    pub allowlist_hash: Option<&'a crate::core::hash::MajikHashJSON>,
+    pub policy_hash: Option<&'a crate::core::hash::MajikHashJSON>,
+    pub valid_until: Option<&'a str>,
+    pub version_chain_hash: Option<&'a crate::core::hash::MajikHashJSON>,
+    pub session_context_hash: Option<&'a crate::core::hash::MajikHashJSON>,
+}
+
+#[derive(Serialize)]
+struct CanonicalMetaV2<'a> {
+    v: u8,
+    id: &'a str,
+    alg: &'a [String],
+    keys: &'a [crate::protocol::v2::types::SignerKeyEntry],
+    ts: &'a str,
+    ct: Option<&'a str>,
+    hash: &'a crate::core::hash::MajikHashJSON,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alh: Option<&'a crate::core::hash::MajikHashJSON>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ph: Option<&'a crate::core::hash::MajikHashJSON>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vu: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vch: Option<&'a crate::core::hash::MajikHashJSON>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sch: Option<&'a crate::core::hash::MajikHashJSON>,
+}
+
+/// Build canonical V2 payload bytes with TypeScript-equivalent field order and optional omission.
+pub fn build_signing_payload_v2(fields: &PayloadFieldsV2<'_>) -> Vec<u8> {
+    let mut algorithms = fields.algorithms.to_vec();
+    algorithms.sort();
+    let mut keys = fields.keys.to_vec();
+    keys.sort_by(|left, right| left.id.cmp(&right.id));
+    let meta = CanonicalMetaV2 {
+        v: 2,
+        id: fields.signer_id,
+        alg: &algorithms,
+        keys: &keys,
+        ts: fields.timestamp,
+        ct: fields.content_type,
+        hash: fields.content_hash,
+        alh: fields.allowlist_hash,
+        ph: fields.policy_hash,
+        vu: fields.valid_until,
+        vch: fields.version_chain_hash,
+        sch: fields.session_context_hash,
+    };
+    let body = serde_json::to_vec(&meta).expect("canonical V2 payload serialization is infallible");
+    let mut out = Vec::with_capacity(MAJIK_SIGNATURE_V2_DOMAIN.len() + body.len());
+    out.extend_from_slice(MAJIK_SIGNATURE_V2_DOMAIN.as_bytes());
+    out.extend_from_slice(&body);
+    out
+}
