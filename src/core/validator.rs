@@ -42,12 +42,16 @@ pub struct CoreSignatureValidator;
 
 impl CoreSignatureValidator {
     pub fn assert(condition: bool, message: &str, field: Option<&str>) -> R {
-        if !condition { return Err(verr(message, field)); }
+        if !condition {
+            return Err(verr(message, field));
+        }
         Ok(())
     }
 
     pub fn assert_defined<'a, T>(value: Option<&'a T>, field: &str) -> R<&'a T> {
-        value.ok_or_else(|| verr(format!("{field} is required and must not be null or undefined"), Some(field)))
+        value.ok_or_else(|| {
+            verr(format!("{field} is required and must not be null or undefined"), Some(field))
+        })
     }
 
     pub fn assert_non_empty_string(value: &str, field: &str) -> R {
@@ -60,7 +64,10 @@ impl CoreSignatureValidator {
     pub fn assert_bytes(value: &[u8], field: &str, expected_len: Option<usize>) -> R {
         if let Some(len) = expected_len {
             if value.len() != len {
-                return Err(verr(format!("{field} must be exactly {len} bytes (got {})", value.len()), Some(field)));
+                return Err(verr(
+                    format!("{field} must be exactly {len} bytes (got {})", value.len()),
+                    Some(field),
+                ));
             }
         }
         Ok(())
@@ -89,8 +96,8 @@ impl CoreSignatureValidator {
                 Some(field),
             ));
         }
-        let decoded = base64_to_bytes(value)
-            .map_err(|_| verr(format!("{field} must be valid base64"), Some(field)))?;
+        let decoded =
+            base64_to_bytes(value).map_err(|_| verr(format!("{field} must be valid base64"), Some(field)))?;
         if decoded.len() != SHA256_DIGEST_LEN || bytes_to_base64(&decoded) != value {
             return Err(verr(
                 format!("{field} must be canonical base64 encoding of exactly {SHA256_DIGEST_LEN} bytes"),

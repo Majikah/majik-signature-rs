@@ -11,10 +11,10 @@ use std::collections::HashSet;
 
 use ciborium::value::Value;
 
-use crate::core::cbor::CborError;
 use crate::anchor::types::{
     MajikChainAnchor, MajikChainAnchorDigest, MajikChainAnchorPayload, MajikChainAnchorStatus,
 };
+use crate::core::cbor::CborError;
 use crate::core::constants::{
     ED25519_PUBLIC_KEY_LEN, ED25519_SIGNATURE_LEN, ML_DSA_87_PUBLIC_KEY_LEN, ML_DSA_87_SIGNATURE_LEN,
 };

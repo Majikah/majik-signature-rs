@@ -5,12 +5,12 @@ use std::collections::{HashMap, HashSet};
 use majik_key::MajikKey;
 use serde::Serialize;
 
-use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::base64_to_bytes;
 use crate::core::time::parse_iso_millis;
-use crate::protocol::v1::types::*;
+use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::signature::signing_public_keys_b64;
+use crate::protocol::v1::types::*;
 
 type R<T> = MajikSignatureResult<T>;
 

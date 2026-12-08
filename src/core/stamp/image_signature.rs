@@ -29,8 +29,8 @@ use crate::core::stamp::core::reed_solomon::{rs_decode, rs_encode, RS_TOTAL_BYTE
 use crate::core::stamp::core::stub::{deserialize_stub, serialize_stub};
 use crate::core::stamp::core::types::*;
 use crate::core::time::now_iso;
-use crate::protocol::v1::types::{MajikSignatureJSON, MajikSignerPublicKeys};
 use crate::protocol::v1::signature::MajikSignature;
+use crate::protocol::v1::types::{MajikSignatureJSON, MajikSignerPublicKeys};
 
 /// Errors of the stamp subsystem (TS `MajikImageSignatureError` / `MajikImageCapacityError`).
 #[derive(Debug, thiserror::Error)]
