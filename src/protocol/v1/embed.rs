@@ -19,7 +19,7 @@ use crate::core::embed::canonical::{
 use crate::core::embed::fallback::FallbackHandler;
 use crate::core::embed::handlers::*;
 use crate::core::embed::registry::FormatHandlerRegistry;
-use crate::core::embed::types::FormatHandler;
+use crate::core::embed::types::{EmbedResult, FormatHandler};
 use crate::core::embed::utils::detect_mime_type;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
