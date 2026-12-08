@@ -11,7 +11,9 @@ pub trait FormatHandler: Send + Sync {
     fn extract(&self, bytes: &[u8]) -> MajikSignatureResult<Option<String>>;
     fn strip(&self, bytes: &[u8]) -> MajikSignatureResult<Vec<u8>>;
     /// Optional human-readable diagnosis of why a file could not be handled.
-    fn diagnose(&self, _bytes: &[u8]) -> Option<String> { None }
+    fn diagnose(&self, _bytes: &[u8]) -> Option<String> {
+        None
+    }
 }
 
 /// Embedded file bytes and the handler/MIME metadata used to produce them.
