@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::hash_agility::{HashAlgorithmId, MajikHash, MajikHashJSON};
+use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashJSON};
 
 /// Public key bytes associated with one signature algorithm.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

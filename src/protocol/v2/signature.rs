@@ -1,196 +1,23 @@
-//! Crypto-agile V2 signature records and their canonical signing payload.
-//!
-//! The V2 wire model is algorithm-tagged and defaults to the same hybrid
-//! Ed25519 + ML-DSA-87 profile as the current TypeScript SDK. The Rust handler
-//! registry is intentionally limited to primitives implemented and validated
-//! by this crate; unsupported IDs fail closed instead of being silently
-//! substituted or accepted based on key length alone.
-
-use std::collections::BTreeSet;
-
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
-use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
-use fips204::ml_dsa_87;
-use fips204::traits::{SerDes as _, Signer as _, Verifier as _};
 use jiff::Timestamp;
-use serde::Serialize;
-use zeroize::Zeroizing;
-
 use majik_key::{KeyId, MajikKey};
 
-use crate::core::constants::{
-    ED25519_PUBLIC_KEY_LEN, ED25519_SECRET_KEY_LEN, ED25519_SIGNATURE_LEN,
-    MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, ML_DSA_87_PUBLIC_KEY_LEN,
-    ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN,
-};
+use crate::core::constants::{MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::bytes_to_base64;
-use crate::core::hash_agility::MajikHash;
+use crate::core::hash::{HashValidator, MajikHash, bytes_to_base64};
+use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
+use crate::core::signature::{
+    MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator,
+};
 use crate::core::time::now_iso;
 use crate::core::validator::MajikSignatureValidator;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry,
-    VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry,
+    SignerKeyEntry, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
-
-/// Default V2 signing profile: classical Ed25519 plus post-quantum ML-DSA-87.
-pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = ["classic:ed25519", "pq:ml-dsa-87"];
-
-/// Metadata for one signature algorithm implemented by this Rust build.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SignatureAlgorithmInfo {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub standard: &'static str,
-    pub public_key_bytes: usize,
-    pub private_key_bytes: usize,
-    pub signature_bytes: usize,
-}
-
-/// Immutable handler registry. This initial Rust registry exposes the two
-/// algorithms required by the default hybrid profile; other Majik Key
-/// signature IDs remain rejected until their Rust primitives are integrated.
-pub struct SignatureHandlerRegistry;
-
-const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 2] = [
-    SignatureAlgorithmInfo {
-        id: "classic:ed25519",
-        name: "Ed25519",
-        standard: "RFC 8032",
-        public_key_bytes: ED25519_PUBLIC_KEY_LEN,
-        private_key_bytes: ED25519_SECRET_KEY_LEN,
-        signature_bytes: ED25519_SIGNATURE_LEN,
-    },
-    SignatureAlgorithmInfo {
-        id: "pq:ml-dsa-87",
-        name: "ML-DSA-87",
-        standard: "FIPS 204",
-        public_key_bytes: ML_DSA_87_PUBLIC_KEY_LEN,
-        private_key_bytes: ML_DSA_87_SECRET_KEY_LEN,
-        signature_bytes: ML_DSA_87_SIGNATURE_LEN,
-    },
-];
-
-impl SignatureHandlerRegistry {
-    /// List the concrete handlers compiled into this Rust crate.
-    pub fn list() -> &'static [SignatureAlgorithmInfo] {
-        &SIGNATURE_ALGORITHMS
-    }
-
-    /// Resolve a handler by its permanent Majik Key ID.
-    pub fn get(id: &str) -> Option<&'static SignatureAlgorithmInfo> {
-        SIGNATURE_ALGORITHMS.iter().find(|entry| entry.id == id)
-    }
-
-    /// Validate and sort a non-empty, duplicate-free algorithm selection.
-    pub fn resolve(ids: &[String]) -> R<Vec<String>> {
-        if ids.is_empty() {
-            return Err(MajikSignatureError::validation(
-                "At least one signature algorithm must be selected",
-                Some("algorithms"),
-            ));
-        }
-        if ids.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
-            return Err(MajikSignatureError::validation(
-                format!(
-                    "At most {} signature algorithms may be selected",
-                    MAX_SIGNATURE_ALGORITHMS_PER_RECORD
-                ),
-                Some("algorithms"),
-            ));
-        }
-        let mut unique = BTreeSet::new();
-        for id in ids {
-            if id.is_empty() || id.len() > 128 || !unique.insert(id.as_str()) {
-                return Err(MajikSignatureError::validation(
-                    format!("Signature algorithm IDs must be non-empty and unique: {id}"),
-                    Some("algorithms"),
-                ));
-            }
-            if Self::get(id).is_none() {
-                return Err(MajikSignatureError::validation(
-                    format!("No SignatureHandler is registered for {id}"),
-                    Some("algorithms"),
-                ));
-            }
-        }
-        Ok(unique.into_iter().map(str::to_string).collect())
-    }
-}
-
-#[derive(Serialize)]
-struct CanonicalPayloadV2<'a> {
-    v: u8,
-    id: &'a str,
-    alg: &'a [String],
-    keys: &'a [SignerKeyEntry],
-    ts: &'a str,
-    ct: Option<&'a str>,
-    hash: &'a crate::core::hash_agility::MajikHashJSON,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    alh: Option<&'a crate::core::hash_agility::MajikHashJSON>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    ph: Option<&'a crate::core::hash_agility::MajikHashJSON>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    vu: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    vch: Option<&'a crate::core::hash_agility::MajikHashJSON>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    sch: Option<&'a crate::core::hash_agility::MajikHashJSON>,
-}
-
-/// Build the exact domain-separated V2 payload. Algorithm and key arrays must
-/// already be sorted by code point; this function sorts detached copies.
-pub fn build_signing_payload_v2(record: &MajikSignatureV2JSON) -> R<Vec<u8>> {
-    let mut algorithms = record.keys.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>();
-    algorithms.sort();
-    let mut keys = record.keys.clone();
-    keys.sort_by(|left, right| left.id.cmp(&right.id));
-
-    let payload = CanonicalPayloadV2 {
-        v: 2,
-        id: &record.signer_id,
-        alg: &algorithms,
-        keys: &keys,
-        ts: &record.timestamp,
-        ct: record.content_type.as_deref(),
-        hash: &record.content_hash,
-        alh: record.allowlist_hash.as_ref(),
-        ph: record.policy_hash.as_ref(),
-        vu: record.valid_until.as_deref(),
-        vch: record.version_chain_hash.as_ref(),
-        sch: record.session_context_hash.as_ref(),
-    };
-    let json = serde_json::to_vec(&payload).map_err(|error| {
-        MajikSignatureError::with_cause("Failed to serialize canonical V2 signing payload", error)
-    })?;
-    let mut result = b"majik-signature-v2:".to_vec();
-    result.extend_from_slice(&json);
-    Ok(result)
-}
-
-fn decode_canonical_base64(value: &str, field: &str, expected_bytes: usize) -> R<Vec<u8>> {
-    let expected_chars = expected_bytes.div_ceil(3) * 4;
-    if value.len() != expected_chars {
-        return Err(MajikSignatureError::validation(
-            format!("{field} must be canonical Base64 for exactly {expected_bytes} bytes"),
-            Some(field),
-        ));
-    }
-    let decoded = B64.decode(value).map_err(|error| {
-        MajikSignatureError::with_cause(format!("{field} must be canonical Base64"), error)
-    })?;
-    if decoded.len() != expected_bytes || B64.encode(&decoded) != value {
-        return Err(MajikSignatureError::validation(
-            format!("{field} must be canonical Base64 for exactly {expected_bytes} bytes"),
-            Some(field),
-        ));
-    }
-    Ok(decoded)
-}
 
 fn resolve_key_id(algorithm: &str) -> R<KeyId> {
     match algorithm {
@@ -203,76 +30,23 @@ fn resolve_key_id(algorithm: &str) -> R<KeyId> {
     }
 }
 
-fn sign_with_handler(algorithm: &str, message: &[u8], private_key: &[u8]) -> R<Vec<u8>> {
-    let info = SignatureHandlerRegistry::get(algorithm).ok_or_else(|| {
-        MajikSignatureError::validation(
-            format!("No SignatureHandler is registered for {algorithm}"),
-            Some("alg"),
-        )
-    })?;
-    if private_key.len() != info.private_key_bytes {
-        return Err(MajikSignatureError::key(format!(
-            "Private key for {algorithm} must contain exactly {} bytes",
-            info.private_key_bytes
-        )));
-    }
 
-    match algorithm {
-        "classic:ed25519" => {
-            let mut seed = Zeroizing::new([0u8; 32]);
-            seed.copy_from_slice(&private_key[..32]);
-            let signing_key = SigningKey::from_bytes(&seed);
-            Ok(signing_key.sign(message).to_bytes().to_vec())
-        }
-        "pq:ml-dsa-87" => {
-            let mut secret = Zeroizing::new([0u8; ML_DSA_87_SECRET_KEY_LEN]);
-            secret.copy_from_slice(private_key);
-            let key = ml_dsa_87::PrivateKey::try_from_bytes(*secret).map_err(|error| {
-                MajikSignatureError::key(format!("Invalid ML-DSA-87 secret key: {error}"))
-            })?;
-            key.try_sign(message, &[])
-                .map(|signature| signature.to_vec())
-                .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
-        }
-        _ => unreachable!("handler lookup is authoritative"),
-    }
-}
-
-fn verify_with_handler(algorithm: &str, message: &[u8], signature: &[u8], public_key: &[u8]) -> R<bool> {
-    let info = SignatureHandlerRegistry::get(algorithm).ok_or_else(|| {
-        MajikSignatureError::validation(
-            format!("No SignatureHandler is registered for {algorithm}"),
-            Some("alg"),
-        )
-    })?;
-    if public_key.len() != info.public_key_bytes || signature.len() != info.signature_bytes {
-        return Ok(false);
-    }
-
-    match algorithm {
-        "classic:ed25519" => {
-            let public: [u8; ED25519_PUBLIC_KEY_LEN] = public_key
-                .try_into()
-                .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 public key length"))?;
-            let verifying_key = VerifyingKey::from_bytes(&public)
-                .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 public key"))?;
-            let parsed = EdSignature::from_slice(signature)
-                .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 signature encoding"))?;
-            Ok(verifying_key.verify_strict(message, &parsed).is_ok())
-        }
-        "pq:ml-dsa-87" => {
-            let public: [u8; ML_DSA_87_PUBLIC_KEY_LEN] = public_key
-                .try_into()
-                .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 public key length"))?;
-            let key = ml_dsa_87::PublicKey::try_from_bytes(public)
-                .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 public key"))?;
-            let sig: [u8; ML_DSA_87_SIGNATURE_LEN] = signature
-                .try_into()
-                .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 signature length"))?;
-            Ok(key.verify(message, &sig, &[]))
-        }
-        _ => unreachable!("handler lookup is authoritative"),
-    }
+/// Build canonical V2 payload bytes through the shared core payload module.
+fn build_record_signing_payload_v2(record: &MajikSignatureV2JSON) -> Vec<u8> {
+    let algorithms = record.keys.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>();
+    build_signing_payload_v2(&PayloadFieldsV2 {
+        signer_id: &record.signer_id,
+        algorithms: &algorithms,
+        keys: &record.keys,
+        timestamp: &record.timestamp,
+        content_type: record.content_type.as_deref(),
+        content_hash: &record.content_hash,
+        allowlist_hash: record.allowlist_hash.as_ref(),
+        policy_hash: record.policy_hash.as_ref(),
+        valid_until: record.valid_until.as_deref(),
+        version_chain_hash: record.version_chain_hash.as_ref(),
+        session_context_hash: record.session_context_hash.as_ref(),
+    })
 }
 
 /// Immutable V2 signature record.
@@ -295,7 +69,12 @@ impl MajikSignatureRecordV2 {
         let algorithms = options
             .algorithms
             .clone()
-            .unwrap_or_else(|| DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
+            .unwrap_or_else(|| {
+                crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect()
+            });
         let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
 
         let hash_algorithm = options.hash_algorithm.unwrap_or_default();
@@ -322,7 +101,7 @@ impl MajikSignatureRecordV2 {
                     error,
                 )
             })?;
-            let info = SignatureHandlerRegistry::get(algorithm).expect("resolved handler exists");
+            let info = SignatureHandlerRegistry::require(algorithm)?;
             if public_key.len() != info.public_key_bytes {
                 return Err(MajikSignatureError::key(format!(
                     "Public key for {algorithm} must contain exactly {} bytes",
@@ -349,7 +128,7 @@ impl MajikSignatureRecordV2 {
             policy_hash: options.policy_hash.as_ref().map(MajikHash::to_json),
         };
 
-        let payload = build_signing_payload_v2(&unsigned)?;
+        let payload = build_record_signing_payload_v2(&unsigned);
         let mut signatures = Vec::with_capacity(algorithms.len());
         for algorithm in &algorithms {
             let key_id = resolve_key_id(algorithm)?;
@@ -359,7 +138,7 @@ impl MajikSignatureRecordV2 {
                     error,
                 )
             })?;
-            let signature = sign_with_handler(algorithm, &payload, &private_key)?;
+            let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key)?;
             let info = SignatureHandlerRegistry::get(algorithm).expect("resolved handler exists");
             if signature.len() != info.signature_bytes {
                 return Err(MajikSignatureError::new(format!(
@@ -453,14 +232,9 @@ impl MajikSignatureRecordV2 {
             return Ok(invalid(Some("Content digest does not match the signed contentHash".into()), None));
         }
 
-        let payload = build_signing_payload_v2(&self.data)?;
+        let payload = build_record_signing_payload_v2(&self.data);
         for signature_entry in &self.data.signatures {
-            let info = SignatureHandlerRegistry::get(&signature_entry.alg).ok_or_else(|| {
-                MajikSignatureError::validation(
-                    format!("No SignatureHandler is registered for {}", signature_entry.alg),
-                    Some("signatures.alg"),
-                )
-            })?;
+            let info = SignatureHandlerRegistry::require(&signature_entry.alg)?;
             let key_entry =
                 expected_keys.iter().find(|entry| entry.id == signature_entry.alg).ok_or_else(|| {
                     MajikSignatureError::validation(
@@ -468,14 +242,17 @@ impl MajikSignatureRecordV2 {
                         Some("keys"),
                     )
                 })?;
-            let public_key =
-                decode_canonical_base64(&key_entry.public_key, "keys.publicKey", info.public_key_bytes)?;
-            let signature = decode_canonical_base64(
+            let public_key = SignatureValidator::validate_public_key(
+                &signature_entry.alg,
+                &key_entry.public_key,
+                "keys.publicKey",
+            )?;
+            let signature = SignatureValidator::validate_signature(
+                &signature_entry.alg,
                 &signature_entry.signature,
                 "signatures.signature",
-                info.signature_bytes,
             )?;
-            if !verify_with_handler(&signature_entry.alg, &payload, &signature, &public_key)? {
+            if !MajikSignatureHandler::verify(&signature_entry.alg, &payload, &signature, &public_key)? {
                 return Ok(invalid(Some(format!("Invalid {} signature", info.name)), None));
             }
         }
@@ -526,7 +303,7 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
     MajikSignatureValidator::validate_timestamp_for_signing(&record.timestamp)?;
     MajikSignatureValidator::validate_content_type(record.content_type.as_deref())?;
     MajikSignatureValidator::validate_valid_until(record.valid_until.as_deref())?;
-    MajikHash::from_json(&record.content_hash)?;
+    HashValidator::parse_json(&record.content_hash)?;
     if record.keys.is_empty() || record.keys.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
         return Err(MajikSignatureError::validation(
             "keys must contain a non-empty bounded algorithm set",
@@ -563,8 +340,7 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
             ));
         }
         previous = Some(&entry.id);
-        let info = SignatureHandlerRegistry::get(&entry.id).expect("resolved key id");
-        decode_canonical_base64(&entry.public_key, "keys.publicKey", info.public_key_bytes)?;
+        SignatureValidator::validate_public_key(&entry.id, &entry.public_key, "keys.publicKey")?;
     }
     let mut previous_signature: Option<&str> = None;
     for entry in &record.signatures {
@@ -575,15 +351,14 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
             ));
         }
         previous_signature = Some(&entry.alg);
-        let info = SignatureHandlerRegistry::get(&entry.alg).expect("resolved signature id");
-        decode_canonical_base64(&entry.signature, "signatures.signature", info.signature_bytes)?;
+        SignatureValidator::validate_signature(&entry.alg, &entry.signature, "signatures.signature")?;
     }
 
     if let Some(value) = record.allowlist_hash.as_ref() {
-        MajikHash::from_json(value)?;
+        HashValidator::parse_json(value)?;
     }
     if let Some(value) = record.version_chain_hash.as_ref() {
-        MajikHash::from_json(value)?;
+        HashValidator::parse_json(value)?;
     }
     if let Some(value) = record.session_context_hash.as_ref() {
         MajikHash::from_json(value)?;

@@ -1,12 +1,18 @@
-//! Version-1 protocol compatibility surface.
+//! Public V1 protocol implementation and wire contracts.
 //!
-//! The V1 implementation remains in its existing modules and is re-exported
-//! here without changing its wire model or canonical signing payload.
+//! The legacy implementation remains the source of truth; these versioned
+//! modules provide a stable organization parallel to the TypeScript SDK.
 
-pub use crate::core::envelope::MajikSignatureEnvelope;
-pub use crate::core::mjksmap::MajikSignatureMap;
-pub use crate::core::types::{
-    MajikSignatureCompactJSON, MajikSignatureJSON, MajikTimestamp, MajikTsaPayload, MajikTsaRequest,
-    MultiSigEnvelope, SignOptions, TsaDigest, VerificationResult,
-};
-pub use crate::majik_signature::MajikSignature;
+pub mod embed;
+pub mod envelope;
+pub mod errors;
+pub mod handler;
+pub mod mjksmap;
+pub mod session;
+pub mod signature;
+pub mod types;
+pub mod validator;
+
+pub use handler::MajikSignatureV1;
+pub use signature::{MajikSignature, MajikSignatureRecordV1};
+pub use types::*;
