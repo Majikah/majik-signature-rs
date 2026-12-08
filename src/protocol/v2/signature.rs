@@ -5,16 +5,14 @@ use majik_key::{KeyId, MajikKey};
 
 use crate::core::constants::{MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::{HashValidator, MajikHash, bytes_to_base64};
+use crate::core::hash::{bytes_to_base64, HashValidator, MajikHash};
 use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
-use crate::core::signature::{
-    MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator,
-};
+use crate::core::signature::{MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator};
 use crate::core::time::now_iso;
 use crate::core::validator::MajikSignatureValidator;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry,
-    SignerKeyEntry, VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry,
+    VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -66,15 +64,9 @@ impl MajikSignatureRecordV2 {
         }
         let defaults = SignOptionsV2::default();
         let options = options.unwrap_or(&defaults);
-        let algorithms = options
-            .algorithms
-            .clone()
-            .unwrap_or_else(|| {
-                crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            });
+        let algorithms = options.algorithms.clone().unwrap_or_else(|| {
+            crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
+        });
         let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
 
         let hash_algorithm = options.hash_algorithm.unwrap_or_default();
