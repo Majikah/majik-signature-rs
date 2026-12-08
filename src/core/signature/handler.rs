@@ -178,66 +178,42 @@ impl MajikSignatureHandler {
                     .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 signature length"))?;
                 Ok(key.verify(message, &sig, &[]))
             }
-            "pq:slh-dsa-sha2-128s" => slh_dsa_verify!(
-                slh_dsa_sha2_128s,
-                SLH_DSA_128S_PUBLIC_KEY_LEN,
-                SLH_DSA_128S_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-sha2-128f" => slh_dsa_verify!(
-                slh_dsa_sha2_128f,
-                SLH_DSA_128F_PUBLIC_KEY_LEN,
-                SLH_DSA_128F_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-sha2-192s" => slh_dsa_verify!(
-                slh_dsa_sha2_192s,
-                SLH_DSA_192S_PUBLIC_KEY_LEN,
-                SLH_DSA_192S_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-sha2-192f" => slh_dsa_verify!(
-                slh_dsa_sha2_192f,
-                SLH_DSA_192F_PUBLIC_KEY_LEN,
-                SLH_DSA_192F_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-sha2-256s" => slh_dsa_verify!(
-                slh_dsa_sha2_256s,
-                SLH_DSA_256S_PUBLIC_KEY_LEN,
-                SLH_DSA_256S_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-sha2-256f" => slh_dsa_verify!(
-                slh_dsa_sha2_256f,
-                SLH_DSA_256F_PUBLIC_KEY_LEN,
-                SLH_DSA_256F_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-shake-128s" => slh_dsa_verify!(
-                slh_dsa_shake_128s,
-                SLH_DSA_128S_PUBLIC_KEY_LEN,
-                SLH_DSA_128S_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-shake-128f" => slh_dsa_verify!(
-                slh_dsa_shake_128f,
-                SLH_DSA_128F_PUBLIC_KEY_LEN,
-                SLH_DSA_128F_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-shake-192s" => slh_dsa_verify!(
-                slh_dsa_shake_192s,
-                SLH_DSA_192S_PUBLIC_KEY_LEN,
-                SLH_DSA_192S_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-shake-192f" => slh_dsa_verify!(
-                slh_dsa_shake_192f,
-                SLH_DSA_192F_PUBLIC_KEY_LEN,
-                SLH_DSA_192F_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-shake-256s" => slh_dsa_verify!(
-                slh_dsa_shake_256s,
-                SLH_DSA_256S_PUBLIC_KEY_LEN,
-                SLH_DSA_256S_SIGNATURE_LEN
-            ),
-            "pq:slh-dsa-shake-256f" => slh_dsa_verify!(
-                slh_dsa_shake_256f,
-                SLH_DSA_256F_PUBLIC_KEY_LEN,
-                SLH_DSA_256F_SIGNATURE_LEN
-            ),
+            "pq:slh-dsa-sha2-128s" => {
+                slh_dsa_verify!(slh_dsa_sha2_128s, SLH_DSA_128S_PUBLIC_KEY_LEN, SLH_DSA_128S_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-sha2-128f" => {
+                slh_dsa_verify!(slh_dsa_sha2_128f, SLH_DSA_128F_PUBLIC_KEY_LEN, SLH_DSA_128F_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-sha2-192s" => {
+                slh_dsa_verify!(slh_dsa_sha2_192s, SLH_DSA_192S_PUBLIC_KEY_LEN, SLH_DSA_192S_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-sha2-192f" => {
+                slh_dsa_verify!(slh_dsa_sha2_192f, SLH_DSA_192F_PUBLIC_KEY_LEN, SLH_DSA_192F_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-sha2-256s" => {
+                slh_dsa_verify!(slh_dsa_sha2_256s, SLH_DSA_256S_PUBLIC_KEY_LEN, SLH_DSA_256S_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-sha2-256f" => {
+                slh_dsa_verify!(slh_dsa_sha2_256f, SLH_DSA_256F_PUBLIC_KEY_LEN, SLH_DSA_256F_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-shake-128s" => {
+                slh_dsa_verify!(slh_dsa_shake_128s, SLH_DSA_128S_PUBLIC_KEY_LEN, SLH_DSA_128S_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-shake-128f" => {
+                slh_dsa_verify!(slh_dsa_shake_128f, SLH_DSA_128F_PUBLIC_KEY_LEN, SLH_DSA_128F_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-shake-192s" => {
+                slh_dsa_verify!(slh_dsa_shake_192s, SLH_DSA_192S_PUBLIC_KEY_LEN, SLH_DSA_192S_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-shake-192f" => {
+                slh_dsa_verify!(slh_dsa_shake_192f, SLH_DSA_192F_PUBLIC_KEY_LEN, SLH_DSA_192F_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-shake-256s" => {
+                slh_dsa_verify!(slh_dsa_shake_256s, SLH_DSA_256S_PUBLIC_KEY_LEN, SLH_DSA_256S_SIGNATURE_LEN)
+            }
+            "pq:slh-dsa-shake-256f" => {
+                slh_dsa_verify!(slh_dsa_shake_256f, SLH_DSA_256F_PUBLIC_KEY_LEN, SLH_DSA_256F_SIGNATURE_LEN)
+            }
             _ => unreachable!("handler lookup is authoritative"),
         }
     }
