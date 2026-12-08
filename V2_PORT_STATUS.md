@@ -17,7 +17,12 @@ The resynchronization baseline includes the merged TypeScript pull requests:
 
 ## Implemented in this Rust increment
 
-- Separate protocol::v1 and protocol::v2 module paths.
+- Separate `protocol::v1` and `protocol::v2` module paths, with versioned submodules corresponding to the TypeScript protocol layout where Rust has an applicable implementation.
+- `core/hash/` is organized into `handler`, `legacy`, `majik_hash`, `registry`, and `validator`, corresponding to the TypeScript hash subsystem.
+- `core/signature/` contains the algorithm registry, handler adapter, and validator corresponding to the TypeScript signature subsystem.
+- V2 canonical payload construction lives in `core/payload.rs`, alongside the frozen V1 payload builder.
+- `protocol/v1/` exposes versioned compatibility facades over the existing Rust V1 implementation. The implementation and its wire behavior remain unchanged.
+- `protocol/v2/` contains the V2 handler, signature record, wire types, errors, and validator modules currently implemented.
 - Explicit protocol-version detection; missing and unsupported versions fail closed.
 - Namespaced hash identifiers for SHA-256, SHA-384, SHA-512, SHA3-256, and SHA3-512.
 - Immutable raw-byte hash values with canonical lowercase-hex JSON and explicit Base64 legacy parsing.
@@ -27,7 +32,7 @@ The resynchronization baseline includes the merged TypeScript pull requests:
 - V2 sign and verify operations using the default Ed25519 + ML-DSA-87 profile.
 - Verification requires a separately supplied expected signer and exact public-key-set matching.
 - Unsupported Rust signature algorithms are rejected instead of being guessed or silently substituted.
-- V1 implementation files and canonical V1 signing payload were not modified.
+- Existing V1 signing, serialization, envelope, MJKSMAP, and canonical payload behavior are preserved; the new V1 directory contains organization/compatibility facades only.
 
 ## Deliberately not claimed as complete
 
@@ -40,6 +45,10 @@ The TypeScript 2.0.0 surface is larger than this first Rust increment. Follow-up
 5. SignRoom V2 session-context, participant, revision-chain, and TSA integration.
 6. V1-to-V2 migration helpers and artifact inspection with explicit structural-versus-cryptographic trust boundaries.
 7. Complete CBOR-native V2 signature/envelope/map serialization and cross-language TypeScript fixtures.
+
+## Rust-specific follow-up boundary
+
+This PR avoids adding unrelated Rust-only optimization, ergonomic, performance, or hardening work. Rust-native reader streaming, CLI, and format handlers remain in their existing Rust-oriented modules. Rust-only improvements that do not represent TypeScript protocol behavior should be proposed separately after this parity pass.
 
 ## Compatibility and release policy
 
