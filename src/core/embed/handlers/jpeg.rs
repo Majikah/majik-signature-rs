@@ -1,8 +1,8 @@
 //! Port of `core/embed/handlers/jpeg.ts` — APP15 (`0xFFEF`) segment right after SOI.
 
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{concat_bytes, slice, text_decode};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::embed::types::FormatHandler;
 
 const JPEG_SOI: [u8; 2] = [0xff, 0xd8];
 const APP15_MARKER: [u8; 2] = [0xff, 0xef];

@@ -2,11 +2,11 @@
 //! when the file has no `moov`).
 
 use crate::core::embed::constants::MP4_BOX_TYPE;
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{
     append_trailer, concat_bytes, extract_trailer, read_uint32_be, slice, text_decode,
 };
 use crate::core::errors::MajikSignatureResult;
-use crate::core::embed::types::FormatHandler;
 
 const MIME: &[&str] = &["video/mp4", "video/quicktime", "audio/mp4", "audio/m4a", "video/x-m4v", "video/m4v"];
 
