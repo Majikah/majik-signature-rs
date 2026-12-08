@@ -32,10 +32,7 @@ impl MajikSignatureV2 {
     }
 
     /// Parse and structurally validate a V2 JSON record.
-    pub fn from_json(
-        &self,
-        input: MajikSignatureV2JSON,
-    ) -> MajikSignatureResult<MajikSignatureRecordV2> {
+    pub fn from_json(&self, input: MajikSignatureV2JSON) -> MajikSignatureResult<MajikSignatureRecordV2> {
         MajikSignatureRecordV2::from_json(input)
     }
 
