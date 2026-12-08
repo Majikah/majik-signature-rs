@@ -1949,8 +1949,8 @@ impl MajikSignature {
 
 // ── STAMP (compression-resistant image signing, experimental) ───────────────
 
-use crate::core::stamp::{ImageResult, InspectResult, MajikImageSignature, StampResult};
 use crate::core::stamp::core::types::{ImageSignOptions, ImageVerificationResult};
+use crate::core::stamp::{ImageResult, InspectResult, MajikImageSignature, StampResult};
 
 impl MajikSignature {
     /// ⚠️ Experimental. Sign an image with a DCT layer + appended pixel-row layer.
