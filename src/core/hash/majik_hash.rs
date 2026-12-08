@@ -147,16 +147,14 @@ impl MajikHash {
 
 impl MajikHashWriter {
     pub fn new(alg: HashAlgorithmId) -> Self {
-        Self {
-            alg,
-            state: Some(HashHandlerRegistry::require(alg).create()),
-        }
+        Self { alg, state: Some(HashHandlerRegistry::require(alg).create()) }
     }
 
     pub fn update(&mut self, chunk: &[u8]) -> MajikSignatureResult<()> {
-        let state = self.state.as_mut().ok_or_else(|| {
-            MajikSignatureError::new("MajikHash writer is already finalized")
-        })?;
+        let state = self
+            .state
+            .as_mut()
+            .ok_or_else(|| MajikSignatureError::new("MajikHash writer is already finalized"))?;
         if !chunk.is_empty() {
             state.update(chunk);
         }
@@ -164,9 +162,10 @@ impl MajikHashWriter {
     }
 
     pub fn digest(&mut self) -> MajikSignatureResult<MajikHash> {
-        let state = self.state.take().ok_or_else(|| {
-            MajikSignatureError::new("MajikHash writer is already finalized")
-        })?;
+        let state = self
+            .state
+            .take()
+            .ok_or_else(|| MajikSignatureError::new("MajikHash writer is already finalized"))?;
         MajikHash::new(self.alg, state.digest())
     }
 
