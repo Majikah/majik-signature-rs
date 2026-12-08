@@ -126,8 +126,8 @@ impl ExpectedSignerV2 {
         key: &majik_key::MajikKey,
         algorithms: &[String],
     ) -> crate::core::errors::MajikSignatureResult<Self> {
-        use majik_key::KeyId;
         use crate::core::hash::bytes_to_base64;
+        use majik_key::KeyId;
 
         let mut ids = algorithms.to_vec();
         ids.sort();
