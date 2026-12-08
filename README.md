@@ -335,7 +335,7 @@ Please read these before relying on cross-implementation behaviour.
 
 - Office/ODF canonical-form checks compare re-zipped bytes: they match TS only for archives *produced by this handler or by TS fflate stored-mode* (any file that went through another zip tool is re-zipped on `strip`, as in TS).
 - An allowlist hash is computed from the struct field order; envelopes whose JSON keys arrive in a different order hash differently than TS would for that raw JSON.
-- The dependency graph is aligned with `majik-key 1.2.0`; Rust ≥ 1.88 is required.
+- The dependency graph uses `majik-key 1.3.0`; Rust ≥ 1.88 is required.
 
 ## Testing
 
@@ -401,8 +401,8 @@ The Rust crate now exposes the protocol generations explicitly:
 - `protocol::v2` introduces algorithm-tagged signature records, typed hash values, the V2 canonical signing payload, and trusted-key verification.
 - `core::hash` mirrors the TypeScript hash module organization (`handler`, `legacy`, `majik_hash`, `registry`, and `validator`) and provides SHA-256, SHA-384, SHA-512, SHA3-256, and SHA3-512 digest values with lowercase-hex JSON representation and incremental writers. `core::signature` contains the matching signature-handler, algorithm-registry, and validator layers.
 
-The V2 Rust signature handler registry currently implements the default Ed25519 + ML-DSA-87 profile. Algorithms that are registered by Majik Key but do not yet have a verified Rust SignatureHandler are rejected; the Rust implementation does not silently fall back to a different algorithm.
+The V2 Rust signature handler registry supports Ed25519, ML-DSA-44, ML-DSA-65, ML-DSA-87, and all twelve SLH-DSA parameter sets. The default V2 profile remains Ed25519 + ML-DSA-87. Round-3 Falcon remains fail-closed: it is not FIPS 206 FN-DSA, and the current Rust key implementation does not provide compatible key material. Any algorithm without a verified Rust handler is rejected; there is no silent fallback.
 
 The V2 structures introduced here are JSON wire models. This increment does not yet encode logical V2 signature records into the `.mjksig` CBOR container; that serialization and its cross-language vectors remain part of the follow-up work.
 
-The V2 protocol modules mirror the TypeScript versioned structure where corresponding Rust operations exist. V2 envelope policy, MJKSMAP, timestamp-token, SignRoom, migration, and CBOR-container support remain separate protocol-port work. The Rust crate version is intentionally unchanged.
+The Rust source tree mirrors the TypeScript protocol/core boundaries where an equivalent Rust implementation exists. The V1 CBOR wire adapter lives in the shared `core::cbor` module, not under `protocol::v1`. Remaining V2 parity work includes the V2 envelope and file-embedding workflow, V2 MJKSMAP, algorithm-agile TSA tokens, V2 SignRoom sessions, V1-to-V2 migration/inspection utilities, and CBOR serialization for V2 logical records. These are feature gaps, not empty module placeholders. This PR does not change the crate version.
