@@ -127,7 +127,7 @@ pub trait ProtocolHandler {
 
     fn sign(&self, input: ProtocolSignInput<'_, Self::SignOptions>) -> MajikSignatureResult<Self::Signature>;
 
-    fn from_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature>;
+    fn parse_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature>;
 
     fn expected_signer_from_key(
         &self,

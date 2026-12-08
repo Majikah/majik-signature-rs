@@ -82,7 +82,7 @@ impl ProtocolHandler for MajikSignatureV1 {
         MajikSignatureV1::sign(self, input.content, input.key, input.options)
     }
 
-    fn from_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature> {
+    fn parse_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature> {
         MajikSignatureV1::from_json(self, input)
     }
 
