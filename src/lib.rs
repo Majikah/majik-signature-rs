@@ -13,6 +13,8 @@ pub mod anchor;
 pub mod cli_core;
 /// Core signature, envelope, manifest, streaming, and serialization types and functions.
 pub mod core;
+/// Explicit V1/V2 signature protocol surfaces and version detection.
+pub mod protocol;
 mod majik_signature;
 
 // ── Main class ──────────────────────────────────────────────────────────────
@@ -40,6 +42,8 @@ pub use crate::core::stamp::{ImageSignatureError, MajikImageSignature, StampResu
 
 // ── Low-level utilities (opt-in) ────────────────────────────────────────────
 pub use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
+pub use crate::core::hash_agility::*;
+pub use crate::protocol::v2::*;
 pub use crate::core::payload::build_signature_attestation_bytes;
 pub use crate::core::payload::{build_signing_payload, build_tsa_canonical_bytes, PayloadFields};
 pub use crate::core::session_context::{build_session_context_hash, MajikSessionSigningContext};

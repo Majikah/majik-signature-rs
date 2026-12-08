@@ -1,0 +1,49 @@
+# Majik Signature Rust — V2 protocol resynchronization
+
+This document records the parity boundary between the TypeScript SDK 2.0.0 line and the Rust crate. It deliberately distinguishes implemented behavior from follow-up work.
+
+## TypeScript changes reviewed
+
+The resynchronization baseline includes the merged TypeScript pull requests:
+
+- [#8 — crypto-agile V2 as the default protocol](https://github.com/Majikah/majik-signature/pull/8)
+- [#9 — V2 API compatibility and issuer algorithm policies](https://github.com/Majikah/majik-signature/pull/9)
+- [#10 — core handlers and versioned protocol organization](https://github.com/Majikah/majik-signature/pull/10)
+- [#11 — reusable hash and signature validators](https://github.com/Majikah/majik-signature/pull/11)
+- [#12 — protocol compatibility and abuse-resistance hardening](https://github.com/Majikah/majik-signature/pull/12)
+- [#13 — shared envelope contract and MJKSMAP V2 integrity hash](https://github.com/Majikah/majik-signature/pull/13)
+- [#14 — migration and developer utility helpers](https://github.com/Majikah/majik-signature/pull/14)
+- [#16 — final 2.0.0 API documentation and release checks](https://github.com/Majikah/majik-signature/pull/16)
+
+## Implemented in this Rust increment
+
+- Separate protocol::v1 and protocol::v2 module paths.
+- Explicit protocol-version detection; missing and unsupported versions fail closed.
+- Namespaced hash identifiers for SHA-256, SHA-384, SHA-512, SHA3-256, and SHA3-512.
+- Immutable raw-byte hash values with canonical lowercase-hex JSON and explicit Base64 legacy parsing.
+- Incremental hash writers with one-shot finalization semantics.
+- V2 signer-key and signature-entry wire types.
+- Canonical V2 signing payload construction with sorted algorithm and key lists.
+- V2 sign and verify operations using the default Ed25519 + ML-DSA-87 profile.
+- Verification requires a separately supplied expected signer and exact public-key-set matching.
+- Unsupported Rust signature algorithms are rejected instead of being guessed or silently substituted.
+- V1 implementation files and canonical V1 signing payload were not modified.
+
+## Deliberately not claimed as complete
+
+The TypeScript 2.0.0 surface is larger than this first Rust increment. Follow-up parity work is still required for:
+
+1. Full SignatureHandler parity for ML-DSA-44/65, SLH-DSA variants, and any algorithm that can be supported safely by the Rust dependency stack. Round-3 Falcon must remain a separate compatibility decision; it must not be confused with FIPS 206 FN-DSA.
+2. V2 envelope models, issuer-authenticated signer/algorithm policies, policy integrity, V2 seals, and envelope-handler dispatch.
+3. V2 MJKSMAP manifest schema, SHA3-512 root commitment, CBOR wire mapping, and V1/V2 map dispatch.
+4. V2 TSA payloads and tokens, including content/signature digest scopes and trusted-signer verification.
+5. SignRoom V2 session-context, participant, revision-chain, and TSA integration.
+6. V1-to-V2 migration helpers and artifact inspection with explicit structural-versus-cryptographic trust boundaries.
+7. Complete CBOR-native V2 signature/envelope/map serialization and cross-language TypeScript fixtures.
+
+## Compatibility and release policy
+
+- The existing V1 implementation stays available and is not rewritten in place.
+- A record's declared version is authoritative; no fallback parsing from V2 to V1 is allowed.
+- Parsing, migration, and inspection are structural operations. They do not establish signer identity or trust.
+- The Cargo package version is not changed in this work.

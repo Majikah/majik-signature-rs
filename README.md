@@ -389,3 +389,18 @@ reader APIs.
 
 Ed25519 verification uses `VerifyingKey::verify_strict`, rejecting
 non-canonical signatures and weak-key / point-malleability cases.
+
+
+---
+
+## Versioned protocol API (Rust)
+
+The Rust crate now exposes the protocol generations explicitly:
+
+- `protocol::v1` re-exports the existing V1 signer, envelope, and MJKSMAP APIs. Their wire format and canonical payload remain unchanged.
+- `protocol::v2` introduces algorithm-tagged signature records, typed hash values, the V2 canonical signing payload, and trusted-key verification.
+- `core::hash_agility` provides SHA-256, SHA-384, SHA-512, SHA3-256, and SHA3-512 digest values with lowercase-hex JSON representation and incremental writers.
+
+The V2 Rust signature handler registry currently implements the default Ed25519 + ML-DSA-87 profile. Algorithms that are registered by Majik Key but do not yet have a verified Rust SignatureHandler are rejected; the Rust implementation does not silently fall back to a different algorithm.
+
+This is the first V2 protocol-alignment increment. The TypeScript 2.0.0 envelope policy, V2 envelope and MJKSMAP models, timestamp-token V2, SignRoom V2, binary CBOR migration/inspection helpers, and full algorithm-handler parity are tracked separately. The Rust crate version is intentionally unchanged.

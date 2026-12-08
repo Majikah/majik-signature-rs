@@ -14,6 +14,8 @@ pub mod envelope;
 pub mod errors;
 /// Hashing and Base64 conversion primitives used by signing and verification.
 pub mod hash;
+/// Algorithm-agile digest values and registries used by protocol V2.
+pub mod hash_agility;
 /// Path-indexed detached-signature batch manifest and MJKSMAP container codec.
 pub mod mjksmap;
 /// Chronological signing-order verification and result types.

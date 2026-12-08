@@ -160,6 +160,8 @@ pub const MAX_TIMESTAMP_CHARS: usize = 64;
 pub const MAX_TSA_FIELD_CHARS: usize = 256;
 /// Maximum number of signer records accepted by one envelope.
 pub const MAX_SIGNATURES_PER_ENVELOPE: usize = 1024;
+/// Maximum number of algorithm-specific signatures permitted in one V2 record.
+pub const MAX_SIGNATURE_ALGORITHMS_PER_RECORD: usize = 16;
 /// Maximum number of entries accepted in a signer allowlist.
 pub const MAX_ALLOWLIST_ENTRIES: usize = 1024;
 /// Maximum serialized envelope JSON/CBOR/MJKSIG parser payload size (header excluded where applicable).
