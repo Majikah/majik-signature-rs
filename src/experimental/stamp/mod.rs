@@ -4,6 +4,5 @@ pub mod core;
 pub mod image_signature;
 
 pub use image_signature::{
-    DctMeta, ImageResult, ImageSignatureError, InspectResult, MajikImageSignature, PixelRowMeta,
-    StampResult,
+    DctMeta, ImageResult, ImageSignatureError, InspectResult, MajikImageSignature, PixelRowMeta, StampResult,
 };

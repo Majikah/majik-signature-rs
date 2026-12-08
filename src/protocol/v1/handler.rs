@@ -11,7 +11,7 @@ use crate::core::errors::MajikSignatureResult;
 use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::protocol::envelope_handler::EnvelopeHandler;
 use crate::protocol::protocol_handler::{
-    ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput, ProtocolVersion, ProtocolVerifyInput,
+    ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput, ProtocolVerifyInput, ProtocolVersion,
 };
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::signature::{MajikSignature, MajikSignatureRecordV1};
@@ -86,11 +86,17 @@ impl ProtocolHandler for MajikSignatureV1 {
         MajikSignatureV1::from_json(self, input)
     }
 
-    fn expected_signer_from_key(&self, input: ProtocolExpectedSignerInput<'_>) -> MajikSignatureResult<Self::ExpectedSigner> {
+    fn expected_signer_from_key(
+        &self,
+        input: ProtocolExpectedSignerInput<'_>,
+    ) -> MajikSignatureResult<Self::ExpectedSigner> {
         MajikSignatureV1::expected_signer_from_key(self, input.key)
     }
 
-    fn verify(&self, input: ProtocolVerifyInput<'_, Self::Signature, Self::Signer>) -> MajikSignatureResult<Self::Verification> {
+    fn verify(
+        &self,
+        input: ProtocolVerifyInput<'_, Self::Signature, Self::Signer>,
+    ) -> MajikSignatureResult<Self::Verification> {
         MajikSignatureV1::verify(self, input.content, input.signature, input.signer, input.now)
     }
 }

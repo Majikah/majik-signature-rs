@@ -17,7 +17,8 @@ pub mod types;
 /// Binary and text helpers shared by embedded-format handlers.
 pub mod utils;
 /// Bounded ZIP read/write helpers used by Office and archive-based formats.
-
 pub mod zipio;
 
-pub use embedded_envelope_codec::{parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX};
+pub use embedded_envelope_codec::{
+    parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
+};

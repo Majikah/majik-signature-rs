@@ -18,6 +18,7 @@ use zeroize::Zeroizing;
 
 use crate::core::errors::MajikSignatureError;
 use crate::core::hash::base64_to_bytes;
+use crate::core::time::now_iso;
 use crate::experimental::stamp::core::dct_stego::{dct_capacity, dct_embed, dct_extract};
 use crate::experimental::stamp::core::image_utils::{
     decode_image, encode_image, pad_to_minimum, ImageEncodeOptions, ImagePixels, MIN_DIMENSION,
@@ -28,7 +29,6 @@ use crate::experimental::stamp::core::pixel_row::{pixel_row_embed, pixel_row_ext
 use crate::experimental::stamp::core::reed_solomon::{rs_decode, rs_encode, RS_TOTAL_BYTES};
 use crate::experimental::stamp::core::stub::{deserialize_stub, serialize_stub};
 use crate::experimental::stamp::core::types::*;
-use crate::core::time::now_iso;
 use crate::protocol::v1::signature::MajikSignature;
 use crate::protocol::v1::types::{MajikSignatureJSON, MajikSignerPublicKeys};
 
