@@ -29,6 +29,7 @@ use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::bytes_to_base64;
 use crate::core::hash_agility::{HashAlgorithmId, MajikHash};
 use crate::core::time::now_iso;
+use crate::core::validator::MajikSignatureValidator;
 use crate::protocol::v2::types::{
     ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry,
     SignerKeyEntry, VerificationResultV2,
@@ -311,28 +312,9 @@ impl MajikSignatureRecordV2 {
         let hash_algorithm = options.hash_algorithm.unwrap_or_default();
         let content_hash = MajikHash::digest(content, hash_algorithm).to_json();
         let timestamp = options.timestamp.clone().unwrap_or_else(now_iso);
-        if timestamp.is_empty() || timestamp.len() > MAX_TIMESTAMP_CHARS {
-            return Err(MajikSignatureError::validation(
-                "timestamp must be a non-empty bounded ISO 8601 string",
-                Some("timestamp"),
-            ));
-        }
-        if let Some(content_type) = options.content_type.as_deref() {
-            if content_type.len() > MAX_CONTENT_TYPE_CHARS {
-                return Err(MajikSignatureError::validation(
-                    "contentType exceeds the supported length",
-                    Some("contentType"),
-                ));
-            }
-        }
-        if let Some(valid_until) = options.valid_until.as_deref() {
-            if valid_until.is_empty() || valid_until.len() > MAX_TIMESTAMP_CHARS {
-                return Err(MajikSignatureError::validation(
-                    "validUntil must be a non-empty bounded ISO 8601 string",
-                    Some("validUntil"),
-                ));
-            }
-        }
+        MajikSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
+        MajikSignatureValidator::validate_content_type(options.content_type.as_deref())?;
+        MajikSignatureValidator::validate_valid_until(options.valid_until.as_deref())?;
 
         let signer_id = key.fingerprint().to_string();
         if signer_id.is_empty() || signer_id.len() > MAX_SIGNER_ID_CHARS {
@@ -568,19 +550,10 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
             Some("signerId"),
         ));
     }
-    if record.timestamp.is_empty() || record.timestamp.len() > MAX_TIMESTAMP_CHARS {
-        return Err(MajikSignatureError::validation(
-            "timestamp must be a non-empty bounded string",
-            Some("timestamp"),
-        ));
-    }
-    if record.content_type.as_ref().is_some_and(|value| value.len() > MAX_CONTENT_TYPE_CHARS) {
-        return Err(MajikSignatureError::validation(
-            "contentType exceeds the supported length",
-            Some("contentType"),
-        ));
-    }
-    let hash = MajikHash::from_json(&record.content_hash)?;
+    MajikSignatureValidator::validate_timestamp_for_signing(&record.timestamp)?;
+    MajikSignatureValidator::validate_content_type(record.content_type.as_deref())?;
+    MajikSignatureValidator::validate_valid_until(record.valid_until.as_deref())?;
+    MajikHash::from_json(&record.content_hash)?;
     if record.keys.is_empty() || record.keys.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
         return Err(MajikSignatureError::validation(
             "keys must contain a non-empty bounded algorithm set",
@@ -645,6 +618,5 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
     if let Some(value) = record.policy_hash.as_ref() {
         MajikHash::from_json(value)?;
     }
-    let _ = hash;
     Ok(())
 }
