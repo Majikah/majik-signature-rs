@@ -127,6 +127,7 @@ impl ExpectedSignerV2 {
         algorithms: &[String],
     ) -> crate::core::errors::MajikSignatureResult<Self> {
         use crate::core::hash::bytes_to_base64;
+        use crate::core::signature::SignatureHandlerRegistry;
         use majik_key::KeyId;
 
         let mut ids = algorithms.to_vec();
@@ -135,16 +136,13 @@ impl ExpectedSignerV2 {
         let mut keys = Vec::with_capacity(ids.len());
 
         for id in ids {
-            let key_id = match id.as_str() {
-                "classic:ed25519" => KeyId::Ed25519,
-                "pq:ml-dsa-87" => KeyId::MlDsa87,
-                _ => {
-                    return Err(crate::core::errors::MajikSignatureError::validation(
-                        format!("No Rust signature key adapter is registered for {id}"),
-                        Some("algorithms"),
-                    ));
-                }
-            };
+            SignatureHandlerRegistry::require(&id)?;
+            let key_id = KeyId::parse(&id).ok_or_else(|| {
+                crate::core::errors::MajikSignatureError::validation(
+                    format!("No Majik Key identifier is registered for {id}"),
+                    Some("algorithms"),
+                )
+            })?;
             let public_key = key.get_public_key(key_id).map_err(|error| {
                 crate::core::errors::MajikSignatureError::key_with_cause(
                     format!("Failed to read trusted public key for {id}"),

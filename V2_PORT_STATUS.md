@@ -30,6 +30,8 @@ The resynchronization baseline includes the merged TypeScript pull requests:
 - V2 signer-key and signature-entry wire types.
 - Canonical V2 signing payload construction with sorted algorithm and key lists.
 - V2 sign and verify operations using the default Ed25519 + ML-DSA-87 profile.
+- Signature registry and handler coverage for ML-DSA-44/65/87 and all twelve FIPS 205 SLH-DSA SHA2/SHAKE parameter sets.
+- SLH-DSA uses the same `fips205` 0.5.0 dependency already used by `majik-key` for deterministic key derivation and byte-compatible key storage; the signing adapter uses hedged randomness to match the TypeScript Noble defaults.
 - Verification requires a separately supplied expected signer and exact public-key-set matching.
 - Unsupported Rust signature algorithms are rejected instead of being guessed or silently substituted.
 - Existing V1 signing, serialization, envelope, MJKSMAP, and canonical payload behavior are preserved; the new V1 directory contains organization/compatibility facades only.
@@ -38,7 +40,7 @@ The resynchronization baseline includes the merged TypeScript pull requests:
 
 The TypeScript 2.0.0 surface is larger than this first Rust increment. Follow-up parity work is still required for:
 
-1. Full SignatureHandler parity for ML-DSA-44/65, SLH-DSA variants, and any algorithm that can be supported safely by the Rust dependency stack. Round-3 Falcon must remain a separate compatibility decision; it must not be confused with FIPS 206 FN-DSA.
+1. Round-3 Falcon parity remains a separate compatibility decision. The TypeScript implementation's Falcon keys must not be confused with FIPS 206 FN-DSA; this Rust port remains fail-closed until a byte-compatible Rust key/signature implementation is available.
 2. V2 envelope models, issuer-authenticated signer/algorithm policies, policy integrity, V2 seals, and envelope-handler dispatch.
 3. V2 MJKSMAP manifest schema, SHA3-512 root commitment, CBOR wire mapping, and V1/V2 map dispatch.
 4. V2 TSA payloads and tokens, including content/signature digest scopes and trusted-signer verification.

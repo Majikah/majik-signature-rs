@@ -4,9 +4,9 @@ version = "2.0.0"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
-description = "Hybrid post-quantum content signing and verification (Ed25519 + ML-DSA-87) for the Majikah ecosystem. Pure-Rust port of @majikah/majik-signature."
+description = "Algorithm-agile post-quantum content signing and verification (Ed25519, ML-DSA, and SLH-DSA) for the Majikah ecosystem. Pure-Rust port of @majikah/majik-signature."
 repository = "https://github.com/Majikah/majik-signature-rs"
-keywords = ["post-quantum", "signature", "ed25519", "ml-dsa", "cryptography"]
+keywords = ["post-quantum", "signature", "ed25519", "ml-dsa", "slh-dsa", "cryptography"]
 categories = ["cryptography"]
 readme = "README.md"
 homepage = "https://majikah.solutions"
@@ -19,11 +19,12 @@ crate-type = ["lib"]
 majik-key = "1.3.0"
 ed25519-dalek = "3"
 fips204 = "0.5.0"
+fips205 = "0.5.0"
 sha2 = "0.11.3"
 sha3 = "0.12"
 base64 = "0.23.1"
 hex = "0.4"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.151"
 ciborium = "0.2.2"
 zeroize = { version = "1.9.2", features = ["zeroize_derive"] }

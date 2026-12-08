@@ -18,14 +18,13 @@ use crate::protocol::v2::types::{
 type R<T> = MajikSignatureResult<T>;
 
 fn resolve_key_id(algorithm: &str) -> R<KeyId> {
-    match algorithm {
-        "classic:ed25519" => Ok(KeyId::Ed25519),
-        "pq:ml-dsa-87" => Ok(KeyId::MlDsa87),
-        _ => Err(MajikSignatureError::validation(
-            format!("No Rust signature adapter is registered for {algorithm}"),
+    SignatureHandlerRegistry::require(algorithm)?;
+    KeyId::parse(algorithm).ok_or_else(|| {
+        MajikSignatureError::validation(
+            format!("No Majik Key identifier is registered for {algorithm}"),
             Some("alg"),
-        )),
-    }
+        )
+    })
 }
 
 /// Build canonical V2 payload bytes through the shared core payload module.
