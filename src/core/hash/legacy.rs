@@ -19,7 +19,5 @@ pub fn bytes_to_base64(bytes: &[u8]) -> String {
 }
 
 pub fn base64_to_bytes(value: &str) -> MajikSignatureResult<Vec<u8>> {
-    STANDARD
-        .decode(value)
-        .map_err(|error| MajikSignatureError::with_cause("Invalid base64", error))
+    STANDARD.decode(value).map_err(|error| MajikSignatureError::with_cause("Invalid base64", error))
 }
