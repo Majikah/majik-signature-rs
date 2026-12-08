@@ -207,18 +207,12 @@ impl MajikHash {
 
     /// Canonical V2 JSON representation.
     pub fn to_json(&self) -> MajikHashJSON {
-        MajikHashJSON {
-            alg: self.alg.as_str().to_string(),
-            hash: self.to_hex(),
-        }
+        MajikHashJSON { alg: self.alg.as_str().to_string(), hash: self.to_hex() }
     }
 
     /// CBOR adapter representation. Encoders must preserve the byte-string type.
     pub fn to_cbor(&self) -> MajikHashCBOR {
-        MajikHashCBOR {
-            alg: self.alg.as_str().to_string(),
-            hash: self.to_bytes(),
-        }
+        MajikHashCBOR { alg: self.alg.as_str().to_string(), hash: self.to_bytes() }
     }
 
     /// Compare both algorithm identity and digest bytes.
@@ -264,9 +258,8 @@ impl MajikHash {
                 Some("hash"),
             ));
         }
-        let bytes = hex::decode(value).map_err(|error| {
-            MajikSignatureError::with_cause("Invalid hexadecimal digest", error)
-        })?;
+        let bytes = hex::decode(value)
+            .map_err(|error| MajikSignatureError::with_cause("Invalid hexadecimal digest", error))?;
         Self::new(alg, bytes)
     }
 
@@ -297,35 +290,33 @@ impl MajikHash {
     /// Explicit compatibility parser for legacy hexadecimal digest fields.
     pub fn from_legacy_hex(value: &str, alg: HashAlgorithmId) -> MajikSignatureResult<Self> {
         let normalized = value.strip_prefix("0x").unwrap_or(value);
-        let bytes = hex::decode(normalized).map_err(|error| {
-            MajikSignatureError::with_cause("Invalid legacy hexadecimal digest", error)
-        })?;
+        let bytes = hex::decode(normalized)
+            .map_err(|error| MajikSignatureError::with_cause("Invalid legacy hexadecimal digest", error))?;
         Self::new(alg, bytes)
     }
 }
 
 impl MajikHashWriter {
     pub fn new(alg: HashAlgorithmId) -> Self {
-        Self {
-            alg,
-            state: Some(HashState::new(alg)),
-        }
+        Self { alg, state: Some(HashState::new(alg)) }
     }
 
     /// Add bytes in their original order.
     pub fn update(&mut self, chunk: &[u8]) -> MajikSignatureResult<()> {
-        let state = self.state.as_mut().ok_or_else(|| {
-            MajikSignatureError::new("MajikHash writer has already been finalized")
-        })?;
+        let state = self
+            .state
+            .as_mut()
+            .ok_or_else(|| MajikSignatureError::new("MajikHash writer has already been finalized"))?;
         state.update(chunk);
         Ok(())
     }
 
     /// Finalize the digest exactly once.
     pub fn finalize(&mut self) -> MajikSignatureResult<MajikHash> {
-        let state = self.state.take().ok_or_else(|| {
-            MajikSignatureError::new("MajikHash writer has already been finalized")
-        })?;
+        let state = self
+            .state
+            .take()
+            .ok_or_else(|| MajikSignatureError::new("MajikHash writer has already been finalized"))?;
         MajikHash::new(self.alg, state.finalize())
     }
 }
@@ -338,11 +329,7 @@ impl HashValidator {
     pub fn validate_bytes(bytes: &[u8], alg: HashAlgorithmId) -> MajikSignatureResult<()> {
         if bytes.len() != alg.digest_length_bytes() {
             return Err(MajikSignatureError::validation(
-                format!(
-                    "hash for {} must be exactly {} bytes",
-                    alg.as_str(),
-                    alg.digest_length_bytes()
-                ),
+                format!("hash for {} must be exactly {} bytes", alg.as_str(), alg.digest_length_bytes()),
                 Some("hash"),
             ));
         }
