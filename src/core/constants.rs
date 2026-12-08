@@ -85,6 +85,44 @@ pub const ML_DSA_87_PUBLIC_KEY_LEN: usize = 2592;
 pub const ML_DSA_87_SECRET_KEY_LEN: usize = 4896;
 /// Raw ML-DSA-87 signature length in bytes.
 pub const ML_DSA_87_SIGNATURE_LEN: usize = 4627;
+/// Raw ML-DSA-44 public-key length in bytes (FIPS 204).
+pub const ML_DSA_44_PUBLIC_KEY_LEN: usize = 1312;
+/// Raw ML-DSA-44 private-key length in bytes.
+pub const ML_DSA_44_SECRET_KEY_LEN: usize = 2560;
+/// Raw ML-DSA-44 signature length in bytes.
+pub const ML_DSA_44_SIGNATURE_LEN: usize = 2420;
+/// Raw ML-DSA-65 public-key length in bytes (FIPS 204).
+pub const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
+/// Raw ML-DSA-65 private-key length in bytes.
+pub const ML_DSA_65_SECRET_KEY_LEN: usize = 4032;
+/// Raw ML-DSA-65 signature length in bytes.
+pub const ML_DSA_65_SIGNATURE_LEN: usize = 3309;
+
+/// SLH-DSA-SHA2/SHAKE-128s key sizes are shared across both hash families.
+pub const SLH_DSA_128S_PUBLIC_KEY_LEN: usize = 32;
+pub const SLH_DSA_128S_SECRET_KEY_LEN: usize = 64;
+pub const SLH_DSA_128S_SIGNATURE_LEN: usize = 7856;
+/// SLH-DSA-SHA2/SHAKE-128f key sizes are shared across both hash families.
+pub const SLH_DSA_128F_PUBLIC_KEY_LEN: usize = 32;
+pub const SLH_DSA_128F_SECRET_KEY_LEN: usize = 64;
+pub const SLH_DSA_128F_SIGNATURE_LEN: usize = 17088;
+/// SLH-DSA-SHA2/SHAKE-192s key sizes are shared across both hash families.
+pub const SLH_DSA_192S_PUBLIC_KEY_LEN: usize = 48;
+pub const SLH_DSA_192S_SECRET_KEY_LEN: usize = 96;
+pub const SLH_DSA_192S_SIGNATURE_LEN: usize = 16224;
+/// SLH-DSA-SHA2/SHAKE-192f key sizes are shared across both hash families.
+pub const SLH_DSA_192F_PUBLIC_KEY_LEN: usize = 48;
+pub const SLH_DSA_192F_SECRET_KEY_LEN: usize = 96;
+pub const SLH_DSA_192F_SIGNATURE_LEN: usize = 35664;
+/// SLH-DSA-SHA2/SHAKE-256s key sizes are shared across both hash families.
+pub const SLH_DSA_256S_PUBLIC_KEY_LEN: usize = 64;
+pub const SLH_DSA_256S_SECRET_KEY_LEN: usize = 128;
+pub const SLH_DSA_256S_SIGNATURE_LEN: usize = 29792;
+/// SLH-DSA-SHA2/SHAKE-256f key sizes are shared across both hash families.
+pub const SLH_DSA_256F_PUBLIC_KEY_LEN: usize = 64;
+pub const SLH_DSA_256F_SECRET_KEY_LEN: usize = 128;
+pub const SLH_DSA_256F_SIGNATURE_LEN: usize = 49856;
+
 
 // ─── MJKSIG binary format ────────────────────────────────────────────────────
 //

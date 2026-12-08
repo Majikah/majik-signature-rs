@@ -1,4 +1,4 @@
-use majik_key::{MajikKey, MajikKeyCreateOptions};
+use majik_key::{KeyId, MajikKey, MajikKeyCreateOptions};
 use majik_signature::{
     ExpectedSignerV2, HashAlgorithmId, MajikHash, MajikSignatureRecordV2, SignOptionsV2,
     SignatureHandlerRegistry, DEFAULT_SIGNATURE_ALGORITHMS,
@@ -9,8 +9,15 @@ const MNEMONIC: &str =
 const PASSPHRASE: &str = "V2ProtocolParityTestPassphrase123!";
 
 fn create_key() -> MajikKey {
-    MajikKey::create(MNEMONIC, PASSPHRASE, Some("V2 protocol tests"), &MajikKeyCreateOptions::default())
-        .unwrap()
+    create_key_with(Vec::new())
+}
+
+fn create_key_with(keys: Vec<KeyId>) -> MajikKey {
+    let options = MajikKeyCreateOptions {
+        keys,
+        ..MajikKeyCreateOptions::default()
+    };
+    MajikKey::create(MNEMONIC, PASSPHRASE, Some("V2 protocol tests"), &options).unwrap()
 }
 
 #[test]
@@ -52,7 +59,7 @@ fn default_v2_signature_is_hybrid_and_verifies_against_trusted_keys() {
         record.algorithms(),
         DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect::<Vec<_>>()
     );
-    assert_eq!(SignatureHandlerRegistry::list().len(), 2);
+    assert_eq!(SignatureHandlerRegistry::list().len(), 16);
 
     let trusted =
         ExpectedSignerV2::from_majik_key(&key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();
@@ -78,8 +85,61 @@ fn v2_verification_rejects_tampered_content_and_untrusted_key_sets() {
 }
 
 #[test]
+fn ml_dsa_44_65_and_all_slh_dsa_variants_are_registered() {
+    let slh_algorithms = [
+        "pq:slh-dsa-sha2-128s",
+        "pq:slh-dsa-sha2-128f",
+        "pq:slh-dsa-sha2-192s",
+        "pq:slh-dsa-sha2-192f",
+        "pq:slh-dsa-sha2-256s",
+        "pq:slh-dsa-sha2-256f",
+        "pq:slh-dsa-shake-128s",
+        "pq:slh-dsa-shake-128f",
+        "pq:slh-dsa-shake-192s",
+        "pq:slh-dsa-shake-192f",
+        "pq:slh-dsa-shake-256s",
+        "pq:slh-dsa-shake-256f",
+    ];
+    let requested = slh_algorithms.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+    assert_eq!(SignatureHandlerRegistry::resolve(&requested).unwrap().len(), 12);
+    assert!(SignatureHandlerRegistry::get("pq:ml-dsa-44").is_some());
+    assert!(SignatureHandlerRegistry::get("pq:ml-dsa-65").is_some());
+
+    let slh_128f = SignatureHandlerRegistry::require("pq:slh-dsa-sha2-128f").unwrap();
+    assert_eq!(slh_128f.public_key_bytes, 32);
+    assert_eq!(slh_128f.private_key_bytes, 64);
+    assert_eq!(slh_128f.signature_bytes, 17_088);
+}
+
+#[test]
+fn ml_dsa_and_slh_dsa_v2_records_sign_and_verify() {
+    let key = create_key_with(vec![
+        KeyId::MlDsa44,
+        KeyId::MlDsa65,
+        KeyId::SlhDsaSha2_128f,
+    ]);
+    let content = b"ML-DSA and SLH-DSA algorithm agility";
+    let algorithms = vec![
+        "pq:ml-dsa-44".to_string(),
+        "pq:ml-dsa-65".to_string(),
+        "pq:slh-dsa-sha2-128f".to_string(),
+    ];
+    let options = SignOptionsV2 {
+        algorithms: Some(algorithms.clone()),
+        ..SignOptionsV2::default()
+    };
+    let record = MajikSignatureRecordV2::sign(content, &key, Some(&options)).unwrap();
+    assert_eq!(record.algorithms(), algorithms);
+
+    let trusted = ExpectedSignerV2::from_majik_key(&key, &algorithms).unwrap();
+    let result = record.verify(content, &trusted, None).unwrap();
+    assert!(result.valid, "{:?}", result.reason);
+}
+
+#[test]
 fn unsupported_algorithms_fail_closed_without_fallback() {
-    let unsupported = vec!["pq:slh-dsa-sha2-128s".to_string()];
+    // Round-3 Falcon remains deliberately unsupported in this Rust build.
+    let unsupported = vec!["pq:falcon-512".to_string()];
     assert!(SignatureHandlerRegistry::resolve(&unsupported).is_err());
 
     let explicit_empty = Some(SignOptionsV2 { algorithms: Some(Vec::new()), ..Default::default() });
