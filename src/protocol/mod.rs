@@ -18,9 +18,7 @@ pub enum SignatureProtocolVersion {
 
 /// Resolve an explicit version field. Missing, malformed, and future versions
 /// are rejected; this function never guesses a protocol from field lengths.
-pub fn detect_signature_version(
-    version: Option<u64>,
-) -> MajikSignatureResult<SignatureProtocolVersion> {
+pub fn detect_signature_version(version: Option<u64>) -> MajikSignatureResult<SignatureProtocolVersion> {
     match version {
         Some(1) => Ok(SignatureProtocolVersion::V1),
         Some(2) => Ok(SignatureProtocolVersion::V2),
@@ -28,9 +26,8 @@ pub fn detect_signature_version(
             format!("Unsupported signature protocol version: {other}"),
             Some("version"),
         )),
-        None => Err(MajikSignatureError::validation(
-            "Signature protocol version is required",
-            Some("version"),
-        )),
+        None => {
+            Err(MajikSignatureError::validation("Signature protocol version is required", Some("version")))
+        }
     }
 }
