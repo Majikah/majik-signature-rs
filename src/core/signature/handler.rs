@@ -187,8 +187,24 @@ impl MajikSignatureHandler {
                     .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 signature encoding"))?;
                 Ok(verifying_key.verify_strict(message, &parsed).is_ok())
             }
-            "pq:ml-dsa-44" => ml_dsa_verify!(ml_dsa_44, ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SIGNATURE_LEN, algorithm, message, signature, public_key),
-            "pq:ml-dsa-65" => ml_dsa_verify!(ml_dsa_65, ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SIGNATURE_LEN, algorithm, message, signature, public_key),
+            "pq:ml-dsa-44" => ml_dsa_verify!(
+                ml_dsa_44,
+                ML_DSA_44_PUBLIC_KEY_LEN,
+                ML_DSA_44_SIGNATURE_LEN,
+                algorithm,
+                message,
+                signature,
+                public_key
+            ),
+            "pq:ml-dsa-65" => ml_dsa_verify!(
+                ml_dsa_65,
+                ML_DSA_65_PUBLIC_KEY_LEN,
+                ML_DSA_65_SIGNATURE_LEN,
+                algorithm,
+                message,
+                signature,
+                public_key
+            ),
             "pq:ml-dsa-87" => {
                 let public: [u8; ML_DSA_87_PUBLIC_KEY_LEN] = public_key
                     .try_into()
