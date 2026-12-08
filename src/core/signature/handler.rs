@@ -38,9 +38,7 @@ macro_rules! ml_dsa_sign {
         })?;
         key.try_sign($message, &[])
             .map(|signature| signature.to_vec())
-            .map_err(|error| {
-                MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm))
-            })
+            .map_err(|error| MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm)))
     }};
 }
 
@@ -78,9 +76,7 @@ macro_rules! slh_dsa_sign {
         })?;
         key.try_sign($message, &[], true)
             .map(|signature| signature.to_vec())
-            .map_err(|error| {
-                MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm))
-            })
+            .map_err(|error| MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm)))
     }};
 }
 
@@ -129,8 +125,12 @@ impl MajikSignatureHandler {
                 let signing_key = SigningKey::from_bytes(&seed);
                 Ok(signing_key.sign(message).to_bytes().to_vec())
             }
-            "pq:ml-dsa-44" => ml_dsa_sign!(ml_dsa_44, ML_DSA_44_SECRET_KEY_LEN, algorithm, message, private_key),
-            "pq:ml-dsa-65" => ml_dsa_sign!(ml_dsa_65, ML_DSA_65_SECRET_KEY_LEN, algorithm, message, private_key),
+            "pq:ml-dsa-44" => {
+                ml_dsa_sign!(ml_dsa_44, ML_DSA_44_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
+            "pq:ml-dsa-65" => {
+                ml_dsa_sign!(ml_dsa_65, ML_DSA_65_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
             "pq:ml-dsa-87" => {
                 let mut secret = Zeroizing::new([0u8; ML_DSA_87_SECRET_KEY_LEN]);
                 secret.copy_from_slice(private_key);
@@ -141,29 +141,77 @@ impl MajikSignatureHandler {
                     .map(|signature| signature.to_vec())
                     .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
             }
-            "pq:slh-dsa-sha2-128s" => slh_dsa_sign!(slh_dsa_sha2_128s, SLH_DSA_128S_SECRET_KEY_LEN, algorithm, message, private_key),
-            "pq:slh-dsa-sha2-128f" => slh_dsa_sign!(slh_dsa_sha2_128f, SLH_DSA_128F_SECRET_KEY_LEN, algorithm, message, private_key),
-            "pq:slh-dsa-sha2-192s" => slh_dsa_sign!(slh_dsa_sha2_192s, SLH_DSA_192S_SECRET_KEY_LEN, algorithm, message, private_key),
-            "pq:slh-dsa-sha2-192f" => slh_dsa_sign!(slh_dsa_sha2_192f, SLH_DSA_192F_SECRET_KEY_LEN, algorithm, message, private_key),
-            "pq:slh-dsa-sha2-256s" => slh_dsa_sign!(slh_dsa_sha2_256s, SLH_DSA_256S_SECRET_KEY_LEN, algorithm, message, private_key),
-            "pq:slh-dsa-sha2-256f" => slh_dsa_sign!(slh_dsa_sha2_256f, SLH_DSA_256F_SECRET_KEY_LEN, algorithm, message, private_key),
+            "pq:slh-dsa-sha2-128s" => {
+                slh_dsa_sign!(slh_dsa_sha2_128s, SLH_DSA_128S_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
+            "pq:slh-dsa-sha2-128f" => {
+                slh_dsa_sign!(slh_dsa_sha2_128f, SLH_DSA_128F_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
+            "pq:slh-dsa-sha2-192s" => {
+                slh_dsa_sign!(slh_dsa_sha2_192s, SLH_DSA_192S_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
+            "pq:slh-dsa-sha2-192f" => {
+                slh_dsa_sign!(slh_dsa_sha2_192f, SLH_DSA_192F_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
+            "pq:slh-dsa-sha2-256s" => {
+                slh_dsa_sign!(slh_dsa_sha2_256s, SLH_DSA_256S_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
+            "pq:slh-dsa-sha2-256f" => {
+                slh_dsa_sign!(slh_dsa_sha2_256f, SLH_DSA_256F_SECRET_KEY_LEN, algorithm, message, private_key)
+            }
             "pq:slh-dsa-shake-128s" => {
-                slh_dsa_sign!(slh_dsa_shake_128s, SLH_DSA_128S_SECRET_KEY_LEN, algorithm, message, private_key)
+                slh_dsa_sign!(
+                    slh_dsa_shake_128s,
+                    SLH_DSA_128S_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key
+                )
             }
             "pq:slh-dsa-shake-128f" => {
-                slh_dsa_sign!(slh_dsa_shake_128f, SLH_DSA_128F_SECRET_KEY_LEN, algorithm, message, private_key)
+                slh_dsa_sign!(
+                    slh_dsa_shake_128f,
+                    SLH_DSA_128F_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key
+                )
             }
             "pq:slh-dsa-shake-192s" => {
-                slh_dsa_sign!(slh_dsa_shake_192s, SLH_DSA_192S_SECRET_KEY_LEN, algorithm, message, private_key)
+                slh_dsa_sign!(
+                    slh_dsa_shake_192s,
+                    SLH_DSA_192S_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key
+                )
             }
             "pq:slh-dsa-shake-192f" => {
-                slh_dsa_sign!(slh_dsa_shake_192f, SLH_DSA_192F_SECRET_KEY_LEN, algorithm, message, private_key)
+                slh_dsa_sign!(
+                    slh_dsa_shake_192f,
+                    SLH_DSA_192F_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key
+                )
             }
             "pq:slh-dsa-shake-256s" => {
-                slh_dsa_sign!(slh_dsa_shake_256s, SLH_DSA_256S_SECRET_KEY_LEN, algorithm, message, private_key)
+                slh_dsa_sign!(
+                    slh_dsa_shake_256s,
+                    SLH_DSA_256S_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key
+                )
             }
             "pq:slh-dsa-shake-256f" => {
-                slh_dsa_sign!(slh_dsa_shake_256f, SLH_DSA_256F_SECRET_KEY_LEN, algorithm, message, private_key)
+                slh_dsa_sign!(
+                    slh_dsa_shake_256f,
+                    SLH_DSA_256F_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key
+                )
             }
             _ => unreachable!("handler lookup is authoritative"),
         }
