@@ -1,9 +1,10 @@
-//! Port of `core/stamp/index.ts` — dual-layer, compression-resistant image signing
-//! (experimental, as in TS).
+//! Compatibility facade for the experimental image-stamp API.
+//!
+//! The implementation lives in `crate::experimental::stamp`, mirroring the
+//! TypeScript SDK. This module is retained so existing Rust imports continue
+//! to compile.
 
-/// DCT, perceptual-hash, pixel-row, and error-correction primitives for image stamping.
 pub mod core;
-/// Experimental dual-layer image-stamp signing and verification API.
 pub mod image_signature;
 
 pub use image_signature::*;

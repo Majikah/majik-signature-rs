@@ -1,7 +1,7 @@
 //! # majik-signature
 //!
 //! Pure-Rust port of the TypeScript `@majikah/majik-signature`: hybrid post-quantum content
-//! signing (Ed25519 + ML-DSA-87) for the Majikah ecosystem, built on [`majik_key`].
+//! signing (Ed25519 + ML-DSA-87) for the Majikah ecosystem, built on majik_key.
 //!
 //! The Rust crate follows the same protocol and conceptual layers as the TypeScript
 //! implementation, while using Rust-native ownership, synchronous reader APIs,
@@ -11,10 +11,12 @@ pub mod anchor;
 #[cfg(feature = "cli")]
 /// Internal CLI command implementations used by the `mjksig` binary.
 pub mod cli_core;
-/// Core signature, envelope, manifest, streaming, and serialization types and functions.
+/// Shared, version-neutral codecs, cryptographic primitives, validators, and utilities.
 pub mod core;
+/// Explicitly opt-in experimental APIs, kept outside the stable core namespace.
+pub mod experimental;
 
-/// Explicit V1/V2 signature protocol surfaces and version detection.
+/// Explicit V1/V2 signature protocol surfaces and shared operation contracts.
 pub mod protocol;
 
 // ── Main class ──────────────────────────────────────────────────────────────
@@ -25,21 +27,26 @@ pub use crate::anchor::types::*;
 pub use crate::core::cbor::*;
 pub use crate::core::constants::*;
 pub use crate::core::errors::*;
-pub use crate::protocol::v1::cbor::*;
 pub use crate::protocol::v1::types::*;
 
 // ── Envelope / map / embed / order ──────────────────────────────────────────
 pub use crate::core::order::*;
-pub use crate::core::stamp::core::types::{
+pub use crate::experimental::stamp::core::types::{
     ImageMimeType, ImageSignOptions, ImageSignatureStub, ImageVerificationResult, VerificationLayer,
 };
-pub use crate::core::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
+pub use crate::experimental::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
 pub use crate::protocol::v1::embed::*;
 pub use crate::protocol::v1::embedded_envelope_codec::{
     parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
 };
 pub use crate::protocol::v1::envelope::*;
 pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
+
+// ── Protocol contracts ─────────────────────────────────────────────────────
+pub use crate::protocol::{
+    EnvelopeHandler, ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput,
+    ProtocolVersion, ProtocolVerifyInput, SignatureProtocolVersion,
+};
 
 // ── Low-level utilities (opt-in) ────────────────────────────────────────────
 pub use crate::core::hash::*;
@@ -59,5 +66,5 @@ pub use crate::protocol::v2::{
     VerificationResultV2,
 };
 
-// ── Streaming content hashing ────────────────────────────────────────────────
-pub use crate::core::streaming::*;
+// ── Streaming content hashing (compatibility namespace) ─────────────────────
+pub use crate::core::hash::streaming::*;
