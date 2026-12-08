@@ -129,7 +129,6 @@ pub fn build_tsa_canonical_bytes(payload: &MajikTsaPayload) -> Vec<u8> {
     out
 }
 
-
 /// V2 domain separator. It is distinct from the frozen V1 prefix.
 pub const MAJIK_SIGNATURE_V2_DOMAIN: &str = "majik-signature-v2:";
 
