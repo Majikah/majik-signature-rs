@@ -403,4 +403,6 @@ The Rust crate now exposes the protocol generations explicitly:
 
 The V2 Rust signature handler registry currently implements the default Ed25519 + ML-DSA-87 profile. Algorithms that are registered by Majik Key but do not yet have a verified Rust SignatureHandler are rejected; the Rust implementation does not silently fall back to a different algorithm.
 
+The V2 structures introduced here are JSON wire models. This increment does not yet encode logical V2 signature records into the `.mjksig` CBOR container; that serialization and its cross-language vectors remain part of the follow-up work.
+
 This is the first V2 protocol-alignment increment. The TypeScript 2.0.0 envelope policy, V2 envelope and MJKSMAP models, timestamp-token V2, SignRoom V2, binary CBOR migration/inspection helpers, and full algorithm-handler parity are tracked separately. The Rust crate version is intentionally unchanged.
