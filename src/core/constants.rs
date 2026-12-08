@@ -123,7 +123,6 @@ pub const SLH_DSA_256F_PUBLIC_KEY_LEN: usize = 64;
 pub const SLH_DSA_256F_SECRET_KEY_LEN: usize = 128;
 pub const SLH_DSA_256F_SIGNATURE_LEN: usize = 49856;
 
-
 // ─── MJKSIG binary format ────────────────────────────────────────────────────
 //
 // Layout: [magic(6)][version(1)][reserved(1)][payloadLen(4, BE u32)][payload]
