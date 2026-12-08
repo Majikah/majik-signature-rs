@@ -92,10 +92,7 @@ pub struct HashHandlerRegistry;
 
 impl HashHandlerRegistry {
     pub fn get(algorithm: HashAlgorithmId) -> Option<MajikHashHandler> {
-        HASH_ALGORITHMS
-            .iter()
-            .any(|entry| entry.id == algorithm)
-            .then(|| MajikHashHandler::new(algorithm))
+        HASH_ALGORITHMS.iter().any(|entry| entry.id == algorithm).then(|| MajikHashHandler::new(algorithm))
     }
 
     pub fn require(algorithm: HashAlgorithmId) -> MajikHashHandler {
