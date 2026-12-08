@@ -338,7 +338,11 @@ impl HashValidator {
     pub fn validate_bytes(bytes: &[u8], alg: HashAlgorithmId) -> MajikSignatureResult<()> {
         if bytes.len() != alg.digest_length_bytes() {
             return Err(MajikSignatureError::validation(
-                format!("hash for {} must be exactly {} bytes", alg.as_str(), alg.digest_length_bytes()),
+                format!(
+                    "hash for {} must be exactly {} bytes",
+                    alg.as_str(),
+                    alg.digest_length_bytes()
+                ),
                 Some("hash"),
             ));
         }
