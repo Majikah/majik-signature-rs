@@ -1,9 +1,9 @@
 //! Port of `core/embed/handlers/pdf.ts` — signature appended after `%%EOF`:
 //! `\n%%MajikSig%%\n` ‖ payload ‖ payloadLen (4, BE u32).
 
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{concat_bytes, includes_bytes, matches_at};
 use crate::core::errors::MajikSignatureResult;
-use crate::core::embed::types::FormatHandler;
 
 const MAGIC: &[u8] = b"\n%%MajikSig%%\n";
 
