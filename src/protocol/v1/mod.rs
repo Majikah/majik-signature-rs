@@ -6,8 +6,7 @@
 pub use crate::core::envelope::MajikSignatureEnvelope;
 pub use crate::core::mjksmap::MajikSignatureMap;
 pub use crate::core::types::{
-    MajikSignatureJSON, MajikSignatureCompactJSON, MultiSigEnvelope,
-    MajikTimestamp, MajikTsaPayload, MajikTsaRequest, TsaDigest,
-    VerificationResult, SignOptions,
+    MajikSignatureCompactJSON, MajikSignatureJSON, MajikTimestamp, MajikTsaPayload, MajikTsaRequest,
+    MultiSigEnvelope, SignOptions, TsaDigest, VerificationResult,
 };
 pub use crate::majik_signature::MajikSignature;
