@@ -16,15 +16,13 @@ use crate::anchor::types::MajikChainAnchor;
 use crate::core::embed::canonical::{
     assert_canonical, no_signature_reason, prepare_detached_bytes, CanonicalResult, DetachedPrepareOptions,
 };
-use crate::protocol::v1::embedded_envelope_codec::{parse_embedded_envelope, serialize_embedded_envelope};
 use crate::core::embed::fallback::FallbackHandler;
 use crate::core::embed::handlers::*;
 use crate::core::embed::registry::FormatHandlerRegistry;
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::detect_mime_type;
-use crate::protocol::v1::envelope::{EnvelopeInput, MajikSignatureEnvelope};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
-use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::core::order::{
     verify_signature_order, OrderEntry, SignatureOrderResult, VerifySignatureOrderOptions,
 };
@@ -33,9 +31,11 @@ use crate::core::streaming::{
     StreamingHashOptions, StreamingHashProgress,
 };
 use crate::core::time::now_iso;
-use crate::protocol::v1::types::*;
-use crate::core::embed::types::FormatHandler;
+use crate::protocol::v1::embedded_envelope_codec::{parse_embedded_envelope, serialize_embedded_envelope};
+use crate::protocol::v1::envelope::{EnvelopeInput, MajikSignatureEnvelope};
+use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::signature::MajikSignature;
+use crate::protocol::v1::types::*;
 
 type R<T> = MajikSignatureResult<T>;
 

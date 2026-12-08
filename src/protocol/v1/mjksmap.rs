@@ -10,13 +10,13 @@ use ciborium::value::Value as CborValue;
 use serde_json::Value;
 
 use crate::core::cbor::{decode_cbor, encode_cbor};
-use crate::protocol::v1::cbor::{envelope_from_cbor, envelope_to_cbor};
 use crate::core::constants::*;
-use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
 use crate::core::text::trim_ecmascript_whitespace;
 use crate::core::time::now_iso;
+use crate::protocol::v1::cbor::{envelope_from_cbor, envelope_to_cbor};
+use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::types::*;
 use crate::protocol::v1::validator::MajikSignatureValidator;
 
