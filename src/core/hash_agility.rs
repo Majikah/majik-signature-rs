@@ -230,7 +230,7 @@ impl MajikHash {
     /// Hash bytes using a registered algorithm. SHA-256 is the default.
     pub fn digest(input: &[u8], alg: HashAlgorithmId) -> Self {
         let mut writer = MajikHashWriter::new(alg);
-        writer.update(input);
+        writer.update(input).expect("a fresh hash writer accepts its first chunk");
         writer.finalize().expect("registered hash output has a fixed length")
     }
 
