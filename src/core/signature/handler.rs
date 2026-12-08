@@ -6,8 +6,7 @@ use fips204::traits::{SerDes as _, Signer as _, Verifier as _};
 use zeroize::Zeroizing;
 
 use crate::core::constants::{
-    ED25519_PUBLIC_KEY_LEN, ML_DSA_87_PUBLIC_KEY_LEN, ML_DSA_87_SECRET_KEY_LEN,
-    ML_DSA_87_SIGNATURE_LEN,
+    ED25519_PUBLIC_KEY_LEN, ML_DSA_87_PUBLIC_KEY_LEN, ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
@@ -44,21 +43,14 @@ impl MajikSignatureHandler {
                 })?;
                 key.try_sign(message, &[])
                     .map(|signature| signature.to_vec())
-                    .map_err(|error| {
-                        MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}"))
-                    })
+                    .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
             }
             _ => unreachable!("handler lookup is authoritative"),
         }
     }
 
     /// Verify canonical message bytes using the selected registered algorithm.
-    pub fn verify(
-        algorithm: &str,
-        message: &[u8],
-        signature: &[u8],
-        public_key: &[u8],
-    ) -> R<bool> {
+    pub fn verify(algorithm: &str, message: &[u8], signature: &[u8], public_key: &[u8]) -> R<bool> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
         if public_key.len() != info.public_key_bytes || signature.len() != info.signature_bytes {
             return Ok(false);
