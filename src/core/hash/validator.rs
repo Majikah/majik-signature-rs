@@ -48,9 +48,8 @@ impl HashValidator {
                 Some("hash"),
             ));
         }
-        let bytes = hex::decode(value).map_err(|error| {
-            MajikSignatureError::with_cause("Invalid hexadecimal digest", error)
-        })?;
+        let bytes = hex::decode(value)
+            .map_err(|error| MajikSignatureError::with_cause("Invalid hexadecimal digest", error))?;
         Self::validate_bytes(&bytes, algorithm)?;
         Ok(ParsedHashDigest { alg: algorithm, bytes })
     }
