@@ -1,5 +1,7 @@
 //! Registered digest identifiers and metadata, matching core/hash/registry.ts.
 
+use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum HashAlgorithmId {
     #[default]
