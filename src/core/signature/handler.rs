@@ -130,22 +130,10 @@ impl MajikSignatureHandler {
                 Ok(signing_key.sign(message).to_bytes().to_vec())
             }
             "pq:ml-dsa-44" => {
-                ml_dsa_sign!(
-                    ml_dsa_44,
-                    ML_DSA_44_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                ml_dsa_sign!(ml_dsa_44, ML_DSA_44_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:ml-dsa-65" => {
-                ml_dsa_sign!(
-                    ml_dsa_65,
-                    ML_DSA_65_SECRET_KEY_LEN,
-                    algorithm,
-                    message,
-                    private_key
-                )
+                ml_dsa_sign!(ml_dsa_65, ML_DSA_65_SECRET_KEY_LEN, algorithm, message, private_key)
             }
             "pq:ml-dsa-87" => {
                 let mut secret = Zeroizing::new([0u8; ML_DSA_87_SECRET_KEY_LEN]);
