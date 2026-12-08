@@ -23,23 +23,23 @@ pub use crate::protocol::v1::signature::*;
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;
 pub use crate::core::cbor::*;
-pub use crate::protocol::v1::cbor::*;
 pub use crate::core::constants::*;
 pub use crate::core::errors::*;
+pub use crate::protocol::v1::cbor::*;
 pub use crate::protocol::v1::types::*;
 
 // ── Envelope / map / embed / order ──────────────────────────────────────────
-pub use crate::protocol::v1::embedded_envelope_codec::{
-    parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
-};
-pub use crate::protocol::v1::embed::*;
-pub use crate::protocol::v1::envelope::*;
-pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 pub use crate::core::order::*;
 pub use crate::core::stamp::core::types::{
     ImageMimeType, ImageSignOptions, ImageSignatureStub, ImageVerificationResult, VerificationLayer,
 };
 pub use crate::core::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
+pub use crate::protocol::v1::embed::*;
+pub use crate::protocol::v1::embedded_envelope_codec::{
+    parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
+};
+pub use crate::protocol::v1::envelope::*;
+pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 
 // ── Low-level utilities (opt-in) ────────────────────────────────────────────
 pub use crate::core::hash::*;
@@ -51,8 +51,8 @@ pub use crate::core::signature::{
     MajikSignatureHandler, SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator,
     DEFAULT_SIGNATURE_ALGORITHMS,
 };
-pub use crate::protocol::v1::validator::MajikSignatureValidator;
 pub use crate::core::validator::CoreSignatureValidator;
+pub use crate::protocol::v1::validator::MajikSignatureValidator;
 pub use crate::protocol::v2::{
     ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureRecordV2, MajikSignatureV2,
     MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry, V2HashAlgorithm,

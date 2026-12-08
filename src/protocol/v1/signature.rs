@@ -23,9 +23,7 @@ use zeroize::Zeroizing;
 
 use crate::anchor::types::MajikChainAnchorMemo;
 use crate::core::cbor::{decode_cbor, encode_cbor};
-use crate::protocol::v1::cbor::{signature_from_cbor, signature_to_cbor};
 use crate::core::constants::*;
-use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
 use crate::core::payload::{
@@ -36,6 +34,8 @@ use crate::core::streaming::{
     StreamingBatchVerifyInput, StreamingHashOptions, StreamingHashProgress,
 };
 use crate::core::time::{now_iso, parse_iso_millis, resolve_now, to_iso_string};
+use crate::protocol::v1::cbor::{signature_from_cbor, signature_to_cbor};
+use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::types::*;
 use crate::protocol::v1::validator::MajikSignatureValidator;
 
@@ -1036,13 +1036,13 @@ pub(crate) fn signing_public_keys_b64(key: &MajikKey) -> R<(String, String)> {
 // ── FILE-AWARE METHODS (delegate to `MajikSignatureEmbed`) ───────────────────
 
 use crate::anchor::types::MajikChainAnchor;
+use crate::core::order::{normalize_expected_order, OrderEntry, SignatureOrderResult};
 use crate::protocol::v1::embed::{
     MajikSignatureEmbed, OrderOptions, SealResult, SignAndEmbedOptions, SignAndEmbedResult,
     SignDetachedOptions, SignDetachedResult, VerifyFileOptions, VerifyRevisionsOptions,
 };
 use crate::protocol::v1::envelope::{CanAnchorResult, CanSignResult, EnvelopeInput};
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
-use crate::core::order::{normalize_expected_order, OrderEntry, SignatureOrderResult};
 
 impl MajikSignature {
     /// Sign one detached document for a SignRoom participant.
@@ -1113,8 +1113,9 @@ impl MajikSignature {
 
             let mut next_chain = session_envelope.file_versions().to_vec();
             next_chain.push(file_version.clone());
-            version_chain_hash =
-                Some(crate::protocol::v1::envelope::MajikSignatureEnvelope::hash_file_version_chain(&next_chain));
+            version_chain_hash = Some(
+                crate::protocol::v1::envelope::MajikSignatureEnvelope::hash_file_version_chain(&next_chain),
+            );
         } else if !session_envelope.file_versions().is_empty() {
             // A participant who does not modify the document still commits to
             // the exact revision chain already stored in the detached sidecar.
@@ -1183,7 +1184,8 @@ impl MajikSignature {
             ));
         }
 
-        let envelope = crate::protocol::v1::envelope::MajikSignatureEnvelope::from_input(envelope_input.into())?;
+        let envelope =
+            crate::protocol::v1::envelope::MajikSignatureEnvelope::from_input(envelope_input.into())?;
         let signatures = envelope.signatures().to_vec();
         if signatures.is_empty() {
             return Ok(SessionFileVerificationResult {
@@ -1947,8 +1949,8 @@ impl MajikSignature {
 
 // ── STAMP (compression-resistant image signing, experimental) ───────────────
 
-use crate::core::stamp::core::types::{ImageSignOptions, ImageVerificationResult};
 use crate::core::stamp::{ImageResult, InspectResult, MajikImageSignature, StampResult};
+use crate::core::stamp::core::types::{ImageSignOptions, ImageVerificationResult};
 
 impl MajikSignature {
     /// ⚠️ Experimental. Sign an image with a DCT layer + appended pixel-row layer.
