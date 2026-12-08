@@ -13,14 +13,12 @@ use serde_json::{json, Map, Value};
 use crate::cli_core::io::*;
 use crate::cli_core::key::{load_majik_key, load_signing_key, lock_key};
 use crate::cli_core::types::*;
-use crate::protocol::v1::embed::{
-    OrderOptions, SignAndEmbedOptions, SignDetachedOptions, VerifyFileOptions,
-};
+use crate::core::order::OrderEntry;
+use crate::protocol::v1::embed::{OrderOptions, SignAndEmbedOptions, SignDetachedOptions, VerifyFileOptions};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
-use crate::core::order::OrderEntry;
-use crate::protocol::v1::types::*;
 use crate::protocol::v1::signature::{KeyOrPublicKeys, MajikSignature};
+use crate::protocol::v1::types::*;
 
 fn result(command: &str, data: Value, ok: bool, message: &str) -> CliResult {
     let data = match data {

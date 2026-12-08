@@ -1,8 +1,8 @@
 //! Port of `core/embed/fallback.ts` — universal trailer handler for unknown formats.
 
+use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{append_trailer, extract_trailer};
 use crate::core::errors::MajikSignatureResult;
-use crate::core::embed::types::FormatHandler;
 
 #[derive(Debug, Clone, Copy, Default)]
 /// Generic format handler that stores the versioned embedded envelope in a trailing binary block.
