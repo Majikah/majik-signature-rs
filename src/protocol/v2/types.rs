@@ -151,16 +151,10 @@ impl ExpectedSignerV2 {
                     error,
                 )
             })?;
-            keys.push(SignerKeyEntry {
-                id,
-                public_key: bytes_to_base64(&public_key),
-            });
+            keys.push(SignerKeyEntry { id, public_key: bytes_to_base64(&public_key) });
         }
 
-        Ok(Self {
-            signer_id: key.fingerprint().to_string(),
-            keys,
-        })
+        Ok(Self { signer_id: key.fingerprint().to_string(), keys })
     }
 }
 
