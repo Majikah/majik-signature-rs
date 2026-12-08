@@ -10,8 +10,9 @@ use sha3::{Sha3_256, Sha3_512};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
 /// Namespaced hash identifiers used by the V2 wire contract.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum HashAlgorithmId {
+    #[default]
     Sha256,
     Sha384,
     Sha512,
@@ -67,12 +68,6 @@ impl HashAlgorithmId {
     }
 }
 
-impl Default for HashAlgorithmId {
-    fn default() -> Self {
-        Self::Sha256
-    }
-}
-
 /// Public metadata for a hash algorithm registered in this crate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HashAlgorithmInfo {
@@ -82,7 +77,7 @@ pub struct HashAlgorithmInfo {
 }
 
 /// Immutable registry of hash algorithms implemented by this Rust crate.
-pub const HASH_ALGORITHMS: [HashAlgorithmInfo; 5] = [
+pub static HASH_ALGORITHMS: [HashAlgorithmInfo; 5] = [
     HashAlgorithmInfo { id: HashAlgorithmId::Sha256, name: "SHA-256", digest_length_bytes: 32 },
     HashAlgorithmInfo { id: HashAlgorithmId::Sha384, name: "SHA-384", digest_length_bytes: 48 },
     HashAlgorithmInfo { id: HashAlgorithmId::Sha512, name: "SHA-512", digest_length_bytes: 64 },
@@ -290,6 +285,12 @@ impl MajikHash {
     /// Explicit compatibility parser for legacy Base64 digest fields.
     pub fn from_legacy_base64(value: &str, alg: HashAlgorithmId) -> MajikSignatureResult<Self> {
         let bytes = crate::core::hash::base64_to_bytes(value)?;
+        if crate::core::hash::bytes_to_base64(&bytes) != value {
+            return Err(MajikSignatureError::validation(
+                "Legacy Base64 digest must use canonical padded Base64",
+                Some("hash"),
+            ));
+        }
         Self::new(alg, bytes)
     }
 
