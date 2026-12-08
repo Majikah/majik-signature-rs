@@ -13,10 +13,7 @@ fn create_key() -> MajikKey {
 }
 
 fn create_key_with(keys: Vec<KeyId>) -> MajikKey {
-    let options = MajikKeyCreateOptions {
-        keys,
-        ..MajikKeyCreateOptions::default()
-    };
+    let options = MajikKeyCreateOptions { keys, ..MajikKeyCreateOptions::default() };
     MajikKey::create(MNEMONIC, PASSPHRASE, Some("V2 protocol tests"), &options).unwrap()
 }
 
@@ -113,21 +110,11 @@ fn ml_dsa_44_65_and_all_slh_dsa_variants_are_registered() {
 
 #[test]
 fn ml_dsa_and_slh_dsa_v2_records_sign_and_verify() {
-    let key = create_key_with(vec![
-        KeyId::MlDsa44,
-        KeyId::MlDsa65,
-        KeyId::SlhDsaSha2_128f,
-    ]);
+    let key = create_key_with(vec![KeyId::MlDsa44, KeyId::MlDsa65, KeyId::SlhDsaSha2_128f]);
     let content = b"ML-DSA and SLH-DSA algorithm agility";
-    let algorithms = vec![
-        "pq:ml-dsa-44".to_string(),
-        "pq:ml-dsa-65".to_string(),
-        "pq:slh-dsa-sha2-128f".to_string(),
-    ];
-    let options = SignOptionsV2 {
-        algorithms: Some(algorithms.clone()),
-        ..SignOptionsV2::default()
-    };
+    let algorithms =
+        vec!["pq:ml-dsa-44".to_string(), "pq:ml-dsa-65".to_string(), "pq:slh-dsa-sha2-128f".to_string()];
+    let options = SignOptionsV2 { algorithms: Some(algorithms.clone()), ..SignOptionsV2::default() };
     let record = MajikSignatureRecordV2::sign(content, &key, Some(&options)).unwrap();
     assert_eq!(record.algorithms(), algorithms);
 
