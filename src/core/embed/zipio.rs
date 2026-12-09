@@ -710,7 +710,7 @@ mod adversarial_directory_tests {
         let entry_count = read_u16(bytes, eocd + 10);
         let mut cursor = central;
         for _ in 0..entry_count {
-            assert_eq!(&bytes[cursor..cursor + 4], b"PK\\x01\\x02");
+            assert_eq!(&bytes[cursor..cursor + 4], b"PK\x01\x02");
             let name_len = read_u16(bytes, cursor + 28);
             let extra_len = read_u16(bytes, cursor + 30);
             let comment_len = read_u16(bytes, cursor + 32);
