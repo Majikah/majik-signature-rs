@@ -153,3 +153,85 @@ pub trait ProtocolHandler {
         input: ProtocolVerifyStreamInput<'_, '_, Self::Signature, Self::Signer>,
     ) -> MajikSignatureResult<Self::Verification>;
 }
+
+/// Named arguments for verifying file bytes against a separately supplied envelope.
+pub struct ProtocolFileDetachedVerifyInput<'a, TEnvelope, TOptions> {
+    pub file: &'a [u8],
+    pub envelope: TEnvelope,
+    pub options: Option<&'a TOptions>,
+}
+
+/// Options for sealing a V1 file envelope.
+#[derive(Debug, Clone, Default)]
+pub struct ProtocolSealFileOptionsV1 {
+    pub mime_type: Option<String>,
+    pub timestamp: Option<String>,
+}
+
+/// Options for sealing a V2 file envelope.
+#[derive(Debug, Clone, Default)]
+pub struct ProtocolSealFileOptionsV2 {
+    pub timestamp: Option<String>,
+    pub mime_type: Option<String>,
+    pub force_fallback: bool,
+    pub hash_algorithm: Option<crate::core::hash::HashAlgorithmId>,
+}
+
+/// V1 timestamp-authority options.
+#[derive(Debug, Clone, Default)]
+pub struct ProtocolSignTsaOptionsV1 {
+    pub timestamp: Option<String>,
+}
+
+/// File, detached-evidence, seal, and TSA operations shared by versioned handlers.
+///
+/// This companion trait preserves the existing record-level `ProtocolHandler`
+/// contract while exposing the remaining TypeScript `ProtocolHandler`
+/// operations through a common set of associated protocol types.
+pub trait ProtocolFileHandler: ProtocolHandler {
+    type FileSignOptions;
+    type FileSignResult;
+    type FileDetachedSignOptions;
+    type FileDetachedSignResult;
+    type FileVerifyOptions;
+    type FileEnvelope;
+    type FileVerification;
+    type Sealer;
+    type SealOptions;
+    type SealResult;
+    type TsaRequest;
+    type TsaIdentity;
+    type TsaOptions;
+    type Timestamp;
+
+    fn sign_file(
+        &self,
+        input: ProtocolFileSignInput<'_, Self::FileSignOptions>,
+    ) -> MajikSignatureResult<Self::FileSignResult>;
+
+    fn sign_file_detached(
+        &self,
+        input: ProtocolFileDetachedSignInput<'_, Self::FileDetachedSignOptions>,
+    ) -> MajikSignatureResult<Self::FileDetachedSignResult>;
+
+    fn verify_file(
+        &self,
+        input: ProtocolFileInput<'_, Self::FileVerifyOptions>,
+    ) -> MajikSignatureResult<Self::FileVerification>;
+
+    fn verify_file_detached(
+        &self,
+        input: ProtocolFileDetachedVerifyInput<'_, Self::FileEnvelope, Self::FileVerifyOptions>,
+    ) -> MajikSignatureResult<Self::FileVerification>;
+
+    fn seal_file(
+        &self,
+        input: ProtocolSealFileInput<'_, Self::Sealer, Self::SealOptions>,
+    ) -> MajikSignatureResult<Self::SealResult>;
+
+    fn sign_tsa(
+        &self,
+        input: ProtocolSignTsaInput<'_, Self::TsaRequest, Self::TsaIdentity, Self::TsaOptions>,
+    ) -> MajikSignatureResult<Self::Timestamp>;
+}
+
