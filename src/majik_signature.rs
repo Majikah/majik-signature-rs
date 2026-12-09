@@ -28,10 +28,10 @@ use crate::protocol::v2::handler::MajikSignatureV2;
 use crate::protocol::v2::session::SessionFileSignResultV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2,
-    MajikTsaRequestV2, MultiSigEnvelopeV2JSON, SessionFileSignOptionsV2, SessionFileVerificationResultV2,
-    SessionFileVerifyOptionsV2, SignOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
-    TsaVerificationResultV2, VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaRequestV2,
+    MultiSigEnvelopeV2JSON, SessionFileSignOptionsV2, SessionFileVerificationResultV2,
+    SessionFileVerifyOptionsV2, SignOptionsV2, SignTsaOptionsV2, TsaIdentityV2, TsaVerificationResultV2,
+    VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
