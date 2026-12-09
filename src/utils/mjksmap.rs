@@ -4,7 +4,7 @@
 //! and validates the supplied content before allowing it into a manifest.
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::streaming::config::{validate_chunk_size, DEFAULT_HASH_CHUNK_SIZE};
+use crate::core::hash::streaming::config::validate_chunk_size;
 use crate::core::hash::streaming::types::{StreamingHashOptions, StreamingHashProgress};
 use crate::core::hash::{bytes_to_base64, hash_content, MajikHash};
 use crate::core::time::now_iso;
@@ -170,9 +170,9 @@ pub fn create_mjks_map_entry_v2(
 /// reader is consumed in bounded chunks, with optional expected-size, maximum
 /// byte count, cancellation, and progress controls. This is the synchronous
 /// Rust counterpart to TypeScript's Blob/ReadableStream/AsyncIterable builder.
-pub fn create_mjks_map_entry_v2_from_reader<R: std::io::Read>(
+pub fn create_mjks_map_entry_v2_from_reader<Reader: std::io::Read>(
     path: &str,
-    mut reader: R,
+    mut reader: Reader,
     envelope: &MajikSignatureEnvelopeV2,
     mime_type: Option<&str>,
     mut options: Option<&mut StreamingHashOptions<'_>>,
