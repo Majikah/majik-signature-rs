@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use common::new_key;
 use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId};
-use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::core::session_context::MajikSessionSigningContext;
+use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::embed::EnvelopeInputV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{
@@ -131,12 +131,8 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     let algorithms: Vec<String> =
         DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
 
-    let base = MajikSignatureSessionV2::sign_file(
-        content,
-        &signer_key,
-        &sign_options(context.clone(), None),
-    )
-    .unwrap();
+    let base = MajikSignatureSessionV2::sign_file(content, &signer_key, &sign_options(context.clone(), None))
+        .unwrap();
     let participant_record = MajikSignatureRecordV2::from_json(base.signature.clone()).unwrap();
     let request = participant_record
         .build_tsa_request_payload(Some(TsaDigestScope::Signature), Some(HashAlgorithmId::Sha512))
@@ -154,13 +150,8 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
         algorithms: Some(algorithms.clone()),
         hash_algorithm: Some(HashAlgorithmId::Sha512),
     };
-    let token = MajikSignatureRecordV2::sign_tsa(
-        &request,
-        &tsa_key,
-        tsa_identity,
-        Some(&tsa_options),
-    )
-    .unwrap();
+    let token =
+        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, tsa_identity, Some(&tsa_options)).unwrap();
 
     let mut sign_with_tsa = sign_options(context.clone(), None);
     sign_with_tsa.tsa = Some(token);
@@ -190,4 +181,3 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     assert!(verified.tsa_results[0].valid);
     assert!(verified.tsa_results[0].trusted);
 }
-
