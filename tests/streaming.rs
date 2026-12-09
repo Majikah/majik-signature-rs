@@ -1,8 +1,8 @@
 mod common;
 
 use common::new_key;
-use majik_signature::*;
 use majik_signature::protocol::v1::signature::MajikSignature;
+use majik_signature::*;
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
 use std::sync::atomic::AtomicBool;

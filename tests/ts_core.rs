@@ -2,8 +2,8 @@ mod common;
 
 use common::new_key;
 use jiff::Timestamp;
-use majik_signature::*;
 use majik_signature::protocol::v1::signature::MajikSignature;
+use majik_signature::*;
 
 const CONTENT: &[u8] = b"Hello, post-quantum world!";
 const SIGNED_AT: &str = "2026-06-01T00:00:00.000Z";
