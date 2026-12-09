@@ -1,0 +1,182 @@
+//! V2 issuer policy authorization, exact signer profiles, and commitment integrity.
+
+mod common;
+
+use common::new_key;
+use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
+use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+use majik_signature::protocol::v2::types::{
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
+    SignOptionsV2,
+};
+use majik_signature::HashAlgorithmId;
+
+fn algorithms() -> Vec<String> {
+    vec!["classic:ed25519".into(), "pq:ml-dsa-87".into()]
+}
+
+fn trusted(key: &majik_key::MajikKey, selected: &[String]) -> ExpectedSignerV2 {
+    ExpectedSignerV2::from_majik_key(key, selected).unwrap()
+}
+
+fn policy_envelope(
+    issuer_trust: ExpectedSignerV2,
+    participant_trust: ExpectedSignerV2,
+    allowed_algorithms: Vec<String>,
+) -> MajikSignatureEnvelopeV2 {
+    MajikSignatureEnvelopeV2::empty()
+        .with_policy(
+            EnvelopePolicyOptionsV2 {
+                signers: EnvelopeSignerRuleV2::Allowlist {
+                    allowed_signers: vec![issuer_trust, participant_trust],
+                },
+                algorithms: EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms },
+            },
+            &issuer_trust.signer_id,
+        )
+        .unwrap()
+}
+
+fn issuer_record(
+    content: &[u8],
+    issuer: &majik_key::MajikKey,
+    envelope: &MajikSignatureEnvelopeV2,
+) -> MajikSignatureRecordV2 {
+    let issuer_algorithms = algorithms();
+    let policy = envelope.to_json().policy.unwrap();
+    let policy_hash =
+        MajikSignatureEnvelopeV2::hash_policy(&policy, &issuer_algorithms, Some(HashAlgorithmId::Sha3_256))
+            .unwrap();
+    let options = SignOptionsV2 {
+        algorithms: Some(issuer_algorithms),
+        hash_algorithm: Some(HashAlgorithmId::Sha3_512),
+        policy_hash: Some(policy_hash),
+        timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+        ..SignOptionsV2::default()
+    };
+    MajikSignatureRecordV2::sign(content, issuer, Some(&options)).unwrap()
+}
+
+#[test]
+fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subset() {
+    let issuer = new_key("policy-v2-issuer");
+    let participant = new_key("policy-v2-participant");
+    let content = b"V2 issuer policy binds signer identities and algorithm profiles";
+    let issuer_algorithms = algorithms();
+    let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let participant_trust = trusted(&participant, &participant_algorithms);
+    let envelope = policy_envelope(
+        issuer_trust.clone(),
+        participant_trust.clone(),
+        issuer_algorithms.clone(),
+    );
+
+    let issuer_record = issuer_record(content, &issuer, &envelope);
+    let mut envelope = envelope.with_signature(&issuer_record).unwrap();
+    let participant_options = SignOptionsV2 {
+        algorithms: Some(participant_algorithms),
+        hash_algorithm: Some(HashAlgorithmId::Sha384),
+        timestamp: Some("2026-12-10T00:01:00.000Z".into()),
+        ..SignOptionsV2::default()
+    };
+    let participant_record =
+        MajikSignatureRecordV2::sign(content, &participant, Some(&participant_options)).unwrap();
+    envelope = envelope.with_signature(&participant_record).unwrap();
+
+    let json = envelope.to_json();
+    assert_eq!(json.signatures.len(), 2);
+    assert_eq!(json.signatures[0].signer_id, issuer_trust.signer_id);
+    assert_eq!(json.signatures[1].signer_id, participant_trust.signer_id);
+    assert_eq!(
+        json.signatures[1].signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>(),
+        vec!["pq:ml-dsa-87"]
+    );
+    assert!(envelope.verify_policy_integrity().valid);
+}
+
+#[test]
+fn issuer_policy_rejects_non_allowlisted_signers_and_mismatched_key_profiles() {
+    let issuer = new_key("policy-v2-authorized-issuer");
+    let participant = new_key("policy-v2-authorized-participant");
+    let outsider = new_key("policy-v2-outsider");
+    let content = b"policy append authorization is fail closed";
+    let issuer_algorithms = algorithms();
+    let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let participant_trust = trusted(&participant, &participant_algorithms);
+    let envelope = policy_envelope(
+        issuer_trust.clone(),
+        participant_trust,
+        issuer_algorithms.clone(),
+    );
+    let issuer_record = issuer_record(content, &issuer, &envelope);
+    let envelope = envelope.with_signature(&issuer_record).unwrap();
+
+    let outsider_record = MajikSignatureRecordV2::sign(content, &outsider, None).unwrap();
+    let outsider_error = envelope.with_signature(&outsider_record).unwrap_err();
+    assert!(outsider_error.to_string().contains("not present in envelope.policy.signers.allowedSigners"));
+
+    let wrong_profile = MajikSignatureRecordV2::sign(content, &participant, None).unwrap();
+    let profile_error = envelope.with_signature(&wrong_profile).unwrap_err();
+    assert!(profile_error.to_string().contains("public keys do not match envelope.policy.signers.allowedSigners"));
+}
+
+#[test]
+fn issuer_policy_requires_the_issuer_first_and_requires_its_policy_commitment() {
+    let issuer = new_key("policy-v2-order-issuer");
+    let participant = new_key("policy-v2-order-participant");
+    let content = b"issuer must establish policy before the allowlisted participant";
+    let issuer_algorithms = algorithms();
+    let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let participant_trust = trusted(&participant, &participant_algorithms);
+    let envelope = policy_envelope(
+        issuer_trust.clone(),
+        participant_trust,
+        issuer_algorithms.clone(),
+    );
+
+    let participant_record = MajikSignatureRecordV2::sign(
+        content,
+        &participant,
+        Some(&SignOptionsV2 {
+            algorithms: Some(participant_algorithms),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+    let order_error = envelope.with_signature(&participant_record).unwrap_err();
+    assert!(order_error.to_string().contains("policy issuer must sign first"));
+
+    let missing_commitment =
+        MajikSignatureRecordV2::sign(content, &issuer, Some(&SignOptionsV2::default())).unwrap();
+    let commitment_error = envelope.with_signature(&missing_commitment).unwrap_err();
+    assert!(commitment_error.to_string().contains("issuer signature must include policyHash"));
+}
+
+#[test]
+fn issuer_policy_integrity_rejects_a_tampered_signed_policy_hash() {
+    let issuer = new_key("policy-v2-tamper-issuer");
+    let participant = new_key("policy-v2-tamper-participant");
+    let content = b"the signed policy commitment cannot be rewritten";
+    let issuer_algorithms = algorithms();
+    let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let participant_trust = trusted(&participant, &participant_algorithms);
+    let envelope = policy_envelope(
+        issuer_trust,
+        participant_trust,
+        issuer_algorithms,
+    );
+    let record = issuer_record(content, &issuer, &envelope);
+    let signed = envelope.with_signature(&record).unwrap();
+    assert!(signed.verify_policy_integrity().valid);
+
+    let mut tampered_json = signed.to_json();
+    tampered_json.signatures[0].policy_hash.as_mut().unwrap().hash = "00".repeat(32);
+    let tampered = MajikSignatureEnvelopeV2::from_json(tampered_json).unwrap();
+    let result = tampered.verify_policy_integrity();
+    assert!(!result.valid);
+    assert!(result.reason.as_deref().unwrap_or_default().contains("policy hash"));
+}
