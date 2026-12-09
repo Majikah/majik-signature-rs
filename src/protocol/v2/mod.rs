@@ -10,8 +10,5 @@ pub mod validator;
 pub use handler::MajikSignatureV2;
 pub use signature::MajikSignatureRecordV2;
 pub use session::{MajikSignatureSessionV2, SessionVerificationResultV2};
-pub use types::{
-    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry,
-    SignerKeyEntry, V2HashAlgorithm, VerificationResultV2,
-};
+pub use types::*;
 pub use validator::MajikSignatureValidator;
