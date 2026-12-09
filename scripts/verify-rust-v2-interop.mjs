@@ -130,6 +130,27 @@ async function main() {
   );
   assertSuccess(embeddedVerify, "TypeScript verification of Rust embedded V2 file");
 
+  const embeddedFormatChecks = [
+    ["pdf", "rust-generated-embedded-pdf.pdf"],
+    ["png", "rust-generated-embedded-png.png"],
+    ["office", "rust-generated-embedded-office.docx"],
+  ];
+  const embeddedFormatResults = [];
+  for (const [format, fileName] of embeddedFormatChecks) {
+    const result = parseJsonOutput(
+      runMjksig([
+        "verify",
+        join(rustOutputDir, fileName),
+        "--key",
+        keyFile,
+        "--json",
+      ]),
+      `TypeScript verification of Rust embedded V2 ${format} file`,
+    );
+    assertSuccess(result, `TypeScript verification of Rust embedded V2 ${format} file`);
+    embeddedFormatResults.push({ format, result });
+  }
+
   const { MajikSignatureSessionV2 } = await import(pathToFileURL(sessionModulePath).href);
   const rustSessionContent = new Uint8Array(
     await readFile(join(rustOutputDir, "rust-generated-session.txt")),
@@ -174,6 +195,7 @@ async function main() {
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksig.json"), JSON.stringify(detachedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksmap.json"), JSON.stringify(mapVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded-formats.json"), JSON.stringify(embeddedFormatResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-signroom.json"), JSON.stringify(sessionVerification, null, 2) + "\n"),
   ]);
 
@@ -187,6 +209,8 @@ async function main() {
       "TypeScript CLI verified Rust-generated V2 detached .mjksig with the same trusted Majik Key.",
       "TypeScript CLI verified Rust-generated V2 .mjksmap with the same trusted Majik Key.",
       "TypeScript CLI verified the Rust-generated V2 embedded file.",
+      "TypeScript CLI verified Rust-generated embedded V2 PDF, PNG, and Office files.",
+      "Rust verified TypeScript-generated embedded V2 PDF, PNG, and Office files.",
       "TypeScript SDK verified Rust-generated V2 SignRoom session and trusted signature-scoped TSA attestation.",
     ],
   }, null, 2) + "\n");
