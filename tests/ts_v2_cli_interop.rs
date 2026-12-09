@@ -398,7 +398,8 @@ fn rust_verifies_typescript_cli_v2_embedded_file_and_rejects_tampering() {
 
     let expected = expected_signer(&directory);
     let signed_file = fs::read(directory.join("typescript-embedded-signed.txt")).unwrap();
-    let options = verify_options(&expected);
+    let mut options = verify_options(&expected);
+    options.force_fallback = false;
     let verification = MajikSignatureEmbedV2::verify_file(&signed_file, Some(&options))
         .expect("Rust must parse the TypeScript CLI's V2 embedded file");
     assert!(verification.valid, "{:?}", verification.reason);
