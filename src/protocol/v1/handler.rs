@@ -90,6 +90,88 @@ impl MajikSignatureV1 {
     ) -> MajikSignatureResult<VerificationResult> {
         MajikSignatureRecordV1::verify(content, signature, signer, now)
     }
+    /// Sign a file and embed the legacy V1 envelope.
+    pub fn sign_file(
+        &self,
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&crate::protocol::v1::types::SignAndEmbedOptions>,
+    ) -> MajikSignatureResult<crate::protocol::v1::types::SignAndEmbedResult> {
+        MajikSignature::sign_file(file, key, options)
+    }
+
+    /// Sign a file while keeping the V1 signature envelope detached.
+    pub fn sign_file_detached(
+        &self,
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&crate::protocol::v1::types::SignDetachedOptions>,
+    ) -> MajikSignatureResult<crate::protocol::v1::types::SignDetachedResult> {
+        MajikSignature::sign_file_detached(file, key, options)
+    }
+
+    /// Verify all V1 embedded signatures using independently supplied public keys.
+    pub fn verify_file(
+        &self,
+        file: &[u8],
+        signer: &MajikSignerPublicKeys,
+        options: Option<&crate::protocol::v1::types::VerifyFileOptions>,
+    ) -> MajikSignatureResult<Vec<VerificationResult>> {
+        MajikSignature::verify_file(file, signer, options)
+    }
+
+    /// Verify detached V1 evidence using independently supplied public keys.
+    pub fn verify_file_detached(
+        &self,
+        file: &[u8],
+        envelope: crate::protocol::v1::envelope::EnvelopeInput,
+        signer: &MajikSignerPublicKeys,
+        options: Option<&crate::protocol::v1::types::VerifyFileOptions>,
+    ) -> MajikSignatureResult<Vec<VerificationResult>> {
+        MajikSignature::verify_file_detached(file, envelope, signer, options)
+    }
+
+    /// Seal an existing embedded V1 envelope.
+    pub fn seal_file(
+        &self,
+        file: &[u8],
+        key: &MajikKey,
+        mime_type: Option<&str>,
+        timestamp: Option<&str>,
+    ) -> MajikSignatureResult<crate::protocol::v1::types::SealResult> {
+        crate::protocol::v1::embed::MajikSignatureEmbed::seal(file, key, mime_type, timestamp)
+    }
+
+    /// Issue a V1 TSA token for a content or signature-attestation digest.
+    pub fn sign_tsa(
+        &self,
+        request: &crate::protocol::v1::types::MajikTsaRequest,
+        key: &MajikKey,
+        tsa: crate::protocol::v1::types::MajikTsaIdentity,
+        timestamp: Option<&str>,
+    ) -> MajikSignatureResult<crate::protocol::v1::types::MajikTimestamp> {
+        MajikSignature::sign_tsa(request, key, tsa, timestamp)
+    }
+
+    /// Create a detached V1 SignRoom file signature bound to its supplied context.
+    pub fn sign_session_file(
+        &self,
+        file: &[u8],
+        key: &MajikKey,
+        options: &crate::protocol::v1::types::SessionFileSignOptions,
+    ) -> MajikSignatureResult<crate::protocol::v1::types::SessionFileSignResult> {
+        MajikSignature::sign_session_file(file, key, options)
+    }
+
+    /// Verify detached V1 SignRoom evidence against authoritative contexts and trusted keys.
+    pub fn verify_session_file(
+        &self,
+        file: &[u8],
+        envelope: crate::protocol::v1::envelope::EnvelopeInput,
+        options: &crate::protocol::v1::types::SessionFileVerifyOptions,
+    ) -> MajikSignatureResult<crate::protocol::v1::types::SessionFileVerificationResult> {
+        MajikSignature::verify_session_file(file, envelope, options)
+    }
 }
 
 impl ProtocolHandler for MajikSignatureV1 {
