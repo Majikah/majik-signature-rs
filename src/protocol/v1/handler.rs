@@ -62,7 +62,7 @@ impl MajikSignatureV1 {
         now: Option<Timestamp>,
         streaming: &mut crate::core::hash::streaming::StreamingHashOptions<'_>,
     ) -> MajikSignatureResult<VerificationResult> {
-        MajikSignatureRecordV1::verify_reader_with_options(&mut reader, signature, signer, now, streaming)
+        MajikSignatureRecordV1::verify_reader_with_options(reader, signature, signer, now, streaming)
     }
 
     /// Parse and structurally validate a V1 JSON record.
