@@ -5,13 +5,15 @@ mod common;
 use std::collections::HashMap;
 
 use common::new_key;
-use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId};
+use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId, MajikHash};
 use majik_signature::core::session_context::MajikSessionSigningContext;
 use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::embed::EnvelopeInputV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{
-    SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
+    FileVersionV2Input, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2,
+    TsaIdentityV2,
 };
 use majik_signature::protocol::v2::{
     MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureSessionV2,
@@ -30,24 +32,39 @@ fn sign_options(
     context: MajikSessionSigningContext,
     existing_envelope: Option<EnvelopeInputV2>,
 ) -> SessionFileSignOptionsV2 {
+    sign_options_with_profile(
+        context,
+        existing_envelope,
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect(),
+        None,
+        None,
+    )
+}
+
+fn sign_options_with_profile(
+    context: MajikSessionSigningContext,
+    existing_envelope: Option<EnvelopeInputV2>,
+    algorithms: Vec<String>,
+    policy: Option<EnvelopePolicyOptionsV2>,
+    file_version: Option<FileVersionV2Input>,
+) -> SessionFileSignOptionsV2 {
     SessionFileSignOptionsV2 {
         session_context: context,
-        algorithms: Some(DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect()),
+        algorithms: Some(algorithms),
         hash_algorithm: None,
         content_type: Some("text/plain".into()),
         timestamp: Some("2026-12-09T04:00:00.000Z".into()),
         mime_type: Some("text/plain".into()),
         valid_until: None,
-        policy: None,
+        policy,
         expected_signers: None,
         existing_envelope,
-        file_version: None,
+        file_version,
         message: None,
         tsa: None,
         trusted_tsa_signer: None,
     }
 }
-
 #[test]
 fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_contexts() {
     let issuer = new_key("signroom-v2-issuer");
@@ -186,3 +203,237 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     assert!(verified.tsa_results[0].valid);
     assert!(verified.tsa_results[0].trusted);
 }
+
+#[test]
+fn v2_signroom_supports_per_participant_algorithm_profiles_under_an_issuer_policy() {
+    let issuer = new_key("signroom-v2-profile-issuer");
+    let participant = new_key("signroom-v2-profile-participant");
+    let content = b"SignRoom participants may use distinct approved profiles";
+    let issuer_context = context("challenge-profile-issuer");
+    let participant_context = context("challenge-profile-participant");
+
+    let issuer_algorithms = vec!["classic:ed25519".to_string(), "pq:ml-dsa-87".to_string()];
+    let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
+    let issuer_trust =
+        MajikSignatureEmbedV2::expected_signer_from_key(&issuer, &issuer_algorithms).unwrap();
+    let participant_trust =
+        MajikSignatureEmbedV2::expected_signer_from_key(&participant, &participant_algorithms).unwrap();
+
+    let policy = EnvelopePolicyOptionsV2 {
+        signers: EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), participant_trust.clone()],
+        },
+        algorithms: EnvelopeAlgorithmRuleV2::Allowlist {
+            allowed_algorithms: issuer_algorithms.clone(),
+        },
+    };
+
+    let first = MajikSignatureSessionV2::sign_file(
+        content,
+        &issuer,
+        &sign_options_with_profile(
+            issuer_context.clone(),
+            None,
+            issuer_algorithms.clone(),
+            Some(policy),
+            None,
+        ),
+    )
+    .unwrap();
+
+    let second = MajikSignatureSessionV2::sign_file(
+        content,
+        &participant,
+        &sign_options_with_profile(
+            participant_context.clone(),
+            Some(EnvelopeInputV2::Json(Box::new(first.envelope.clone()))),
+            participant_algorithms.clone(),
+            None,
+            None,
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(second.envelope.signatures.len(), 2);
+    assert_eq!(second.envelope.alg, issuer_algorithms);
+    let issuer_record = second
+        .envelope
+        .signatures
+        .iter()
+        .find(|record| record.signer_id == issuer_trust.signer_id)
+        .unwrap();
+    let participant_record = second
+        .envelope
+        .signatures
+        .iter()
+        .find(|record| record.signer_id == participant_trust.signer_id)
+        .unwrap();
+    assert_eq!(
+        issuer_record.signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>(),
+        vec!["classic:ed25519", "pq:ml-dsa-87"]
+    );
+    assert_eq!(
+        participant_record.signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>(),
+        vec!["pq:ml-dsa-87"]
+    );
+
+    let options = SessionFileVerifyOptionsV2 {
+        expected_session_contexts: HashMap::from([
+            (issuer_trust.signer_id.clone(), issuer_context),
+            (participant_trust.signer_id.clone(), participant_context),
+        ]),
+        expected_signer_public_keys: HashMap::from([
+            (issuer_trust.signer_id.clone(), issuer_trust),
+            (participant_trust.signer_id.clone(), participant_trust),
+        ]),
+        ..Default::default()
+    };
+    let verified = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(second.mjksig),
+        &options,
+    )
+    .unwrap();
+    assert!(verified.valid, "{:?}", verified.reason);
+    assert_eq!(verified.results.len(), 2);
+    assert!(verified.results.iter().all(|result| result.valid));
+    assert!(verified.policy_integrity.valid);
+}
+
+#[test]
+fn v2_signroom_rejects_a_latest_revision_without_its_creator_signature() {
+    let issuer = new_key("signroom-v2-unsigned-revision-issuer");
+    let participant = new_key("signroom-v2-unsigned-revision-participant");
+    let content = b"the latest revision must have an authorizing signature";
+    let issuer_context = context("challenge-unsigned-revision-issuer");
+    let signed = MajikSignatureSessionV2::sign_file(
+        content,
+        &issuer,
+        &sign_options(issuer_context.clone(), None),
+    )
+    .unwrap();
+
+    let first_version = signed.envelope.file_versions.as_ref().unwrap()[0].clone();
+    let previous_hash =
+        MajikSignatureEnvelopeV2::hash_file_version_entry(&first_version, None).unwrap();
+    let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope).unwrap();
+    envelope = envelope
+        .with_file_version(FileVersionV2Input {
+            version: 2,
+            timestamp: "2026-12-09T04:10:00.000Z".into(),
+            content_hash: MajikHash::digest(content, HashAlgorithmId::Sha256).to_json(),
+            previous_version_hash: Some(previous_hash.to_json()),
+            created_by: Some(participant.fingerprint().to_string()),
+            message: Some("An unsigned append must not be accepted".into()),
+        })
+        .unwrap();
+
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let issuer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&issuer, &algorithms).unwrap();
+    let options = SessionFileVerifyOptionsV2 {
+        expected_session_contexts: HashMap::from([(issuer_trust.signer_id.clone(), issuer_context)]),
+        expected_signer_public_keys: HashMap::from([(issuer_trust.signer_id.clone(), issuer_trust)]),
+        ..Default::default()
+    };
+    let rejected = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Envelope(Box::new(envelope)),
+        &options,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected
+        .reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("latest v2 FileVersion is not signed"));
+}
+
+#[test]
+fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_contexts() {
+    let issuer = new_key("signroom-v2-revision-issuer");
+    let participant = new_key("signroom-v2-revision-participant");
+    let original = b"SignRoom revision zero";
+    let revised = b"SignRoom revision one with a participant change";
+    let issuer_context = context("challenge-revision-issuer");
+    let participant_context = context("challenge-revision-participant");
+
+    let first = MajikSignatureSessionV2::sign_file(
+        original,
+        &issuer,
+        &sign_options(issuer_context.clone(), None),
+    )
+    .unwrap();
+    let previous_version = first.envelope.file_versions.as_ref().unwrap()[0].clone();
+    let previous_hash =
+        MajikSignatureEnvelopeV2::hash_file_version_entry(&previous_version, None).unwrap();
+    let file_version = FileVersionV2Input {
+        version: 2,
+        timestamp: "2026-12-09T04:15:00.000Z".into(),
+        content_hash: MajikHash::digest(revised, HashAlgorithmId::Sha3_512).to_json(),
+        previous_version_hash: Some(previous_hash.to_json()),
+        created_by: Some(participant.fingerprint().to_string()),
+        message: Some("Participant updated the source document".into()),
+    };
+
+    let second = MajikSignatureSessionV2::sign_file(
+        revised,
+        &participant,
+        &sign_options_with_profile(
+            participant_context.clone(),
+            Some(EnvelopeInputV2::Json(Box::new(first.envelope.clone()))),
+            DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect(),
+            None,
+            Some(file_version),
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(second.envelope.file_versions.as_ref().unwrap().len(), 2);
+    assert!(MajikSignatureEnvelopeV2::from_json(second.envelope.clone())
+        .unwrap()
+        .verify_version_chain_integrity()
+        .valid);
+
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let issuer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&issuer, &algorithms).unwrap();
+    let participant_trust =
+        MajikSignatureEmbedV2::expected_signer_from_key(&participant, &algorithms).unwrap();
+    let options = SessionFileVerifyOptionsV2 {
+        expected_session_contexts: HashMap::from([
+            (issuer_trust.signer_id.clone(), issuer_context.clone()),
+            (participant_trust.signer_id.clone(), participant_context.clone()),
+        ]),
+        expected_signer_public_keys: HashMap::from([
+            (issuer_trust.signer_id.clone(), issuer_trust.clone()),
+            (participant_trust.signer_id.clone(), participant_trust.clone()),
+        ]),
+        ..Default::default()
+    };
+    let verified = MajikSignatureSessionV2::verify_file(
+        revised,
+        &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
+        &options,
+    )
+    .unwrap();
+    assert!(verified.valid, "{:?}", verified.reason);
+    assert!(verified.version_chain_integrity.valid);
+    assert_eq!(verified.results.len(), 2);
+
+    let mut wrong_contexts = options;
+    wrong_contexts.expected_session_contexts.insert(
+        participant_trust.signer_id,
+        context("challenge-from-a-different-session"),
+    );
+    let rejected = MajikSignatureSessionV2::verify_file(
+        revised,
+        &EnvelopeInputV2::Mjksig(second.mjksig),
+        &wrong_contexts,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected.reason.as_deref().unwrap_or_default().contains("authoritative session"));
+}
+
