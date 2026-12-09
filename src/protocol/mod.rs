@@ -11,9 +11,11 @@ pub mod v2;
 
 pub use envelope_handler::EnvelopeHandler;
 pub use protocol_handler::{
-    ProtocolExpectedSignerInput, ProtocolFileDetachedSignInput, ProtocolFileInput, ProtocolFileSignInput,
-    ProtocolHandler, ProtocolPublicKeysInput, ProtocolSealFileInput, ProtocolSignInput,
-    ProtocolSignSessionFileInput, ProtocolSignStreamInput, ProtocolSignTsaInput, ProtocolVerifyInput,
+    ProtocolExpectedSignerInput, ProtocolFileDetachedSignInput, ProtocolFileDetachedVerifyInput,
+    ProtocolFileInput, ProtocolFileSignInput, ProtocolFileVerifyInput, ProtocolFileHandler,
+    ProtocolHandler, ProtocolPublicKeysInput, ProtocolSealFileInput, ProtocolSealFileOptionsV1,
+    ProtocolSealFileOptionsV2, ProtocolSignInput, ProtocolSignSessionFileInput,
+    ProtocolSignStreamInput, ProtocolSignTsaInput, ProtocolSignTsaOptionsV1, ProtocolVerifyInput,
     ProtocolVerifySessionFileInput, ProtocolVerifyStreamInput, ProtocolVersion,
 };
 pub type SignatureProtocolVersion = ProtocolVersion;
