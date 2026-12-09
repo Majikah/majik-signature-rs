@@ -41,7 +41,7 @@ impl Write for BoundedVecWriter {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "CBOR output limit exceeded"));
         }
         self.bytes.try_reserve(input.len()).map_err(|error| {
-            io::Error::new(io::ErrorKind::Other, format!("CBOR output allocation failed: {error}"))
+            io::Error::other(format!("CBOR output allocation failed: {error}"))
         })?;
         self.bytes.extend_from_slice(input);
         Ok(input.len())
