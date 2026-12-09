@@ -17,7 +17,7 @@ fn v2_embedded_and_detached_file_workflows_round_trip() {
     let sign_options = SignFileV2Options {
         algorithms: Some(algorithms),
         content_type: Some("text/plain".into()),
-        timestamp: Some("2026-12-09T04:00:00Z".into()),
+        timestamp: Some("2026-12-09T04:00:00.000Z".into()),
         mime_type: Some("text/plain".into()),
         force_fallback: true,
         ..Default::default()
