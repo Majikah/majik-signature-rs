@@ -395,6 +395,7 @@ pub struct SessionFileSignOptionsV2 {
     pub hash_algorithm: Option<HashAlgorithmId>,
     pub content_type: Option<String>,
     pub timestamp: Option<String>,
+    pub mime_type: Option<String>,
     pub valid_until: Option<String>,
     pub policy: Option<EnvelopePolicyOptionsV2>,
     pub expected_signers: Option<Vec<ExpectedSignerV2>>,

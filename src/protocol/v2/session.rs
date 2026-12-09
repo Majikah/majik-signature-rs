@@ -4,7 +4,7 @@
 //! accepts byte slices rather than browser Blob objects, while preserving the
 //! same session-context, participant-scope, revision, trust, and TSA rules.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use jiff::Timestamp;
 use majik_key::MajikKey;
