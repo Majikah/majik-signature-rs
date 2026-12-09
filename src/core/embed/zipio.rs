@@ -764,7 +764,8 @@ mod adversarial_directory_tests {
     #[test]
     fn rejects_central_entries_that_reuse_another_entry_local_offset() {
         let mut bytes = two_entry_archive();
-        let (_, second_central) = second_entry_offsets(&bytes);
+        let (_, second_central_name, _) = entry_name_offsets(&bytes, b"b.txt");
+        let second_central = second_central_name - 46;
         bytes[second_central + 42..second_central + 46].copy_from_slice(&0u32.to_le_bytes());
         assert!(unzip_bounded(&bytes).is_err());
     }
