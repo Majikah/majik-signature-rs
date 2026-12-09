@@ -216,7 +216,7 @@ impl MajikSignatureRecordV2 {
                 Some("tsa"),
             ));
         }
-        let digest = MajikHash::from_json(&request.digest.hash)?;
+        MajikHash::from_json(&request.digest.hash)?;
         let defaults = SignTsaOptionsV2::default();
         let options = options.unwrap_or(&defaults);
 
