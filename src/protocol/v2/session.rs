@@ -35,11 +35,9 @@ fn bind_session_context(
             Some("sessionContextHash"),
         ));
     }
-    resolved.session_context_hash =
-        Some(build_session_context_hash_v2(context, resolved.hash_algorithm)?);
+    resolved.session_context_hash = Some(build_session_context_hash_v2(context, resolved.hash_algorithm)?);
     Ok(resolved)
 }
-
 
 /// Result of checking a V2 session-bound signature against authoritative context.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,14 +108,15 @@ impl MajikSignatureSessionV2 {
         };
 
         let signed_hash = MajikHash::from_json(signed_context)?;
-        let expected_hash =
-            build_session_context_hash_v2(context, Some(signed_hash.alg()))?;
+        let expected_hash = build_session_context_hash_v2(context, Some(signed_hash.alg()))?;
         if !signed_hash.equals(&expected_hash) {
             return Ok(SessionVerificationResultV2 {
                 valid: false,
                 session_context_valid: false,
                 signature: None,
-                reason: Some("Signed session context does not match the authoritative session context".into()),
+                reason: Some(
+                    "Signed session context does not match the authoritative session context".into(),
+                ),
             });
         }
 
@@ -158,10 +157,8 @@ mod tests {
     #[test]
     fn rejects_untrusted_direct_session_hash_override() {
         let mut options = SignOptionsV2::default();
-        options.session_context_hash = Some(MajikHash::digest(
-            b"not-derived-from-context",
-            HashAlgorithmId::Sha256,
-        ));
+        options.session_context_hash =
+            Some(MajikHash::digest(b"not-derived-from-context", HashAlgorithmId::Sha256));
         let error = bind_session_context(&context(), Some(&options)).unwrap_err();
         assert!(error.to_string().contains("must not be supplied directly"));
     }
