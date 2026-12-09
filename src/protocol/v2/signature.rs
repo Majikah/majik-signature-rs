@@ -766,56 +766,41 @@ fn signature_json_to_cbor_value(record: &MajikSignatureV2JSON, depth: usize) -> 
     }
     if let Some(timestamp) = record.tsa.as_deref() {
         let digest = cbor_hash(&timestamp.payload.digest.hash)?;
-        let mut digest_fields = match digest {
-            Value::Map(entries) => entries
-                .into_iter()
-                .map(|(k, v)| {
-                    let Value::Text(key) = k else { unreachable!() };
-                    (key, v)
-                })
-                .collect::<Vec<_>>(),
-            _ => unreachable!(),
-        };
+        let nested = signature_json_to_cbor_value(&timestamp.signature, depth + 1)?;
+        let mut payload_fields = vec![("digest", digest)];
         if let Some(scope) = timestamp.payload.digest.scope {
-            digest_fields.push((
-                "scope".to_string(),
+            payload_fields.push((
+                "scope",
                 cbor_text(match scope {
                     TsaDigestScope::Content => "content",
                     TsaDigestScope::Signature => "signature",
                 }),
             ));
         }
-        let nested = signature_json_to_cbor_value(&timestamp.signature, depth + 1)?;
+        payload_fields.extend([
+            ("nonce", cbor_bytes(&timestamp.payload.nonce, "tsa.payload.nonce")?),
+            ("timestamp", cbor_text(&timestamp.payload.timestamp)),
+            (
+                "tsa",
+                cbor_map(vec![
+                    ("id", cbor_text(&timestamp.payload.tsa.id)),
+                    (
+                        "signerFingerprint",
+                        cbor_bytes(
+                            &timestamp.payload.tsa.signer_fingerprint,
+                            "tsa.payload.tsa.signerFingerprint",
+                        )?,
+                    ),
+                ]),
+            ),
+        ]);
         fields.push((
             "tsa",
             cbor_map(vec![
                 ("version", Value::Integer(2.into())),
                 ("payloadVersion", Value::Integer(timestamp.payload_version.into())),
                 ("id", cbor_text(&timestamp.id)),
-                (
-                    "payload",
-                    cbor_map(vec![
-                        (
-                            "digest",
-                            Value::Map(digest_fields.into_iter().map(|(k, v)| (Value::Text(k), v)).collect()),
-                        ),
-                        ("nonce", cbor_bytes(&timestamp.payload.nonce, "tsa.payload.nonce")?),
-                        ("timestamp", cbor_text(&timestamp.payload.timestamp)),
-                        (
-                            "tsa",
-                            cbor_map(vec![
-                                ("id", cbor_text(&timestamp.payload.tsa.id)),
-                                (
-                                    "signerFingerprint",
-                                    cbor_bytes(
-                                        &timestamp.payload.tsa.signer_fingerprint,
-                                        "tsa.payload.tsa.signerFingerprint",
-                                    )?,
-                                ),
-                            ]),
-                        ),
-                    ]),
-                ),
+                ("payload", cbor_map(payload_fields)),
                 ("signature", nested),
             ]),
         ));
