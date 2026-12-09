@@ -9,6 +9,7 @@ use common::new_key;
 use majik_signature::core::cbor::{
     decode_cbor, encode_cbor, envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor,
 };
+use majik_signature::protocol::v1::signature::MajikSignature;
 use majik_signature::*;
 
 fn fixture() -> serde_json::Value {
@@ -337,6 +338,10 @@ fn rejects_oversized_in_memory_envelopes_and_base64_before_decode() {
     let oversized_base64 = "A".repeat(max_encoded_len + 1);
     let error = MajikSignatureEnvelope::deserialize(&oversized_base64).unwrap_err();
     assert!(error.to_string().contains("maximum supported encoded size"));
+
+    let oversized_cbor_value = Value::Text("x".repeat(MAX_CBOR_INPUT_BYTES + 1));
+    let error = encode_cbor(&oversized_cbor_value).unwrap_err();
+    assert!(error.to_string().contains("maximum supported size"));
 }
 
 #[test]
@@ -373,4 +378,16 @@ fn rejects_oversized_builder_allowlists_and_seal_metadata() {
         .unwrap_err()
         .to_string()
         .contains("sealedBy"));
+}
+
+#[test]
+fn decoder_reads_only_the_selected_slice_of_a_larger_buffer() {
+    let value = Value::Array(vec![Value::Integer(1.into()), Value::Text("selected".into())]);
+    let payload = encode_cbor(&value).unwrap();
+    let mut buffer = vec![0xaa, 0xbb, 0xcc];
+    let start = buffer.len();
+    buffer.extend_from_slice(&payload);
+    buffer.extend_from_slice(&[0xdd, 0xee]);
+    let selected = &buffer[start..start + payload.len()];
+    assert_eq!(decode_cbor(selected).unwrap(), value);
 }

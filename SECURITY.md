@@ -64,6 +64,51 @@ Streaming SHA-256 uses a 1 MiB default chunk size, accepts configured chunk size
 
 These metadata and streaming bounds reduce accidental or adversarial resource use; they do not eliminate denial-of-service risks from all application workloads. Applications should still enforce request, concurrency, storage, and CPU budgets.
 
+## Rust-specific implementation protections
+
+The Rust crate now forbids unsafe code in its own source with
+`#![forbid(unsafe_code)]`. This does not constrain unsafe code inside
+dependencies, compiler output, the operating system, or native cryptographic
+providers.
+
+V1 and V2 signing immediately wrap the temporary owned private-key buffers
+returned by `MajikKey::get_private_key` in `zeroize::Zeroizing`. The
+primitive adapters also use zeroizing fixed-size secret buffers. This shortens
+the lifetime of SDK-owned copies on ordinary return and error paths; it is not
+a guarantee that every copy held by the key-management dependency, CPU
+registers, swap, crash dumps, allocator internals, or hardware snapshots is
+erased.
+
+When the optional CLI feature is enabled, filesystem input is explicitly
+bounded: 256 MiB per ordinary file, 16 MiB per JSON key/metadata file, and
+512 MiB for a buffered folder batch. Folder enumeration is bounded by file
+count, visited directory entries, and nesting depth. Use the reader-based core
+APIs with an explicit maximum-byte setting for larger files instead of raising
+these limits indiscriminately.
+
+CLI output is first written and synced to a temporary file in the destination
+directory. No-overwrite uses atomic exclusive persistence, avoiding the
+check-then-write race; explicit overwrite stages the complete file before
+replacing the destination. Input symlink checks reject ordinary symlink paths,
+but are not a complete defense against a hostile process concurrently changing
+an attacker-writable directory. Applications handling such directories need
+platform-specific descriptor-relative and no-follow operations, and should
+treat filesystem containment as an application responsibility.
+
+ZIP helpers cap compressed input/output at 576 MiB, the number of entries at
+10,000, and aggregate uncompressed bytes at 512 MiB. They validate declared
+sizes before inflation, stop actual reads at the declared size plus one byte,
+and check ZIP32 arithmetic before writing. These controls
+apply to the Rust helpers that use them; they do not impose a process-wide
+memory or CPU quota on arbitrary application code.
+
+Safe Rust provides strong memory-safety guarantees for this crate's own code,
+but no library can promise that a process will never exhaust memory. Some
+standard-library and dependency allocations are not fallible, and process-wide
+OOM behavior is platform/runtime dependent. The limits above reduce known
+untrusted-input allocation paths; applications should still enforce request,
+concurrency, storage, and CPU budgets.
+
 ## Known limitations and non-goals
 
 - **No confidentiality:** signing does not encrypt the document or envelope.
@@ -78,7 +123,7 @@ These metadata and streaming bounds reduce accidental or adversarial resource us
 
 ## Dependencies and supply chain
 
-Cryptographic primitives are delegated to upstream Rust dependencies: `ed25519-dalek` (Ed25519), `fips204` (ML-DSA-87), `sha2` / `sha3` (hash operations), and `majik-key` (key management). The crate also uses `ciborium` for CBOR, `serde`/`serde_json` for data models, `zeroize` for secret-buffer cleanup, `zip` for Office/ODF embedding, `image` for image operations, and `clap`/`rpassword` for the optional CLI feature. This project does not implement the Ed25519, ML-DSA-87, SHA-256, or SHA3-512 algorithms itself. Dependency vulnerabilities may require upgrading the affected crate and then releasing a compatible update.
+Cryptographic primitives are delegated to upstream Rust dependencies: `ed25519-dalek` (Ed25519), `fips204` (ML-DSA-87), `sha2` / `sha3` (hash operations), and `majik-key` (key management). The crate also uses `ciborium` for CBOR, `serde`/`serde_json` for data models, `zeroize` for secret-buffer cleanup, `zip` for Office/ODF embedding, `image` for image operations, and `clap`/`rpassword` for the optional CLI feature; the CLI also uses `tempfile` for staged output. This project does not implement the Ed25519, ML-DSA-87, SHA-256, or SHA3-512 algorithms itself. Dependency vulnerabilities may require upgrading the affected crate and then releasing a compatible update.
 
 Review dependency updates, use lockfiles where applicable, and run the package manager's advisory tooling in your own release pipeline. Repository CI tests and builds the source but should not be interpreted as an independent software-composition or cryptographic audit.
 

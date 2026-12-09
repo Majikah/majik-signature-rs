@@ -8,7 +8,7 @@
 [![Static Badge](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![Static Badge](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
 
-**Majik Signature** is a pure-Rust port of the TypeScript `@majikah/majik-signature` library: **hybrid post-quantum signing** for files and data in the Majikah ecosystem. Every signature is produced by **both** Ed25519 and **ML-DSA-87 (FIPS 204)** over the same canonical payload, and **both** must verify.
+**Majik Signature** exposes a V2-first `MajikSignature` facade at the crate root, alongside explicit V1 compatibility APIs (`MajikSignatureV1` and `MajikSignatureRecordV1`). Existing V1 examples below import the V1 record explicitly. It is a pure-Rust port of the TypeScript `@majikah/majik-signature` library: **hybrid post-quantum signing** for files and data in the Majikah ecosystem. Every signature is produced by **both** Ed25519 and **ML-DSA-87 (FIPS 204)** over the same canonical payload, and **both** must verify.
 
 Keys come from [`majik-key`](https://crates.io/crates/majik-key) (one BIP-39 mnemonic → Ed25519 + ML-DSA-87 + more).
 
@@ -19,6 +19,7 @@ The crate follows the same protocol layers as the TypeScript implementation and 
 ```rust
 use majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature as MajikSignature; // legacy V1 API
 
 let mnemonic = MajikKey::generate_mnemonic(128, MnemonicLanguage::default())?;
 let key = MajikKey::create(&mnemonic, "passphrase", Some("alice"), &MajikKeyCreateOptions::default())?;
@@ -78,6 +79,7 @@ signing and verification pipeline; the normal general-purpose APIs remain unchan
 
 ```rust
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature as MajikSignature; // legacy V1 API
 
 let context = MajikSessionSigningContext {
     session_id: session_id.to_string(),
@@ -244,6 +246,7 @@ by these raw reader APIs.
 ~~~rust
 use std::io::BufReader;
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature as MajikSignature; // legacy V1 API
 
 let mut input = BufReader::new(std::fs::File::open("large.bin")?);
 let signature = MajikSignature::sign_reader(&mut input, &key, None)?;

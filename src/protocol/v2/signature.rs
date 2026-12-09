@@ -1,18 +1,28 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
+use ciborium::value::Value;
 use jiff::Timestamp;
 use majik_key::{KeyId, MajikKey};
+use zeroize::Zeroizing;
 
-use crate::core::constants::{MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS};
+use crate::core::cbor::{decode_cbor, encode_cbor};
+use crate::core::constants::{
+    MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, MAX_TSA_FIELD_CHARS, MAX_TSA_SIGNATURE_NESTING,
+};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::{bytes_to_base64, HashValidator, MajikHash};
-use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
+use crate::core::hash::{bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON};
+use crate::core::payload::{
+    build_signature_attestation_bytes_v2, build_signing_payload_v2, build_tsa_canonical_bytes_v2,
+    PayloadFieldsV2,
+};
 use crate::core::signature::{MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator};
 use crate::core::time::now_iso;
 use crate::core::validator::CoreSignatureValidator;
+use crate::protocol::v1::types::TsaDigestScope;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry,
-    VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaPayloadV2, MajikTsaRequestV2,
+    SignOptionsV2, SignTsaOptionsV2, SignatureEntry, SignerKeyEntry, TsaDigestV2, TsaIdentityV2,
+    TsaVerificationResultV2, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -116,19 +126,22 @@ impl MajikSignatureRecordV2 {
             version_chain_hash: options.version_chain_hash.as_ref().map(MajikHash::to_json),
             session_context_hash: options.session_context_hash.as_ref().map(MajikHash::to_json),
             policy_hash: options.policy_hash.as_ref().map(MajikHash::to_json),
+            tsa: None,
         };
 
         let payload = build_record_signing_payload_v2(&unsigned);
         let mut signatures = Vec::with_capacity(algorithms.len());
         for algorithm in &algorithms {
             let key_id = resolve_key_id(algorithm)?;
-            let private_key = key.get_private_key(key_id).map_err(|error| {
+            // get_private_key returns an owned Vec; wipe the temporary buffer
+            // even when validation or signing exits early.
+            let private_key = Zeroizing::new(key.get_private_key(key_id).map_err(|error| {
                 MajikSignatureError::key_with_cause(
                     format!("Failed to read private key for {algorithm}"),
                     error,
                 )
-            })?;
-            let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key)?;
+            })?);
+            let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key[..])?;
             let info = SignatureHandlerRegistry::get(algorithm).expect("resolved handler exists");
             if signature.len() != info.signature_bytes {
                 return Err(MajikSignatureError::new(format!(
@@ -153,6 +166,23 @@ impl MajikSignatureRecordV2 {
         self.data.clone()
     }
 
+    /// Encode this V2 record as the TypeScript-compatible CBOR wire map.
+    pub fn to_cbor(&self) -> R<Vec<u8>> {
+        let value = signature_json_to_cbor_value(&self.data, 0)?;
+        encode_cbor(&value).map_err(|error| {
+            MajikSignatureError::serialization_with_cause("Unable to encode V2 signature CBOR", error)
+        })
+    }
+
+    /// Decode and structurally validate a TypeScript-compatible V2 CBOR record.
+    pub fn from_cbor(input: &[u8]) -> R<Self> {
+        let value = decode_cbor(input).map_err(|error| {
+            MajikSignatureError::serialization_with_cause("Malformed V2 signature CBOR", error)
+        })?;
+        let json = signature_cbor_value_to_json(&value, 0)?;
+        Self::from_json(json)
+    }
+
     /// Return the signer fingerprint.
     pub fn signer_id(&self) -> &str {
         &self.data.signer_id
@@ -166,6 +196,183 @@ impl MajikSignatureRecordV2 {
     /// Return the sorted algorithms represented in this record.
     pub fn algorithms(&self) -> Vec<String> {
         self.data.signatures.iter().map(|entry| entry.alg.clone()).collect()
+    }
+
+    /// Build an algorithm-tagged V2 TSA request. Content scope reuses the
+    /// record digest; signature scope commits to the canonical unsigned record.
+    pub fn build_tsa_request_payload(
+        &self,
+        scope: Option<TsaDigestScope>,
+        signature_digest_algorithm: Option<crate::core::hash::HashAlgorithmId>,
+    ) -> R<MajikTsaRequestV2> {
+        let scope = scope.unwrap_or(TsaDigestScope::Content);
+        let hash = match scope {
+            TsaDigestScope::Content => self.content_hash()?,
+            TsaDigestScope::Signature => MajikHash::digest(
+                &build_signature_attestation_bytes_v2(&self.data),
+                signature_digest_algorithm.unwrap_or_default(),
+            ),
+        };
+        Ok(MajikTsaRequestV2 { digest: TsaDigestV2 { hash: hash.to_json(), scope: Some(scope) } })
+    }
+
+    /// Issue a V2 TSA token using an independently controlled Majik Key.
+    pub fn sign_tsa(
+        request: &MajikTsaRequestV2,
+        key: &MajikKey,
+        tsa: TsaIdentityV2,
+        options: Option<&SignTsaOptionsV2>,
+    ) -> R<MajikTimestampV2> {
+        if key.is_locked() {
+            return Err(MajikSignatureError::key("MajikKey is locked. Unlock it before TSA signing."));
+        }
+        if tsa.id.trim().is_empty()
+            || tsa.id.chars().count() > MAX_TSA_FIELD_CHARS
+            || tsa.signer_fingerprint != key.fingerprint()
+        {
+            return Err(MajikSignatureError::validation(
+                "TSA identity must include a bounded id and match the TSA signing key fingerprint",
+                Some("tsa"),
+            ));
+        }
+        MajikHash::from_json(&request.digest.hash)?;
+        let defaults = SignTsaOptionsV2::default();
+        let options = options.unwrap_or(&defaults);
+
+        let nonce = if let Some(nonce) = options.nonce.as_deref() {
+            nonce.to_string()
+        } else {
+            let mut bytes = [0u8; 32];
+            getrandom::fill(&mut bytes).map_err(|error| {
+                MajikSignatureError::new(format!("Failed to gather randomness for TSA nonce: {error}"))
+            })?;
+            bytes_to_base64(&bytes)
+        };
+        let decoded_nonce = B64.decode(&nonce).map_err(|_| {
+            MajikSignatureError::validation("TSA nonce must be canonical Base64", Some("nonce"))
+        })?;
+        if decoded_nonce.len() != 32 || B64.encode(&decoded_nonce) != nonce {
+            return Err(MajikSignatureError::validation(
+                "TSA nonce must encode exactly 32 bytes using canonical Base64",
+                Some("nonce"),
+            ));
+        }
+
+        let timestamp = options.timestamp.clone().unwrap_or_else(now_iso);
+        CoreSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
+        let id = options.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        if id.trim().is_empty() || id.chars().count() > MAX_TSA_FIELD_CHARS {
+            return Err(MajikSignatureError::validation(
+                "TSA token id must be a non-empty bounded string",
+                Some("id"),
+            ));
+        }
+
+        let payload =
+            MajikTsaPayloadV2 { digest: request.digest.clone(), nonce, timestamp: timestamp.clone(), tsa };
+        let canonical = build_tsa_canonical_bytes_v2(&payload);
+        let sign_options = SignOptionsV2 {
+            algorithms: options.algorithms.clone(),
+            hash_algorithm: options.hash_algorithm,
+            timestamp: Some(timestamp),
+            ..SignOptionsV2::default()
+        };
+        let signature = Self::sign(&canonical, key, Some(&sign_options))?;
+        Ok(MajikTimestampV2 {
+            version: 2,
+            payload_version: 2,
+            id,
+            payload,
+            signature: Box::new(signature.to_json()),
+        })
+    }
+
+    /// Return a new immutable record with a verified V2 TSA token attached.
+    /// Existing timestamp tokens cannot be replaced.
+    pub fn with_tsa(
+        &self,
+        timestamp: MajikTimestampV2,
+        trusted_tsa_signer: Option<&ExpectedSignerV2>,
+    ) -> R<Self> {
+        if self.data.tsa.is_some() {
+            return Err(MajikSignatureError::validation(
+                "A TSA token is already attached to this signature",
+                Some("tsa"),
+            ));
+        }
+        let mut data = self.data.clone();
+        data.tsa = Some(Box::new(timestamp));
+        let candidate = Self::from_json(data)?;
+        let verification = candidate.verify_tsa(trusted_tsa_signer)?;
+        if !verification.valid {
+            return Err(MajikSignatureError::verification(format!(
+                "TSA token validation failed: {}",
+                verification.reason.as_deref().unwrap_or("unknown error")
+            )));
+        }
+        Ok(candidate)
+    }
+
+    /// Verify the attached TSA digest, canonical payload and signature.
+    /// Without a separately trusted signer, validity means self-consistency only.
+    pub fn verify_tsa(&self, trusted_tsa_signer: Option<&ExpectedSignerV2>) -> R<TsaVerificationResultV2> {
+        let Some(timestamp) = self.data.tsa.as_deref() else {
+            return Ok(TsaVerificationResultV2 {
+                valid: false,
+                trusted: false,
+                reason: Some("No TSA token is attached".into()),
+                ..TsaVerificationResultV2::default()
+            });
+        };
+        let base = |reason: Option<String>| TsaVerificationResultV2 {
+            valid: false,
+            trusted: false,
+            tsa_id: Some(timestamp.payload.tsa.id.clone()),
+            signer_id: Some(timestamp.signature.signer_id.clone()),
+            timestamp: Some(timestamp.payload.timestamp.clone()),
+            digest: Some(timestamp.payload.digest.clone()),
+            reason,
+        };
+        if timestamp.payload.tsa.signer_fingerprint != timestamp.signature.signer_id {
+            return Ok(base(Some("TSA identity fingerprint does not match the embedded TSA signer".into())));
+        }
+
+        let declared_digest = MajikHash::from_json(&timestamp.payload.digest.hash)?;
+        let expected_digest = match timestamp.payload.digest.scope.unwrap_or(TsaDigestScope::Content) {
+            TsaDigestScope::Content => self.content_hash()?,
+            TsaDigestScope::Signature => {
+                MajikHash::digest(&build_signature_attestation_bytes_v2(&self.data), declared_digest.alg())
+            }
+        };
+        if !expected_digest.equals(&declared_digest) {
+            let reason = if timestamp.payload.digest.scope == Some(TsaDigestScope::Signature) {
+                "TSA digest does not match the canonical V2 signature attestation"
+            } else {
+                "TSA digest does not match the signed content hash"
+            };
+            return Ok(base(Some(reason.into())));
+        }
+
+        let canonical = build_tsa_canonical_bytes_v2(&timestamp.payload);
+        let token_record = Self::from_json((*timestamp.signature).clone())?;
+        let embedded_signer = ExpectedSignerV2 {
+            signer_id: timestamp.signature.signer_id.clone(),
+            keys: timestamp.signature.keys.clone(),
+        };
+        let expected_signer = trusted_tsa_signer.unwrap_or(&embedded_signer);
+        if expected_signer.signer_id != timestamp.payload.tsa.signer_fingerprint {
+            return Ok(base(Some("TSA identity does not match the trusted TSA signer fingerprint".into())));
+        }
+        let verification = token_record.verify(&canonical, expected_signer, None)?;
+        Ok(TsaVerificationResultV2 {
+            valid: verification.valid,
+            trusted: trusted_tsa_signer.is_some() && verification.valid,
+            tsa_id: Some(timestamp.payload.tsa.id.clone()),
+            signer_id: Some(timestamp.signature.signer_id.clone()),
+            timestamp: Some(timestamp.payload.timestamp.clone()),
+            digest: Some(timestamp.payload.digest.clone()),
+            reason: verification.reason,
+        })
     }
 
     /// Re-run structural validation without verifying cryptographic signatures.
@@ -275,6 +482,10 @@ impl MajikSignatureRecordV2 {
 }
 
 fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
+    validate_record_shape_at_depth(record, 0)
+}
+
+fn validate_record_shape_at_depth(record: &MajikSignatureV2JSON, depth: usize) -> R<()> {
     if record.version != 2 {
         return Err(MajikSignatureError::validation(
             "V2 signature record version must be 2",
@@ -356,5 +567,435 @@ fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
     if let Some(value) = record.policy_hash.as_ref() {
         MajikHash::from_json(value)?;
     }
+    if let Some(timestamp) = record.tsa.as_deref() {
+        if depth >= MAX_TSA_SIGNATURE_NESTING {
+            return Err(MajikSignatureError::validation(
+                "Nested TSA signature depth exceeds the configured limit",
+                Some("tsa"),
+            ));
+        }
+        validate_timestamp_v2(timestamp, depth + 1)?;
+    }
     Ok(())
+}
+
+fn validate_timestamp_v2(timestamp: &MajikTimestampV2, depth: usize) -> R<()> {
+    if timestamp.version != 2 || timestamp.payload_version != 2 {
+        return Err(MajikSignatureError::validation(
+            "V2 TSA token and payload versions must both be 2",
+            Some("tsa.version"),
+        ));
+    }
+    if timestamp.id.trim().is_empty()
+        || timestamp.id.chars().count() > MAX_TSA_FIELD_CHARS
+        || timestamp.payload.tsa.id.trim().is_empty()
+        || timestamp.payload.tsa.id.chars().count() > MAX_TSA_FIELD_CHARS
+        || timestamp.payload.tsa.signer_fingerprint.trim().is_empty()
+        || timestamp.payload.tsa.signer_fingerprint.chars().count() > MAX_SIGNER_ID_CHARS
+    {
+        return Err(MajikSignatureError::validation(
+            "TSA token id and identity fields must be non-empty bounded strings",
+            Some("tsa"),
+        ));
+    }
+    CoreSignatureValidator::validate_timestamp_for_signing(&timestamp.payload.timestamp)?;
+    let nonce = B64.decode(&timestamp.payload.nonce).map_err(|_| {
+        MajikSignatureError::validation("TSA nonce must be canonical Base64", Some("tsa.payload.nonce"))
+    })?;
+    if nonce.len() != 32 || B64.encode(&nonce) != timestamp.payload.nonce {
+        return Err(MajikSignatureError::validation(
+            "TSA nonce must encode exactly 32 bytes using canonical Base64",
+            Some("tsa.payload.nonce"),
+        ));
+    }
+    MajikHash::from_json(&timestamp.payload.digest.hash)?;
+    validate_record_shape_at_depth(&timestamp.signature, depth)
+}
+
+fn cbor_map(entries: Vec<(&str, Value)>) -> Value {
+    Value::Map(entries.into_iter().map(|(key, value)| (Value::Text(key.to_string()), value)).collect())
+}
+
+fn cbor_text(value: &str) -> Value {
+    Value::Text(value.to_string())
+}
+
+fn cbor_bytes(value: &str, field: &str) -> R<Value> {
+    let bytes = B64.decode(value).map_err(|error| {
+        MajikSignatureError::validation_with_cause(
+            format!("{field} must be canonical Base64"),
+            Some(field),
+            MajikSignatureError::with_cause("Base64 decoding failed", error),
+        )
+    })?;
+    if B64.encode(&bytes) != value {
+        return Err(MajikSignatureError::validation(
+            format!("{field} must be canonical Base64"),
+            Some(field),
+        ));
+    }
+    Ok(Value::Bytes(bytes))
+}
+
+fn cbor_hash(value: &MajikHashJSON) -> R<Value> {
+    let hash = MajikHash::from_json(value)?;
+    Ok(cbor_map(vec![("alg", cbor_text(hash.alg().as_str())), ("hash", Value::Bytes(hash.to_bytes()))]))
+}
+
+fn cbor_map_get<'a>(value: &'a Value, key: &str, field: &str) -> R<Option<&'a Value>> {
+    let Value::Map(entries) = value else {
+        return Err(MajikSignatureError::serialization(format!("{field} must be a CBOR map")));
+    };
+    Ok(entries.iter().find_map(|(k, v)| match k {
+        Value::Text(name) if name == key => Some(v),
+        _ => None,
+    }))
+}
+
+fn cbor_required_text(value: &Value, field: &str) -> R<String> {
+    match value {
+        Value::Text(text) if !text.is_empty() => Ok(text.clone()),
+        _ => Err(MajikSignatureError::serialization(format!("{field} must be a non-empty CBOR text string"))),
+    }
+}
+
+fn cbor_required_bytes(value: &Value, field: &str) -> R<String> {
+    match value {
+        Value::Bytes(bytes) => Ok(B64.encode(bytes)),
+        Value::Tag(64, inner) => match inner.as_ref() {
+            Value::Bytes(bytes) => Ok(B64.encode(bytes)),
+            _ => Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string"))),
+        },
+        _ => Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string"))),
+    }
+}
+
+fn cbor_required_u8(value: &Value, field: &str) -> R<u8> {
+    match value {
+        Value::Integer(integer) => u8::try_from(i128::from(*integer)).map_err(|_| {
+            MajikSignatureError::serialization(format!("{field} must be an unsigned 8-bit integer"))
+        }),
+        _ => Err(MajikSignatureError::serialization(format!("{field} must be an unsigned 8-bit integer"))),
+    }
+}
+
+fn cbor_optional_text(value: &Value, key: &str, field: &str) -> R<Option<String>> {
+    cbor_map_get(value, key, field)?.map(|v| cbor_required_text(v, &format!("{field}.{key}"))).transpose()
+}
+
+fn cbor_hash_to_json(value: &Value, field: &str) -> R<MajikHashJSON> {
+    let alg = cbor_map_get(value, "alg", field)?
+        .ok_or_else(|| MajikSignatureError::serialization(format!("{field}.alg is required")))?;
+    let hash = cbor_map_get(value, "hash", field)?
+        .ok_or_else(|| MajikSignatureError::serialization(format!("{field}.hash is required")))?;
+    let algorithm = cbor_required_text(alg, &format!("{field}.alg"))?;
+    let bytes = match hash {
+        Value::Bytes(bytes) => bytes.clone(),
+        Value::Tag(64, inner) => match inner.as_ref() {
+            Value::Bytes(bytes) => bytes.clone(),
+            _ => {
+                return Err(MajikSignatureError::serialization(format!("{field}.hash must be a byte string")))
+            }
+        },
+        _ => return Err(MajikSignatureError::serialization(format!("{field}.hash must be a byte string"))),
+    };
+    let hash = MajikHash::from_bytes(&bytes, HashAlgorithmId::parse(&algorithm)?)?;
+    Ok(hash.to_json())
+}
+
+fn signature_json_to_cbor_value(record: &MajikSignatureV2JSON, depth: usize) -> R<Value> {
+    if depth > MAX_TSA_SIGNATURE_NESTING {
+        return Err(MajikSignatureError::serialization(
+            "V2 signature CBOR nesting exceeds the maximum depth",
+        ));
+    }
+    let mut fields = vec![
+        ("version", Value::Integer(2.into())),
+        ("payloadVersion", Value::Integer(record.payload_version.into())),
+        ("signerId", cbor_bytes(&record.signer_id, "signerId")?),
+        (
+            "keys",
+            Value::Array(
+                record
+                    .keys
+                    .iter()
+                    .map(|entry| {
+                        Ok(cbor_map(vec![
+                            ("id", cbor_text(&entry.id)),
+                            ("publicKey", cbor_bytes(&entry.public_key, "keys.publicKey")?),
+                        ]))
+                    })
+                    .collect::<R<Vec<_>>>()?,
+            ),
+        ),
+        ("contentHash", cbor_hash(&record.content_hash)?),
+    ];
+    if let Some(content_type) = record.content_type.as_deref() {
+        fields.push(("contentType", cbor_text(content_type)));
+    }
+    fields.push(("timestamp", cbor_text(&record.timestamp)));
+    fields.push((
+        "signatures",
+        Value::Array(
+            record
+                .signatures
+                .iter()
+                .map(|entry| {
+                    Ok(cbor_map(vec![
+                        ("alg", cbor_text(&entry.alg)),
+                        ("signature", cbor_bytes(&entry.signature, "signatures.signature")?),
+                    ]))
+                })
+                .collect::<R<Vec<_>>>()?,
+        ),
+    ));
+    if let Some(hash) = record.allowlist_hash.as_ref() {
+        fields.push(("allowlistHash", cbor_hash(hash)?));
+    }
+    if let Some(valid_until) = record.valid_until.as_deref() {
+        fields.push(("validUntil", cbor_text(valid_until)));
+    }
+    if let Some(hash) = record.version_chain_hash.as_ref() {
+        fields.push(("versionChainHash", cbor_hash(hash)?));
+    }
+    if let Some(hash) = record.session_context_hash.as_ref() {
+        fields.push(("sessionContextHash", cbor_hash(hash)?));
+    }
+    if let Some(hash) = record.policy_hash.as_ref() {
+        fields.push(("policyHash", cbor_hash(hash)?));
+    }
+    if let Some(timestamp) = record.tsa.as_deref() {
+        let digest = cbor_hash(&timestamp.payload.digest.hash)?;
+        let nested = signature_json_to_cbor_value(&timestamp.signature, depth + 1)?;
+        let mut payload_fields = vec![("digest", digest)];
+        if let Some(scope) = timestamp.payload.digest.scope {
+            payload_fields.push((
+                "scope",
+                cbor_text(match scope {
+                    TsaDigestScope::Content => "content",
+                    TsaDigestScope::Signature => "signature",
+                }),
+            ));
+        }
+        payload_fields.extend([
+            ("nonce", cbor_bytes(&timestamp.payload.nonce, "tsa.payload.nonce")?),
+            ("timestamp", cbor_text(&timestamp.payload.timestamp)),
+            (
+                "tsa",
+                cbor_map(vec![
+                    ("id", cbor_text(&timestamp.payload.tsa.id)),
+                    (
+                        "signerFingerprint",
+                        cbor_bytes(
+                            &timestamp.payload.tsa.signer_fingerprint,
+                            "tsa.payload.tsa.signerFingerprint",
+                        )?,
+                    ),
+                ]),
+            ),
+        ]);
+        fields.push((
+            "tsa",
+            cbor_map(vec![
+                ("version", Value::Integer(2.into())),
+                ("payloadVersion", Value::Integer(timestamp.payload_version.into())),
+                ("id", cbor_text(&timestamp.id)),
+                ("payload", cbor_map(payload_fields)),
+                ("signature", nested),
+            ]),
+        ));
+    }
+    Ok(Value::Map(fields.into_iter().map(|(k, v)| (Value::Text(k.to_string()), v)).collect()))
+}
+
+fn signature_cbor_value_to_json(value: &Value, depth: usize) -> R<MajikSignatureV2JSON> {
+    if depth > MAX_TSA_SIGNATURE_NESTING {
+        return Err(MajikSignatureError::serialization(
+            "V2 signature CBOR nesting exceeds the maximum depth",
+        ));
+    }
+    let version = cbor_map_get(value, "version", "signature")?
+        .ok_or_else(|| MajikSignatureError::serialization("signature.version is required"))?;
+    if cbor_required_u8(version, "signature.version")? != 2 {
+        return Err(MajikSignatureError::serialization("V2 CBOR signature version must be 2"));
+    }
+    let payload_version = cbor_required_u8(
+        cbor_map_get(value, "payloadVersion", "signature")?
+            .ok_or_else(|| MajikSignatureError::serialization("signature.payloadVersion is required"))?,
+        "signature.payloadVersion",
+    )?;
+    let signer_id = cbor_required_bytes(
+        cbor_map_get(value, "signerId", "signature")?
+            .ok_or_else(|| MajikSignatureError::serialization("signature.signerId is required"))?,
+        "signature.signerId",
+    )?;
+    let keys_value = cbor_map_get(value, "keys", "signature")?
+        .ok_or_else(|| MajikSignatureError::serialization("signature.keys is required"))?;
+    let Value::Array(key_values) = keys_value else {
+        return Err(MajikSignatureError::serialization("signature.keys must be an array"));
+    };
+    if key_values.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
+        return Err(MajikSignatureError::serialization("signature.keys exceeds the maximum length"));
+    }
+    let mut keys = Vec::with_capacity(key_values.len());
+    for (index, item) in key_values.iter().enumerate() {
+        keys.push(SignerKeyEntry {
+            id: cbor_required_text(
+                cbor_map_get(item, "id", "signature.keys")?.ok_or_else(|| {
+                    MajikSignatureError::serialization(format!("signature.keys[{index}].id is required"))
+                })?,
+                "signature.keys.id",
+            )?,
+            public_key: cbor_required_bytes(
+                cbor_map_get(item, "publicKey", "signature.keys")?.ok_or_else(|| {
+                    MajikSignatureError::serialization(format!(
+                        "signature.keys[{index}].publicKey is required"
+                    ))
+                })?,
+                "signature.keys.publicKey",
+            )?,
+        });
+    }
+    let sig_values = cbor_map_get(value, "signatures", "signature")?
+        .ok_or_else(|| MajikSignatureError::serialization("signature.signatures is required"))?;
+    let Value::Array(sig_values) = sig_values else {
+        return Err(MajikSignatureError::serialization("signature.signatures must be an array"));
+    };
+    if sig_values.len() > MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
+        return Err(MajikSignatureError::serialization("signature.signatures exceeds the maximum length"));
+    }
+    let mut signatures = Vec::with_capacity(sig_values.len());
+    for (index, item) in sig_values.iter().enumerate() {
+        signatures.push(SignatureEntry {
+            alg: cbor_required_text(
+                cbor_map_get(item, "alg", "signature.signatures")?.ok_or_else(|| {
+                    MajikSignatureError::serialization(format!(
+                        "signature.signatures[{index}].alg is required"
+                    ))
+                })?,
+                "signature.signatures.alg",
+            )?,
+            signature: cbor_required_bytes(
+                cbor_map_get(item, "signature", "signature.signatures")?.ok_or_else(|| {
+                    MajikSignatureError::serialization(format!(
+                        "signature.signatures[{index}].signature is required"
+                    ))
+                })?,
+                "signature.signatures.signature",
+            )?,
+        });
+    }
+    let tsa = if let Some(tsa_value) = cbor_map_get(value, "tsa", "signature")? {
+        let payload = cbor_map_get(tsa_value, "payload", "tsa")?
+            .ok_or_else(|| MajikSignatureError::serialization("tsa.payload is required"))?;
+        let digest_value = cbor_map_get(payload, "digest", "tsa.payload")?
+            .ok_or_else(|| MajikSignatureError::serialization("tsa.payload.digest is required"))?;
+        let digest_hash = cbor_hash_to_json(digest_value, "tsa.payload.digest")?;
+        let scope = match cbor_optional_text(payload, "scope", "tsa.payload")?.as_deref() {
+            None => None,
+            Some("content") => Some(TsaDigestScope::Content),
+            Some("signature") => Some(TsaDigestScope::Signature),
+            Some(_) => {
+                return Err(MajikSignatureError::serialization(
+                    "tsa.payload.scope must be content or signature",
+                ))
+            }
+        };
+        let nested = cbor_map_get(tsa_value, "signature", "tsa")?
+            .ok_or_else(|| MajikSignatureError::serialization("tsa.signature is required"))?;
+        let timestamp_json = signature_cbor_value_to_json(nested, depth + 1)?;
+        Some(Box::new(MajikTimestampV2 {
+            version: cbor_required_u8(
+                cbor_map_get(tsa_value, "version", "tsa")?
+                    .ok_or_else(|| MajikSignatureError::serialization("tsa.version is required"))?,
+                "tsa.version",
+            )?,
+            payload_version: cbor_required_u8(
+                cbor_map_get(tsa_value, "payloadVersion", "tsa")?
+                    .ok_or_else(|| MajikSignatureError::serialization("tsa.payloadVersion is required"))?,
+                "tsa.payloadVersion",
+            )?,
+            id: cbor_required_text(
+                cbor_map_get(tsa_value, "id", "tsa")?
+                    .ok_or_else(|| MajikSignatureError::serialization("tsa.id is required"))?,
+                "tsa.id",
+            )?,
+            payload: MajikTsaPayloadV2 {
+                digest: TsaDigestV2 { hash: digest_hash, scope },
+                nonce: cbor_required_bytes(
+                    cbor_map_get(payload, "nonce", "tsa.payload")?
+                        .ok_or_else(|| MajikSignatureError::serialization("tsa.payload.nonce is required"))?,
+                    "tsa.payload.nonce",
+                )?,
+                timestamp: cbor_required_text(
+                    cbor_map_get(payload, "timestamp", "tsa.payload")?.ok_or_else(|| {
+                        MajikSignatureError::serialization("tsa.payload.timestamp is required")
+                    })?,
+                    "tsa.payload.timestamp",
+                )?,
+                tsa: TsaIdentityV2 {
+                    id: cbor_required_text(
+                        cbor_map_get(
+                            cbor_map_get(payload, "tsa", "tsa.payload")?.ok_or_else(|| {
+                                MajikSignatureError::serialization("tsa.payload.tsa is required")
+                            })?,
+                            "id",
+                            "tsa.payload.tsa",
+                        )?
+                        .ok_or_else(|| {
+                            MajikSignatureError::serialization("tsa.payload.tsa.id is required")
+                        })?,
+                        "tsa.payload.tsa.id",
+                    )?,
+                    signer_fingerprint: cbor_required_bytes(
+                        cbor_map_get(
+                            cbor_map_get(payload, "tsa", "tsa.payload")?.ok_or_else(|| {
+                                MajikSignatureError::serialization("tsa.payload.tsa is required")
+                            })?,
+                            "signerFingerprint",
+                            "tsa.payload.tsa",
+                        )?
+                        .ok_or_else(|| {
+                            MajikSignatureError::serialization(
+                                "tsa.payload.tsa.signerFingerprint is required",
+                            )
+                        })?,
+                        "tsa.payload.tsa.signerFingerprint",
+                    )?,
+                },
+            },
+            signature: Box::new(timestamp_json),
+        }))
+    } else {
+        None
+    };
+    let get_hash = |key: &str| -> R<Option<MajikHashJSON>> {
+        cbor_map_get(value, key, "signature")?
+            .map(|v| cbor_hash_to_json(v, &format!("signature.{key}")))
+            .transpose()
+    };
+    Ok(MajikSignatureV2JSON {
+        version: 2,
+        payload_version,
+        signer_id,
+        keys,
+        content_hash: cbor_hash_to_json(
+            cbor_map_get(value, "contentHash", "signature")?
+                .ok_or_else(|| MajikSignatureError::serialization("signature.contentHash is required"))?,
+            "signature.contentHash",
+        )?,
+        content_type: cbor_optional_text(value, "contentType", "signature")?,
+        timestamp: cbor_required_text(
+            cbor_map_get(value, "timestamp", "signature")?
+                .ok_or_else(|| MajikSignatureError::serialization("signature.timestamp is required"))?,
+            "signature.timestamp",
+        )?,
+        signatures,
+        allowlist_hash: get_hash("allowlistHash")?,
+        valid_until: cbor_optional_text(value, "validUntil", "signature")?,
+        version_chain_hash: get_hash("versionChainHash")?,
+        session_context_hash: get_hash("sessionContextHash")?,
+        policy_hash: get_hash("policyHash")?,
+        tsa,
+    })
 }

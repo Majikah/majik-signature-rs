@@ -3,7 +3,6 @@
 //! Shared cryptographic and serialization primitives are kept in `crate::core`.
 
 pub mod embed;
-pub mod embedded_envelope_codec;
 pub mod envelope;
 pub mod errors;
 pub mod handler;

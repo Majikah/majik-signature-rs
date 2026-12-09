@@ -7,6 +7,8 @@
 //! implementation, while using Rust-native ownership, synchronous reader APIs,
 //! and Rust-specific modules for streaming, format handling, and secret cleanup.
 
+#![forbid(unsafe_code)]
+
 pub mod anchor;
 #[cfg(feature = "cli")]
 /// Reusable command-line entry point corresponding to TypeScript `src/cli.ts`.
@@ -29,6 +31,7 @@ pub mod signature_api;
 pub mod utils;
 
 // ── Version-neutral signature facade ─────────────────────────────────────────
+pub use crate::signature_api::MajikSignature;
 pub use crate::signature_api::MajikSignature as MajikSignatureFacade;
 pub use crate::signature_api::{ExpectedSignerInput, MajikSignatureRecordInput, VerificationOutput};
 
@@ -36,7 +39,9 @@ pub use crate::signature_api::{ExpectedSignerInput, MajikSignatureRecordInput, V
 pub use crate::utils::*;
 
 // ── Main class ──────────────────────────────────────────────────────────────
-pub use crate::protocol::v1::signature::*;
+pub use crate::protocol::v1::handler::MajikSignatureV1;
+pub use crate::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
+pub use crate::protocol::v1::signature::{KeyOrPublicKeys, MajikSignatureRecordV1, SignatureLike};
 
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;
@@ -50,6 +55,9 @@ pub use crate::core::errors::*;
 pub use crate::protocol::v1::types::*;
 
 // ── Envelope / map / embed / order ──────────────────────────────────────────
+pub use crate::core::embed::embedded_envelope_codec::{
+    parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
+};
 pub use crate::core::embed::embedded_envelope_codec_v2::{
     parse_embedded_envelope_payload_v2, serialize_embedded_cbor_payload_v2, EmbeddedEnvelopePayloadV2,
 };
@@ -59,9 +67,6 @@ pub use crate::experimental::stamp::core::types::{
 };
 pub use crate::experimental::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
 pub use crate::protocol::v1::embed::*;
-pub use crate::protocol::v1::embedded_envelope_codec::{
-    parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
-};
 pub use crate::protocol::v1::envelope::*;
 pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 

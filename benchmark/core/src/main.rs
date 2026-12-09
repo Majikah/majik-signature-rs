@@ -14,7 +14,7 @@ use std::time::Instant;
 use chrono::Utc;
 use clap::Parser;
 use majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
-use majik_signature::MajikSignature;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 use file_format::resolve_file_format;
 use metrics::RESOURCE_SAMPLING_INTERVAL_MS;

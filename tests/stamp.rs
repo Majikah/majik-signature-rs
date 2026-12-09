@@ -2,6 +2,7 @@ mod common;
 
 use common::new_key;
 use majik_signature::core::stamp::core::image_utils::{decode_image, encode_image, ImageEncodeOptions};
+use majik_signature::protocol::v1::signature::MajikSignature;
 use majik_signature::*;
 
 /// A textured 704×704 RGB test image (needs mid-frequency energy in most 8×8 blocks).

@@ -58,6 +58,8 @@ pub struct MajikSignatureV2JSON {
     pub session_context_hash: Option<MajikHashJSON>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy_hash: Option<MajikHashJSON>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tsa: Option<Box<MajikTimestampV2>>,
 }
 
 /// Compact V2 signature without embedded public keys.
@@ -380,7 +382,7 @@ pub struct MajikTimestampV2 {
     pub payload_version: u8,
     pub id: String,
     pub payload: MajikTsaPayloadV2,
-    pub signature: MajikSignatureV2JSON,
+    pub signature: Box<MajikSignatureV2JSON>,
 }
 
 // ─── V2 SignRoom session workflow contracts ───────────────────────────────────

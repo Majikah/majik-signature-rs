@@ -1,6 +1,7 @@
 mod common;
 
 use common::new_key;
+use majik_signature::protocol::v1::signature::MajikSignature;
 use majik_signature::*;
 
 #[test]

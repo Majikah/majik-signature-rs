@@ -36,11 +36,12 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 rpassword = { version = "7.5.5", optional = true }
+tempfile = { version = "3", optional = true }
 
 [features]
 default = []
 # Command-line tool `mjksig` (cargo install majik-signature --features cli)
-cli = ["dep:clap", "dep:rpassword"]
+cli = ["dep:clap", "dep:rpassword", "dep:tempfile"]
 
 [[bin]]
 name = "mjksig"
