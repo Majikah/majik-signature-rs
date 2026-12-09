@@ -415,6 +415,42 @@ fn rust_verifies_typescript_cli_v2_embedded_file_and_rejects_tampering() {
 }
 
 #[test]
+fn rust_verifies_typescript_cli_v2_format_specific_embedded_files() {
+    let Some(directory) = fixture_dir() else {
+        eprintln!("Skipping TypeScript format-specific embedded-file interoperability: MAJIK_TS_INTEROP_DIR is not set.");
+        return;
+    };
+
+    let expected = expected_signer(&directory);
+    let fixtures = [
+        ("pdf", "typescript-embedded-pdf.pdf", "application/pdf"),
+        ("png", "typescript-embedded-png.png", "image/png"),
+        (
+            "office",
+            "typescript-embedded-office.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+    ];
+
+    for (name, file_name, mime_type) in fixtures {
+        let signed_file = fs::read(directory.join(file_name))
+            .unwrap_or_else(|error| panic!("Unable to read TypeScript {name} fixture: {error}"));
+        let options = VerifyFileV2Options {
+            mime_type: Some(mime_type.to_string()),
+            force_fallback: false,
+            ..verify_options(&expected)
+        };
+        let verification = MajikSignatureEmbedV2::verify_file(&signed_file, Some(&options))
+            .unwrap_or_else(|error| panic!("Rust failed to verify TypeScript {name} fixture: {error}"));
+
+        assert!(verification.valid, "{name}: {:?}", verification.reason);
+        assert_eq!(verification.results.len(), 1, "{name}");
+        assert!(verification.results[0].verification.valid, "{name}");
+        assert!(!verification.handler.is_empty(), "{name} handler must be reported");
+    }
+}
+
+#[test]
 fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
     let (Some(directory), Some(output)) = (fixture_dir(), rust_output_dir()) else {
         eprintln!("Skipping reverse embedded-file interoperability: fixture/output directories are not set.");
@@ -423,12 +459,47 @@ fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
 
     fs::create_dir_all(&output).unwrap();
     let mut key = load_typescript_key(&directory);
-    let content = b"Rust 2.0.0 embedded V2 artifact for the TypeScript CLI.\\n";
-    let mut embedded_options = rust_sign_options();
-    embedded_options.force_fallback = false;
-    let signed = MajikSignatureEmbedV2::sign_file(content, &key, Some(&embedded_options))
-        .expect("Rust must create a V2 embedded file using the TypeScript text handler");
-    key.lock();
 
-    fs::write(output.join("rust-generated-embedded.txt"), signed.blob).unwrap();
+    let text_content = b"Rust 2.0.1 embedded V2 artifact for the TypeScript CLI.\\n";
+    let mut text_options = rust_sign_options();
+    text_options.force_fallback = false;
+    let signed_text = MajikSignatureEmbedV2::sign_file(text_content, &key, Some(&text_options))
+        .expect("Rust must create a V2 embedded file using the TypeScript text handler");
+    fs::write(output.join("rust-generated-embedded.txt"), signed_text.blob).unwrap();
+
+    let format_fixtures = [
+        (
+            "pdf",
+            "sample.pdf",
+            "rust-generated-embedded-pdf.pdf",
+            "application/pdf",
+        ),
+        (
+            "png",
+            "sample.png",
+            "rust-generated-embedded-png.png",
+            "image/png",
+        ),
+        (
+            "office",
+            "sample.docx",
+            "rust-generated-embedded-office.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+    ];
+
+    for (name, source_name, output_name, mime_type) in format_fixtures {
+        let source = fs::read(directory.join("typescript-format-fixtures").join(source_name))
+            .unwrap_or_else(|error| panic!("Unable to read {name} format fixture: {error}"));
+        let mut options = rust_sign_options();
+        options.mime_type = Some(mime_type.to_string());
+        options.content_type = Some(mime_type.to_string());
+        options.force_fallback = false;
+        let signed = MajikSignatureEmbedV2::sign_file(&source, &key, Some(&options))
+            .unwrap_or_else(|error| panic!("Rust failed to sign {name} format fixture: {error}"));
+        fs::write(output.join(output_name), signed.blob)
+            .unwrap_or_else(|error| panic!("Unable to write Rust {name} format fixture: {error}"));
+    }
+
+    key.lock();
 }
