@@ -201,13 +201,22 @@ pub struct MjksMapCbor {
     pub entries: Vec<MjksMapEntryCbor>,
 }
 
-/// CBOR-native chain-anchor payload; digest values are byte strings.
+/// CBOR-native chain-anchor digest descriptor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MajikChainAnchorDigestCbor {
+    /// Digest algorithm identifier; currently `SHA3-512`.
+    pub algorithm: String,
+    /// Raw 64-byte SHA3-512 seal digest.
+    pub value: Vec<u8>,
+}
+
+/// CBOR-native chain-anchor payload; the digest uses the same structured
+/// `{ algorithm, value }` shape as TypeScript `MajikChainAnchorPayloadCBOR`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MajikChainAnchorPayloadCbor {
     pub chain: String,
     pub network: String,
-    /// Raw 64-byte SHA3-512 seal digest.
-    pub digest: Vec<u8>,
+    pub digest: MajikChainAnchorDigestCbor,
 }
 
 /// CBOR-native chain-anchor metadata stored inside a MJKSMAP/MJKSIG envelope.
