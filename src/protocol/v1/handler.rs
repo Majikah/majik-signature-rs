@@ -62,13 +62,7 @@ impl MajikSignatureV1 {
         now: Option<Timestamp>,
         streaming: &mut crate::core::hash::streaming::StreamingHashOptions<'_>,
     ) -> MajikSignatureResult<VerificationResult> {
-        MajikSignatureRecordV1::verify_reader_with_options(
-            &mut reader,
-            signature,
-            signer,
-            now,
-            streaming,
-        )
+        MajikSignatureRecordV1::verify_reader_with_options(&mut reader, signature, signer, now, streaming)
     }
 
     /// Parse and structurally validate a V1 JSON record.
@@ -116,13 +110,7 @@ impl ProtocolHandler for MajikSignatureV1 {
         &self,
         input: ProtocolSignStreamInput<'_, '_, Self::SignOptions>,
     ) -> MajikSignatureResult<Self::Signature> {
-        MajikSignatureV1::sign_stream(
-            self,
-            input.reader,
-            input.key,
-            input.options,
-            input.streaming,
-        )
+        MajikSignatureV1::sign_stream(self, input.reader, input.key, input.options, input.streaming)
     }
 
     fn parse_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature> {
