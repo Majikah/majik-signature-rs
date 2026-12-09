@@ -176,12 +176,9 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
         require_trusted_tsa: Some(true),
         ..Default::default()
     };
-    let verified = MajikSignatureSessionV2::verify_file(
-        content,
-        &EnvelopeInputV2::Mjksig(sidecar),
-        &verify_options,
-    )
-    .unwrap();
+    let verified =
+        MajikSignatureSessionV2::verify_file(content, &EnvelopeInputV2::Mjksig(sidecar), &verify_options)
+            .unwrap();
 
     assert!(verified.valid, "{:?}", verified.reason);
     assert_eq!(verified.tsa_results.len(), 1);
