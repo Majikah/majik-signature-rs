@@ -154,25 +154,21 @@ fn detached_v2_signing_verification_tamper_and_overwrite_contract() {
     let sidecar_path = result["data"]["output"].as_str().expect("JSON output sidecar path");
     assert!(Path::new(sidecar_path).exists(), "detached sidecar was not written: {sidecar_path}");
 
-    let (code, stdout, stderr) =
-        mjksig(&["verify", input, "--v2", "--detached", sidecar_path, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["verify", input, "--v2", "--detached", sidecar_path, "--json"]);
     assert_eq!(code, 0, "detached verify failed: {stdout} {stderr}");
     assert!(stdout.contains("\"verdict\":\"valid\"") || stdout.contains("\"verdict\": \"valid\""));
 
-    let (code, stdout, stderr) =
-        mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--json"]);
+    let (code, stdout, stderr) = mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--json"]);
     assert_eq!(code, 1, "existing sidecar must not be silently overwritten: {stdout} {stderr}");
     assert!(stdout.contains("already exists") || stderr.contains("already exists"));
 
-    let (code, stdout, stderr) =
-        mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--overwrite", "--json"]);
+    let (code, stdout, stderr) = mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--overwrite", "--json"]);
     assert_eq!(code, 0, "explicit overwrite failed: {stdout} {stderr}");
 
     let mut tampered = original.to_vec();
     tampered[0] ^= 1;
     std::fs::write(&file, tampered).unwrap();
-    let (code, stdout, stderr) =
-        mjksig(&["verify", input, "--v2", "--detached", sidecar_path, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["verify", input, "--v2", "--detached", sidecar_path, "--json"]);
     assert_eq!(code, 1, "tampered detached file must fail verification: {stdout} {stderr}");
     assert!(stdout.contains("\"verdict\":\"invalid\"") || stdout.contains("\"verdict\": \"invalid\""));
 }
@@ -205,8 +201,7 @@ fn folder_output_cannot_be_nested_inside_the_input_tree() {
     let input = input_dir.to_str().unwrap();
     let output = output_dir.to_str().unwrap();
 
-    let (code, stdout, stderr) =
-        mjksig(&["sign", input, "-k", &key, "--v2", "--output", output, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["sign", input, "-k", &key, "--v2", "--output", output, "--json"]);
     assert_eq!(code, 1, "nested output must be rejected: {stdout} {stderr}");
     let diagnostic = format!("{stdout}{stderr}");
     assert!(diagnostic.contains("cannot be inside input directory"), "{diagnostic}");
