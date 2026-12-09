@@ -6,7 +6,6 @@ use std::io::Write as _;
 use std::path::Path;
 
 use majik_key::MajikKey;
-use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::cli_core::io::*;
@@ -37,10 +36,6 @@ fn result(command: &str, data: Value, ok: bool, message: &str) -> CliResult {
         _ => Map::new(),
     };
     CliResult { ok, command: command.to_string(), message: message.to_string(), data }
-}
-
-fn to_value<T: Serialize>(value: &T) -> Value {
-    serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
 fn path_s(path: &Path) -> String {
@@ -150,7 +145,7 @@ fn sign_one_embedded(
     if options.seal {
         let sealed = MajikSignatureEmbedV2::seal_file(
             &output,
-            &key.fingerprint(),
+            key.fingerprint(),
             options.timestamp.as_deref(),
             Some(&mime_type),
             false,
@@ -210,7 +205,7 @@ fn sign_one_detached(
     }
     if options.seal {
         envelope = envelope.with_seal(
-            &key.fingerprint(),
+            key.fingerprint(),
             &effective_seal_timestamp(options.timestamp.as_deref()),
             options.hash_algorithm,
         )?;
@@ -266,7 +261,7 @@ fn sign_folder_embedded(
             if options.seal {
                 output = MajikSignatureEmbedV2::seal_file(
                     &output,
-                    &key.fingerprint(),
+                    key.fingerprint(),
                     options.timestamp.as_deref(),
                     Some(&file.mime_type),
                     false,
@@ -330,7 +325,7 @@ fn sign_folder_detached(
             let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope)?;
             if options.seal {
                 envelope = envelope.with_seal(
-                    &key.fingerprint(),
+                    key.fingerprint(),
                     &effective_seal_timestamp(options.timestamp.as_deref()),
                     options.hash_algorithm,
                 )?;
@@ -417,7 +412,7 @@ fn sign_folder_map(
             let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope)?;
             if options.seal {
                 envelope = envelope.with_seal(
-                    &key.fingerprint(),
+                    key.fingerprint(),
                     &effective_seal_timestamp(options.timestamp.as_deref()),
                     options.hash_algorithm,
                 )?;
@@ -502,7 +497,7 @@ fn cosign_folder_map(input_dir: &Path, options: &SignCliOptions, key: &MajikKey)
             let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope)?;
             if options.seal {
                 envelope = envelope.with_seal(
-                    &key.fingerprint(),
+                    key.fingerprint(),
                     &effective_seal_timestamp(options.timestamp.as_deref()),
                     options.hash_algorithm,
                 )?;
@@ -874,7 +869,7 @@ pub fn run_seal(options: &SealCliOptions) -> R<CliResult> {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("mjksig"))
         {
             let envelope = MajikSignatureEnvelopeV2::from_mjksig(&read_bytes(&input)?)?.with_seal(
-                &key.fingerprint(),
+                key.fingerprint(),
                 &effective_seal_timestamp(options.timestamp.as_deref()),
                 options.hash_algorithm,
             )?;
@@ -883,7 +878,7 @@ pub fn run_seal(options: &SealCliOptions) -> R<CliResult> {
             let source = read_bytes(&input)?;
             let sealed = MajikSignatureEmbedV2::seal_file(
                 &source,
-                &key.fingerprint(),
+                key.fingerprint(),
                 options.timestamp.as_deref(),
                 Some(&mime_type_for_path(&input)),
                 false,

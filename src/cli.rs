@@ -143,6 +143,10 @@ struct InspectArgs {
     json: bool,
 }
 
+fn selected_schema_version(v1: bool, v2: bool) -> u8 {
+    if v1 && !v2 { 1 } else { 2 }
+}
+
 fn usage_fail(message: &str) -> ! {
     eprintln!("✘ {message}");
     std::process::exit(2);
@@ -153,13 +157,10 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
     if a.v1 && (!a.algorithm.is_empty() || a.hash_algorithm.is_some()) {
         usage_fail("--algorithm and --hash-algorithm require the v2 protocol.");
     }
-    let hash_algorithm = match a.hash_algorithm.as_deref() {
-        Some(value) => Some(
-            crate::core::hash::HashAlgorithmId::parse(value)
-                .unwrap_or_else(|error| usage_fail(&error.to_string())),
-        ),
-        None => None,
-    };
+    let hash_algorithm = a.hash_algorithm.as_deref().map(|value| {
+                crate::core::hash::HashAlgorithmId::parse(value)
+                    .unwrap_or_else(|error| usage_fail(&error.to_string()))
+            });
     if a.map && a.detached {
         usage_fail("--map and --detached cannot be combined.");
     }
@@ -188,13 +189,7 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
         SignMode::Embedded
     };
     SignCliOptions {
-        schema_version: if a.v1 {
-            1
-        } else if a.v2 {
-            2
-        } else {
-            2
-        },
+        schema_version: selected_schema_version(a.v1, a.v2),
         algorithms: (!a.algorithm.is_empty()).then_some(a.algorithm),
         hash_algorithm,
         input: a.input,
@@ -247,13 +242,7 @@ pub fn run() {
         }
         Cmd::Verify(a) => {
             let o = VerifyCliOptions {
-                schema_version: if a.v1 {
-                    1
-                } else if a.v2 {
-                    2
-                } else {
-                    2
-                },
+                schema_version: selected_schema_version(a.v1, a.v2),
                 input: a.input,
                 key_path: a.key,
                 detached_path: a.detached,
@@ -266,21 +255,12 @@ pub fn run() {
             finish(run_verify(&o), json)
         }
         Cmd::Seal(a) => {
-            let hash_algorithm = match a.hash_algorithm.as_deref() {
-                Some(value) => Some(
-                    crate::core::hash::HashAlgorithmId::parse(value)
-                        .unwrap_or_else(|error| usage_fail(&error.to_string())),
-                ),
-                None => None,
-            };
+            let hash_algorithm = a.hash_algorithm.as_deref().map(|value| {
+                crate::core::hash::HashAlgorithmId::parse(value)
+                    .unwrap_or_else(|error| usage_fail(&error.to_string()))
+            });
             let o = SealCliOptions {
-                schema_version: if a.v1 {
-                    1
-                } else if a.v2 {
-                    2
-                } else {
-                    2
-                },
+                schema_version: selected_schema_version(a.v1, a.v2),
                 hash_algorithm,
                 input: a.input,
                 key_path: a.key,
