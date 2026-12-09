@@ -22,8 +22,13 @@ use majik_signature::utils::{
 };
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
-fn expected_signer(key: &majik_key::MajikKey) -> majik_signature::protocol::v2::types::ExpectedSignerV2 {
-    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+fn expected_signer(
+    key: &majik_key::MajikKey,
+) -> majik_signature::protocol::v2::types::ExpectedSignerV2 {
+    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS
+        .iter()
+        .map(|id| (*id).to_string())
+        .collect::<Vec<_>>();
     MajikSignatureEmbedV2::expected_signer_from_key(key, &algorithms).unwrap()
 }
 
@@ -79,7 +84,9 @@ fn migration_preserves_v1_signature_payload_and_verification() {
         migrated_verification.reason
     );
 
-    let tampered = migrated.verify(b"tampered historical payload", &expected_signer(&key), None).unwrap();
+    let tampered = migrated
+        .verify(b"tampered historical payload", &expected_signer(&key), None)
+        .unwrap();
     assert!(!tampered.valid, "migration must not make changed content verify");
 }
 
@@ -155,7 +162,8 @@ fn legacy_json_container_reencoding_preserves_logical_v1_models() {
     assert_eq!(reencoded_signature.source_container_version, MJKSIG_JSON_VERSION);
     assert_eq!(reencoded_signature.logical_schema_version, 1);
     assert_eq!(reencoded_signature.bytes[MJKSIG_MAGIC_LEN], 2);
-    let decoded_signature = MajikSignatureEnvelopeV1::from_mjksig(&reencoded_signature.bytes).unwrap();
+    let decoded_signature =
+        MajikSignatureEnvelopeV1::from_mjksig(&reencoded_signature.bytes).unwrap();
     assert_eq!(decoded_signature.to_json(), envelope.to_json());
     assert_eq!(decoded_signature.signatures()[0], envelope.signatures()[0]);
 
@@ -174,7 +182,10 @@ fn legacy_json_container_reencoding_preserves_logical_v1_models() {
     assert_eq!(reencoded_map.source_container_version, MJKSMAP_JSON_VERSION);
     assert_eq!(reencoded_map.logical_schema_version, 1);
     assert_eq!(reencoded_map.bytes[MJKSMAP_MAGIC_LEN], 2);
-    assert_eq!(MajikSignatureMapV1::from_mjksmap(&reencoded_map.bytes).unwrap().to_json(), map.to_json());
+    assert_eq!(
+        MajikSignatureMapV1::from_mjksmap(&reencoded_map.bytes).unwrap().to_json(),
+        map.to_json()
+    );
 
     assert!(reencoded_signature.bytes.len() > MJKSIG_HEADER_LEN);
     assert!(reencoded_map.bytes.len() > MJKSMAP_HEADER_LEN);
