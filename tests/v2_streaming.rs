@@ -14,8 +14,8 @@ use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1
 use majik_signature::protocol::v2::handler::MajikSignatureV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{ExpectedSignerV2, SignOptionsV2};
-use majik_signature::core::hash::HashAlgorithmId;
 use majik_signature::core::hash::streaming::StreamingHashOptions;
+use majik_signature::core::hash::HashAlgorithmId;
 use majik_signature::{
     ExpectedSignerInput, MajikSignature, MajikSignatureRecordInput, VerificationOutput,
     DEFAULT_SIGNATURE_ALGORITHMS,
@@ -30,12 +30,7 @@ struct FragmentedReader<'a> {
 
 impl<'a> FragmentedReader<'a> {
     fn new(bytes: &'a [u8], fragment_sizes: &'a [usize]) -> Self {
-        Self {
-            bytes,
-            offset: 0,
-            fragment_sizes,
-            next_fragment: 0,
-        }
+        Self { bytes, offset: 0, fragment_sizes, next_fragment: 0 }
     }
 }
 
@@ -54,11 +49,7 @@ impl Read for FragmentedReader<'_> {
 }
 
 fn expected_signer(key: &majik_key::MajikKey) -> ExpectedSignerV2 {
-    ExpectedSignerV2::from_majik_key(
-        key,
-        &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string),
-    )
-    .unwrap()
+    ExpectedSignerV2::from_majik_key(key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap()
 }
 
 fn deterministic_options(hash_algorithm: HashAlgorithmId) -> SignOptionsV2 {
@@ -117,13 +108,9 @@ fn v2_reader_verification_uses_the_record_hash_and_rejects_changed_content() {
     let trusted = expected_signer(&key);
 
     let mut reader = FragmentedReader::new(content, &[3, 1, 19, 2, 7]);
-    let mut streaming = StreamingHashOptions {
-        total_bytes: Some(content.len() as u64),
-        ..StreamingHashOptions::default()
-    };
-    let valid = record
-        .verify_reader_with_options(&mut reader, &trusted, None, &mut streaming)
-        .unwrap();
+    let mut streaming =
+        StreamingHashOptions { total_bytes: Some(content.len() as u64), ..StreamingHashOptions::default() };
+    let valid = record.verify_reader_with_options(&mut reader, &trusted, None, &mut streaming).unwrap();
     assert!(valid.valid, "{:?}", valid.reason);
 
     let changed = b"verify V2 data incrementally using a changed payload";
@@ -133,10 +120,7 @@ fn v2_reader_verification_uses_the_record_hash_and_rejects_changed_content() {
         .verify_reader_with_options(&mut tampered_reader, &trusted, None, &mut tampered_streaming)
         .unwrap();
     assert!(!rejected.valid);
-    assert_eq!(
-        rejected.reason.as_deref(),
-        Some("Streamed content hash does not match")
-    );
+    assert_eq!(rejected.reason.as_deref(), Some("Streamed content hash does not match"));
 }
 
 #[test]
@@ -150,46 +134,36 @@ fn v2_reader_signing_enforces_declared_length_maximum_and_cancellation() {
         total_bytes: Some(content.len() as u64 - 1),
         ..StreamingHashOptions::default()
     };
-    assert!(
-        MajikSignatureRecordV2::sign_reader_with_options(
-            &mut overlong_reader,
-            &key,
-            Some(&options),
-            &mut overlong,
-        )
-        .is_err()
-    );
+    assert!(MajikSignatureRecordV2::sign_reader_with_options(
+        &mut overlong_reader,
+        &key,
+        Some(&options),
+        &mut overlong,
+    )
+    .is_err());
 
     let mut limited_reader = io::Cursor::new(content.clone());
-    let mut limited = StreamingHashOptions {
-        max_bytes: Some(content.len() as u64 - 1),
-        ..StreamingHashOptions::default()
-    };
-    assert!(
-        MajikSignatureRecordV2::sign_reader_with_options(
-            &mut limited_reader,
-            &key,
-            Some(&options),
-            &mut limited,
-        )
-        .is_err()
-    );
+    let mut limited =
+        StreamingHashOptions { max_bytes: Some(content.len() as u64 - 1), ..StreamingHashOptions::default() };
+    assert!(MajikSignatureRecordV2::sign_reader_with_options(
+        &mut limited_reader,
+        &key,
+        Some(&options),
+        &mut limited,
+    )
+    .is_err());
 
     let cancelled = AtomicBool::new(true);
     let mut cancelled_reader = io::Cursor::new(content);
-    let mut cancelled_options = StreamingHashOptions {
-        cancellation: Some(&cancelled),
-        ..StreamingHashOptions::default()
-    };
-    assert!(
-        MajikSignatureRecordV2::sign_reader_with_options(
-            &mut cancelled_reader,
-            &key,
-            Some(&options),
-            &mut cancelled_options,
-        )
-        .is_err()
-    );
+    let mut cancelled_options =
+        StreamingHashOptions { cancellation: Some(&cancelled), ..StreamingHashOptions::default() };
+    assert!(MajikSignatureRecordV2::sign_reader_with_options(
+        &mut cancelled_reader,
+        &key,
+        Some(&options),
+        &mut cancelled_options,
+    )
+    .is_err());
 }
 
 #[test]
@@ -247,13 +221,9 @@ fn version_aware_facade_verifies_v1_and_v2_records_from_readers() {
     let v2_options = deterministic_options(HashAlgorithmId::Sha256);
     let mut v2_sign_reader = FragmentedReader::new(content, &[2, 7, 1]);
     let mut v2_sign_streaming = StreamingHashOptions::default();
-    let v2 = MajikSignature::sign_stream(
-        &mut v2_sign_reader,
-        &key,
-        Some(&v2_options),
-        &mut v2_sign_streaming,
-    )
-    .unwrap();
+    let v2 =
+        MajikSignature::sign_stream(&mut v2_sign_reader, &key, Some(&v2_options), &mut v2_sign_streaming)
+            .unwrap();
     let v2_keys = expected_signer(&key);
     let mut v2_verify_reader = FragmentedReader::new(content, &[1, 1, 5, 3]);
     let mut v2_verify_streaming = StreamingHashOptions::default();
