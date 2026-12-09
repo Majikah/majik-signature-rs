@@ -13,8 +13,7 @@ use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId
 use majik_signature::core::session_context::MajikSessionSigningContext;
 use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::types::{
-    ExpectedSignerV2, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2,
-    TsaIdentityV2,
+    ExpectedSignerV2, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
 };
 use majik_signature::protocol::v2::{
     EnvelopeInputV2, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2,
@@ -47,8 +46,8 @@ fn load_typescript_key(directory: &Path) -> MajikKey {
 }
 
 fn load_typescript_key_from_file(path: &Path) -> MajikKey {
-    let source = fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("Unable to read {}: {error}", path.display()));
+    let source =
+        fs::read_to_string(path).unwrap_or_else(|error| panic!("Unable to read {}: {error}", path.display()));
     let mut key = MajikKey::from_json_str(&source).expect("TypeScript-generated Majik Key JSON");
     let passphrase = std::env::var("MAJIK_KEY_PASSPHRASE")
         .expect("MAJIK_KEY_PASSPHRASE must be set by the TypeScript interoperability job");
@@ -236,7 +235,6 @@ fn typescript_cli_accepts_rust_generated_v2_mjksmap_using_the_same_key() {
     fs::write(output.join("rust-generated.mjksmap"), bytes).unwrap();
 }
 
-
 #[test]
 fn rust_verifies_typescript_v2_signroom_session_and_tsa_attestation() {
     let Some(directory) = fixture_dir() else {
@@ -249,8 +247,7 @@ fn rust_verifies_typescript_v2_signroom_session_and_tsa_attestation() {
     let contexts = read_session_contexts(&directory, "typescript-session-contexts.json");
     let signers: HashMap<String, ExpectedSignerV2> =
         read_json(&directory.join("typescript-session-signers.json"));
-    let tsa_signer: ExpectedSignerV2 =
-        read_json(&directory.join("typescript-session-tsa-signer.json"));
+    let tsa_signer: ExpectedSignerV2 = read_json(&directory.join("typescript-session-tsa-signer.json"));
 
     let envelope = MajikSignatureEnvelopeV2::from_mjksig(&sidecar)
         .expect("Rust must decode the TypeScript V2 SignRoom/TSA MJKSIG container");
@@ -297,10 +294,8 @@ fn typescript_sdk_accepts_rust_generated_v2_signroom_session_and_tsa_attestation
         challenge_id: "rust-v2-interop-challenge".into(),
         policy_hash: bytes_to_base64(&hash_content(b"immutable-rust-v2-interop-policy")),
     };
-    let algorithms: Vec<String> = DEFAULT_SIGNATURE_ALGORITHMS
-        .iter()
-        .map(|value| (*value).to_string())
-        .collect();
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
     let signed = MajikSignatureSessionV2::sign_file(
         content,
         &signer_key,
@@ -323,13 +318,12 @@ fn typescript_sdk_accepts_rust_generated_v2_signroom_session_and_tsa_attestation
     )
     .expect("Rust must create a V2 SignRoom session signature");
 
-    let participant_record = MajikSignatureRecordV2::from_json(signed.signature.clone())
-        .expect("Rust session signature record");
+    let participant_record =
+        MajikSignatureRecordV2::from_json(signed.signature.clone()).expect("Rust session signature record");
     let request = participant_record
         .build_tsa_request_payload(Some(TsaDigestScope::Signature), Some(HashAlgorithmId::Sha512))
         .expect("Rust TSA request");
-    let tsa_trust =
-        MajikSignatureEmbedV2::expected_signer_from_key(&tsa_key, &algorithms).unwrap();
+    let tsa_trust = MajikSignatureEmbedV2::expected_signer_from_key(&tsa_key, &algorithms).unwrap();
     let token = MajikSignatureRecordV2::sign_tsa(
         &request,
         &tsa_key,
@@ -360,8 +354,7 @@ fn typescript_sdk_accepts_rust_generated_v2_signroom_session_and_tsa_attestation
     let envelope = MajikSignatureEnvelopeV2::from_json(envelope_json).unwrap();
     let sidecar = envelope.to_mjksig_bytes().unwrap();
 
-    let signer_trust =
-        MajikSignatureEmbedV2::expected_signer_from_key(&signer_key, &algorithms).unwrap();
+    let signer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&signer_key, &algorithms).unwrap();
     let mut context_map = serde_json::Map::new();
     context_map.insert(
         signer_trust.signer_id.clone(),
