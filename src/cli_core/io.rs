@@ -162,7 +162,14 @@ pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()>
         })?;
     } else {
         staged.persist_noclobber(path).map_err(|error| {
-            err(format!("Unable to create output \"{}\": {}", path.display(), error.error))
+            if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+                err(format!(
+                    "Output already exists: \"{}\". Use --overwrite to replace it.",
+                    path.display()
+                ))
+            } else {
+                err(format!("Unable to create output \"{}\": {}", path.display(), error.error))
+            }
         })?;
     }
     Ok(())
@@ -321,7 +328,8 @@ mod hardening_tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("artifact.mjksig");
         write_bytes(&path, b"first", false).unwrap();
-        assert!(write_bytes(&path, b"attacker", false).is_err());
+        let error = write_bytes(&path, b"attacker", false).unwrap_err();
+        assert!(error.to_string().contains("already exists"));
         assert_eq!(fs::read(&path).unwrap(), b"first");
         write_bytes(&path, b"replacement", true).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"replacement");
