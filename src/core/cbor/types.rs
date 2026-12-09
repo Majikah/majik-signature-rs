@@ -1,12 +1,12 @@
 //! Strongly typed in-memory models for the shared CBOR wire adapter.
- //!
- //! This mirrors `core/cbor/types.ts`. Byte fields are owned `Vec<u8>` values
- //! representing CBOR byte strings (not JSON integer arrays). The encoder in
- //! `cbor.rs` / `cbor_wire.rs` remains responsible for emitting native CBOR
- //! byte strings and validating protocol-specific lengths.
- //!
- //! These models describe the current V1 CBOR schema. They do not change the
- //! signed payload, signature algorithms, or canonical verification rules.
+//!
+//! This mirrors `core/cbor/types.ts`. Byte fields are owned `Vec<u8>` values
+//! representing CBOR byte strings (not JSON integer arrays). The encoder in
+//! `cbor.rs` / `cbor_wire.rs` remains responsible for emitting native CBOR
+//! byte strings and validating protocol-specific lengths.
+//!
+//! These models describe the current V1 CBOR schema. They do not change the
+//! signed payload, signature algorithms, or canonical verification rules.
 
 /// CBOR-native representation of a V1 signature record.
 #[derive(Debug, Clone, PartialEq, Eq)]
