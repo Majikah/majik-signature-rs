@@ -186,6 +186,12 @@ fn v2_tsa_supports_content_and_signature_scope_with_explicit_trust() {
     let tampered = MajikSignatureRecordV2::from_json(tampered_json).unwrap();
     let tampered_result = tampered.verify_tsa(Some(&tsa_trust)).unwrap();
     assert!(!tampered_result.valid);
+
+    let encoded = signature_attested.to_cbor().unwrap();
+    let decoded = MajikSignatureRecordV2::from_cbor(&encoded).unwrap();
+    assert_eq!(decoded.to_json(), signature_attested.to_json());
+    let decoded_tsa = decoded.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(decoded_tsa.valid, "{:?}", decoded_tsa.reason);
 }
 
 #[test]
