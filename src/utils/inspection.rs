@@ -6,10 +6,9 @@
 //! to the existing versioned readers. Neither mode establishes signer trust.
 
 use crate::core::constants::{
-    MAX_ENVELOPE_BYTES, MAX_MJKSMAP_BYTES, MJKSIG_CBOR_VERSION, MJKSIG_HEADER_LEN,
-    MJKSIG_JSON_VERSION, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSIG_SUPPORTED_VERSIONS,
-    MJKSMAP_CBOR_VERSION, MJKSMAP_HEADER_LEN, MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC,
-    MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS,
+    MAX_ENVELOPE_BYTES, MAX_MJKSMAP_BYTES, MJKSIG_CBOR_VERSION, MJKSIG_HEADER_LEN, MJKSIG_JSON_VERSION,
+    MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSIG_SUPPORTED_VERSIONS, MJKSMAP_CBOR_VERSION, MJKSMAP_HEADER_LEN,
+    MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS,
 };
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
@@ -205,12 +204,8 @@ pub fn inspect_majik_artifact(input: &[u8], validate_payload: bool) -> MajikArti
             "Container header is truncated",
         );
     };
-    let payload_len = u32::from_be_bytes([
-        length_bytes[0],
-        length_bytes[1],
-        length_bytes[2],
-        length_bytes[3],
-    ]) as usize;
+    let payload_len =
+        u32::from_be_bytes([length_bytes[0], length_bytes[1], length_bytes[2], length_bytes[3]]) as usize;
     let Some(total_len) = header_len.checked_add(payload_len) else {
         return MajikArtifactInspection::invalid(
             kind,
@@ -311,10 +306,7 @@ mod tests {
 
         let mut reserved = valid.clone();
         reserved[MJKSIG_MAGIC_LEN + 1] = 1;
-        assert_eq!(
-            inspect_majik_artifact(&reserved, false).validation,
-            MajikArtifactValidation::Invalid
-        );
+        assert_eq!(inspect_majik_artifact(&reserved, false).validation, MajikArtifactValidation::Invalid);
 
         let mut declared_length = valid;
         let length_offset = MJKSIG_MAGIC_LEN + 2;
