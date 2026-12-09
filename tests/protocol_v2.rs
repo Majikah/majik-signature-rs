@@ -133,3 +133,71 @@ fn unsupported_algorithms_fail_closed_without_fallback() {
     let key = create_key();
     assert!(MajikSignatureRecordV2::sign(b"content", &key, explicit_empty.as_ref()).is_err());
 }
+
+
+#[test]
+fn v2_tsa_supports_content_and_signature_scope_with_explicit_trust() {
+    use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
+
+    let signer_key = create_key();
+    let tsa_key = create_key();
+    let content = b"V2 TSA cross-language payload";
+    let signature = MajikSignatureRecordV2::sign(content, &signer_key, None).unwrap();
+    let tsa_trust = ExpectedSignerV2::from_majik_key(
+        &tsa_key,
+        &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string),
+    )
+    .unwrap();
+    let identity = TsaIdentityV2 {
+        id: "test-tsa".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+    let token_options = SignTsaOptionsV2 {
+        timestamp: Some("2026-12-09T00:00:00.000Z".into()),
+        nonce: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+        id: Some("tsa-token-v2-test".into()),
+        ..Default::default()
+    };
+
+    let content_request =
+        signature.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    let content_token = MajikSignatureRecordV2::sign_tsa(
+        &content_request,
+        &tsa_key,
+        identity.clone(),
+        Some(&token_options),
+    )
+    .unwrap();
+    let content_attested = signature.with_tsa(content_token, Some(&tsa_trust)).unwrap();
+    let trusted_result = content_attested.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(trusted_result.valid, "{:?}", trusted_result.reason);
+    assert!(trusted_result.trusted);
+    let self_consistent = content_attested.verify_tsa(None).unwrap();
+    assert!(self_consistent.valid, "{:?}", self_consistent.reason);
+    assert!(!self_consistent.trusted);
+
+    let signature_request =
+        signature.build_tsa_request_payload(Some(TsaDigestScope::Signature), None).unwrap();
+    let signature_token = MajikSignatureRecordV2::sign_tsa(
+        &signature_request,
+        &tsa_key,
+        identity,
+        Some(&token_options),
+    )
+    .unwrap();
+    let signature_attested = signature.with_tsa(signature_token, Some(&tsa_trust)).unwrap();
+    let signature_result = signature_attested.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(signature_result.valid, "{:?}", signature_result.reason);
+    assert_eq!(
+        signature_result.digest.as_ref().and_then(|digest| digest.scope),
+        Some(TsaDigestScope::Signature)
+    );
+
+    let mut tampered_json = signature_attested.to_json();
+    let tsa = tampered_json.tsa.as_mut().unwrap();
+    tsa.payload.digest.hash.hash = "00".repeat(32);
+    let tampered = MajikSignatureRecordV2::from_json(tampered_json).unwrap();
+    let tampered_result = tampered.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(!tampered_result.valid);
+}

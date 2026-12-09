@@ -5,8 +5,7 @@ use majik_key::{KeyId, MajikKey};
 use zeroize::Zeroizing;
 
 use crate::core::constants::{
-    MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, MAX_TSA_FIELD_CHARS,
-    MAX_TSA_SIGNATURE_NESTING,
+    MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, MAX_TSA_FIELD_CHARS, MAX_TSA_SIGNATURE_NESTING,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{bytes_to_base64, HashValidator, MajikHash};
@@ -195,9 +194,7 @@ impl MajikSignatureRecordV2 {
                 signature_digest_algorithm.unwrap_or_default(),
             ),
         };
-        Ok(MajikTsaRequestV2 {
-            digest: TsaDigestV2 { hash: hash.to_json(), scope: Some(scope) },
-        })
+        Ok(MajikTsaRequestV2 { digest: TsaDigestV2 { hash: hash.to_json(), scope: Some(scope) } })
     }
 
     /// Issue a V2 TSA token using an independently controlled Majik Key.
@@ -252,7 +249,8 @@ impl MajikSignatureRecordV2 {
             ));
         }
 
-        let payload = MajikTsaPayloadV2 { digest: request.digest.clone(), nonce, timestamp: timestamp.clone(), tsa };
+        let payload =
+            MajikTsaPayloadV2 { digest: request.digest.clone(), nonce, timestamp: timestamp.clone(), tsa };
         let canonical = build_tsa_canonical_bytes_v2(&payload);
         let sign_options = SignOptionsV2 {
             algorithms: options.algorithms.clone(),
@@ -298,10 +296,7 @@ impl MajikSignatureRecordV2 {
 
     /// Verify the attached TSA digest, canonical payload and signature.
     /// Without a separately trusted signer, validity means self-consistency only.
-    pub fn verify_tsa(
-        &self,
-        trusted_tsa_signer: Option<&ExpectedSignerV2>,
-    ) -> R<TsaVerificationResultV2> {
+    pub fn verify_tsa(&self, trusted_tsa_signer: Option<&ExpectedSignerV2>) -> R<TsaVerificationResultV2> {
         let Some(timestamp) = self.data.tsa.as_deref() else {
             return Ok(TsaVerificationResultV2 {
                 valid: false,
@@ -320,18 +315,15 @@ impl MajikSignatureRecordV2 {
             reason,
         };
         if timestamp.payload.tsa.signer_fingerprint != timestamp.signature.signer_id {
-            return Ok(base(Some(
-                "TSA identity fingerprint does not match the embedded TSA signer".into(),
-            )));
+            return Ok(base(Some("TSA identity fingerprint does not match the embedded TSA signer".into())));
         }
 
         let declared_digest = MajikHash::from_json(&timestamp.payload.digest.hash)?;
         let expected_digest = match timestamp.payload.digest.scope.unwrap_or(TsaDigestScope::Content) {
             TsaDigestScope::Content => self.content_hash()?,
-            TsaDigestScope::Signature => MajikHash::digest(
-                &build_signature_attestation_bytes_v2(&self.data),
-                declared_digest.alg(),
-            ),
+            TsaDigestScope::Signature => {
+                MajikHash::digest(&build_signature_attestation_bytes_v2(&self.data), declared_digest.alg())
+            }
         };
         if !expected_digest.equals(&declared_digest) {
             let reason = if timestamp.payload.digest.scope == Some(TsaDigestScope::Signature) {
@@ -350,9 +342,7 @@ impl MajikSignatureRecordV2 {
         };
         let expected_signer = trusted_tsa_signer.unwrap_or(&embedded_signer);
         if expected_signer.signer_id != timestamp.payload.tsa.signer_fingerprint {
-            return Ok(base(Some(
-                "TSA identity does not match the trusted TSA signer fingerprint".into(),
-            )));
+            return Ok(base(Some("TSA identity does not match the trusted TSA signer fingerprint".into())));
         }
         let verification = token_record.verify(&canonical, expected_signer, None)?;
         Ok(TsaVerificationResultV2 {

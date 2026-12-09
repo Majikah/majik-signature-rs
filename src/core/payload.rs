@@ -197,7 +197,6 @@ pub fn build_signing_payload_v2(fields: &PayloadFieldsV2<'_>) -> Vec<u8> {
     out
 }
 
-
 /// Canonical V2 signature-attestation metadata. The field order is wire-critical
 /// and mirrors TypeScript `buildSignatureAttestationBytesV2`.
 #[derive(Serialize)]
@@ -272,9 +271,7 @@ struct CanonicalTsaPayloadV2<'a> {
 
 /// Build the canonical V2 TSA payload bytes. JSON member order and the domain
 /// prefix are an interoperability contract with the TypeScript implementation.
-pub fn build_tsa_canonical_bytes_v2(
-    payload: &crate::protocol::v2::types::MajikTsaPayloadV2,
-) -> Vec<u8> {
+pub fn build_tsa_canonical_bytes_v2(payload: &crate::protocol::v2::types::MajikTsaPayloadV2) -> Vec<u8> {
     let meta = CanonicalTsaPayloadV2 {
         digest: CanonicalTsaDigestV2 {
             alg: &payload.digest.hash.alg,
