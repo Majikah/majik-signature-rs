@@ -162,7 +162,5 @@ fn issuer_policy_integrity_rejects_a_tampered_signed_policy_hash() {
     // Parsing validates issuer policy integrity, so a tampered commitment must
     // be rejected before an invalid envelope can be constructed.
     let error = MajikSignatureEnvelopeV2::from_json(tampered_json).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("Envelope policy does not match the issuer signed commitment"));
+    assert!(error.to_string().contains("Envelope policy does not match the issuer signed commitment"));
 }
