@@ -25,10 +25,11 @@ pub struct ProtocolSignInput<'a, TOptions> {
 }
 
 /// Named arguments for signing a streaming byte source.
-pub struct ProtocolSignStreamInput<'a, TOptions> {
+pub struct ProtocolSignStreamInput<'a, 'stream, TOptions> {
     pub reader: &'a mut dyn Read,
     pub key: &'a MajikKey,
     pub options: Option<&'a TOptions>,
+    pub streaming: &'a mut crate::core::hash::streaming::StreamingHashOptions<'stream>,
 }
 
 /// Named arguments for verifying an in-memory byte sequence.
@@ -40,11 +41,12 @@ pub struct ProtocolVerifyInput<'a, TSignature, TSigner> {
 }
 
 /// Named arguments for verifying a streaming byte source.
-pub struct ProtocolVerifyStreamInput<'a, TSignature, TSigner> {
+pub struct ProtocolVerifyStreamInput<'a, 'stream, TSignature, TSigner> {
     pub reader: &'a mut dyn Read,
     pub signature: &'a TSignature,
     pub signer: &'a TSigner,
     pub now: Option<Timestamp>,
+    pub streaming: &'a mut crate::core::hash::streaming::StreamingHashOptions<'stream>,
 }
 
 /// Named arguments for deriving the protocol's expected-signer model.
@@ -127,6 +129,12 @@ pub trait ProtocolHandler {
 
     fn sign(&self, input: ProtocolSignInput<'_, Self::SignOptions>) -> MajikSignatureResult<Self::Signature>;
 
+    /// Sign reader content without materializing the complete input.
+    fn sign_stream(
+        &self,
+        input: ProtocolSignStreamInput<'_, '_, Self::SignOptions>,
+    ) -> MajikSignatureResult<Self::Signature>;
+
     fn parse_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature>;
 
     fn expected_signer_from_key(
@@ -137,5 +145,11 @@ pub trait ProtocolHandler {
     fn verify(
         &self,
         input: ProtocolVerifyInput<'_, Self::Signature, Self::Signer>,
+    ) -> MajikSignatureResult<Self::Verification>;
+
+    /// Verify reader content without materializing the complete input.
+    fn verify_stream(
+        &self,
+        input: ProtocolVerifyStreamInput<'_, '_, Self::Signature, Self::Signer>,
     ) -> MajikSignatureResult<Self::Verification>;
 }
