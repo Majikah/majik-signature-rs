@@ -30,10 +30,10 @@ The Rust API is synchronous and reader-based (`Read`); it does not attempt to im
 
 #### Signature algorithms and cryptographic registry
 
-- [ ] Reconcile Falcon-512 and Falcon-1024 with the TypeScript 2.0.1 registry and validate the actual TypeScript primitive behavior.
-- [ ] Do not label Falcon as implemented in Rust until a compatible Round-3 implementation passes known-answer tests, signature-size/canonical-encoding validation, and TypeScript↔Rust sign/verify vectors. FN-DSA/FIPS 206 is not a substitute for Falcon Round 3.
-- [ ] Audit the TS Falcon adapter's declared fixed signature-size metadata against the primitive's variable-length output before treating the TypeScript handler as the normative contract.
-- [ ] Keep unimplemented or unverified algorithms fail-closed; do not add a registry-only entry without an operational primitive.
+- [ ] Merge TypeScript compatibility prerequisite PR [#18](https://github.com/Majikah/majik-signature/pull/18), which removes the broken variable-length Falcon handlers from the supported TS registry and adds fail-closed tests.
+- [ ] Keep Falcon-512 and Falcon-1024 reserved/unsupported in both SDK registries until a vetted fixed-wire-format Round-3 implementation is available in Rust and passes known-answer, encoding, size, and bidirectional interop tests. FN-DSA/FIPS 206 is not a substitute for Falcon Round 3.
+- [x] Audit the TypeScript adapter metadata: Noble's unpadded `falcon512` and `falcon1024` outputs are variable-length, while the prior adapter asserted exact fixed sizes; this was not a valid normative contract.
+- [x] Keep unimplemented algorithms fail-closed; do not add a registry-only entry without an operational primitive.
 
 #### Public API and protocol contracts
 
@@ -60,7 +60,7 @@ The Rust API is synchronous and reader-based (`Read`); it does not attempt to im
 - [ ] Complete issuer policy and append-authorization negative vectors, including exact signer key-set and algorithm allowlist semantics.
 - [ ] Complete envelope seal, revision chain, anchor, CBOR, V1 migration, and file-sidecar behavior against TypeScript fixtures.
 - [ ] Complete TSA content/signature scope, trusted signer pinning, timestamp and nonce validation, malformed/tampered token, CBOR, and migration vectors.
-- [ ] Complete V2 SignRoom multi-participant signing and verification, independent signer algorithm profiles, one-time challenge consumption, replay rejection, authoritative context mismatch, revisions, and TSA orchestration.
+- [ ] Complete V2 SignRoom multi-participant signing and verification, independent signer algorithm profiles, per-session challenge uniqueness/replay-policy vectors, authoritative context mismatch, revisions, and TSA orchestration. Durable challenge consumption belongs to the SignRoom service and is not provided by this stateless SDK.
 - [ ] Complete MJKSMAP builders, streaming reader inputs, path normalization/relocation, continue-on-error, and malformed/failure behavior.
 
 #### Utilities and cross-language vectors
@@ -72,7 +72,9 @@ The Rust API is synchronous and reader-based (`Read`); it does not attempt to im
 
 ## Falcon compatibility note
 
-The TypeScript 2.0.1 signature registry lists Falcon-512 and Falcon-1024 (Round 3), and its adapter currently declares exact signature lengths (666 and 1280 bytes). Falcon's compact signature encoding is variable-length. That adapter contract must be executed and checked against the pinned dependency before Rust copies it. The Rust branch currently rejects Falcon explicitly. This is intentional fail-closed behavior until a vetted, wire-compatible implementation and fixtures are available; it is not being counted as parity.
+The TypeScript baseline at `1631511868f3a1ebfc5a824c6142898863bb9910` registered Noble's unpadded Falcon Round-3 primitives while asserting fixed signature lengths. Noble documents the unpadded primitives as variable-length, so that prior adapter was not a safe interoperability contract. Companion TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18) removes those adapters from the supported handler registry and adds tests that Falcon IDs fail closed. This Rust PR's CLI interoperability workflow is pinned to the exact companion-PR commit `fc4e20134de1b22fedeebfbf8c67592f69a55dda` rather than floating `main`.
+
+Falcon remains explicitly unsupported in both registries until a vetted implementation using one defined Falcon Round-3 encoding is available and passes known-answer tests, size/canonical-encoding validation, and bidirectional TypeScript↔Rust vectors. The Rust branch will not add the unmaintained `pqcrypto-falcon` dependency or substitute FN-DSA/FIPS 206, because those choices do not establish the required wire compatibility.
 
 FN-DSA/FIPS 206 and Falcon Round 3 must remain distinct algorithm identifiers and must not be treated as wire-compatible.
 
