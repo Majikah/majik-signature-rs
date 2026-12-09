@@ -193,6 +193,7 @@ fn v2_tsa_supports_content_and_signature_scope_with_explicit_trust() {
 fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
     use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
     use majik_signature::protocol::v2::types::{ChainAnchorV2, FileVersionV2Input};
+    use majik_signature::MajikChainAnchorStatus;
 
     let key = create_key();
     let signer_id = key.fingerprint().to_string();
