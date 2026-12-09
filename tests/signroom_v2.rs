@@ -5,10 +5,14 @@ mod common;
 use std::collections::HashMap;
 
 use common::new_key;
-use majik_signature::core::hash::{bytes_to_base64, hash_content};
+use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId};
+use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::core::session_context::MajikSessionSigningContext;
 use majik_signature::protocol::v2::embed::EnvelopeInputV2;
-use majik_signature::protocol::v2::types::{SessionFileSignOptionsV2, SessionFileVerifyOptionsV2};
+use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+use majik_signature::protocol::v2::types::{
+    SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
+};
 use majik_signature::protocol::v2::{MajikSignatureEmbedV2, MajikSignatureSessionV2};
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
@@ -117,3 +121,73 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     assert!(!rejected_content.valid);
     assert!(rejected_content.reason.as_deref().unwrap_or_default().contains("latest v2 FileVersion"));
 }
+
+#[test]
+fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
+    let signer_key = new_key("signroom-v2-tsa-signer");
+    let tsa_key = new_key("signroom-v2-tsa-authority");
+    let content = b"SignRoom V2 document with a pinned TSA attestation";
+    let context = context("challenge-v2-tsa-once");
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+
+    let base = MajikSignatureSessionV2::sign_file(
+        content,
+        &signer_key,
+        &sign_options(context.clone(), None),
+    )
+    .unwrap();
+    let participant_record = MajikSignatureRecordV2::from_json(base.signature.clone()).unwrap();
+    let request = participant_record
+        .build_tsa_request_payload(Some(TsaDigestScope::Signature), Some(HashAlgorithmId::Sha512))
+        .unwrap();
+
+    let tsa_trust = MajikSignatureEmbedV2::expected_signer_from_key(&tsa_key, &algorithms).unwrap();
+    let tsa_identity = TsaIdentityV2 {
+        id: "tsa.majikah.solutions".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+    let tsa_options = SignTsaOptionsV2 {
+        timestamp: Some("2026-12-09T04:05:00.000Z".into()),
+        nonce: Some(bytes_to_base64(&[0x5a; 32])),
+        id: Some("signroom-v2-tsa-token".into()),
+        algorithms: Some(algorithms.clone()),
+        hash_algorithm: Some(HashAlgorithmId::Sha512),
+    };
+    let token = MajikSignatureRecordV2::sign_tsa(
+        &request,
+        &tsa_key,
+        tsa_identity,
+        Some(&tsa_options),
+    )
+    .unwrap();
+
+    let mut sign_with_tsa = sign_options(context.clone(), None);
+    sign_with_tsa.tsa = Some(token);
+    sign_with_tsa.trusted_tsa_signer = Some(tsa_trust.clone());
+    let signed = MajikSignatureSessionV2::sign_file(content, &signer_key, &sign_with_tsa).unwrap();
+
+    let signer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&signer_key, &algorithms).unwrap();
+    let verify_options = SessionFileVerifyOptionsV2 {
+        expected_session_contexts: HashMap::from([(signer_trust.signer_id.clone(), context)]),
+        expected_signer_public_keys: HashMap::from([(signer_trust.signer_id.clone(), signer_trust)]),
+        mime_type: Some("text/plain".into()),
+        trusted_tsa_public_keys: Some(tsa_trust),
+        require_tsa: Some(true),
+        require_trusted_tsa: Some(true),
+        ..Default::default()
+    };
+    let verified = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(signed.mjksig),
+        &verify_options,
+    )
+    .unwrap();
+
+    assert!(verified.valid, "{:?}", verified.reason);
+    assert_eq!(verified.tsa_results.len(), 1);
+    assert!(verified.tsa_results[0].present);
+    assert!(verified.tsa_results[0].valid);
+    assert!(verified.tsa_results[0].trusted);
+}
+
