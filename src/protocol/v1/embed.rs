@@ -31,7 +31,7 @@ use crate::core::streaming::{
     StreamingHashOptions, StreamingHashProgress,
 };
 use crate::core::time::now_iso;
-use crate::protocol::v1::embedded_envelope_codec::{parse_embedded_envelope, serialize_embedded_envelope};
+use crate::core::embed::embedded_envelope_codec::{parse_embedded_envelope, serialize_embedded_envelope};
 use crate::protocol::v1::envelope::{EnvelopeInput, MajikSignatureEnvelope};
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::signature::MajikSignature;
