@@ -265,10 +265,10 @@ impl MajikSignature {
             key.get_private_key(KeyId::Ed25519)
                 .map_err(|e| MajikSignatureError::key_with_cause("Failed to read Ed25519 secret key", e))?,
         );
-        let ml_dsa_secret = Zeroizing::new(
-            key.get_private_key(KeyId::MlDsa87)
-                .map_err(|e| MajikSignatureError::key_with_cause("Failed to read ML-DSA-87 secret key", e))?,
-        );
+        let ml_dsa_secret =
+            Zeroizing::new(key.get_private_key(KeyId::MlDsa87).map_err(|e| {
+                MajikSignatureError::key_with_cause("Failed to read ML-DSA-87 secret key", e)
+            })?);
         MajikSignatureValidator::validate_ed_secret_key(&ed_secret)?;
         MajikSignatureValidator::validate_ml_dsa_secret_key(&ml_dsa_secret)?;
 
