@@ -178,7 +178,7 @@ impl MajikSignature {
         match (signature, expected_signer) {
             (MajikSignatureRecordInput::V1(record), ExpectedSignerInput::V1(keys)) => {
                 MajikSignatureV1Record::verify_reader_with_options(
-                    reader,
+                    &mut reader,
                     record,
                     keys,
                     now,
