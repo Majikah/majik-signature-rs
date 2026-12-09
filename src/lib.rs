@@ -35,7 +35,11 @@ pub use crate::protocol::v1::signature::*;
 
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;
-pub use crate::core::cbor::*;
+pub use crate::core::cbor::{
+    decode_cbor, encode_cbor, envelope_from_cbor, envelope_to_cbor, signature_from_cbor,
+    signature_to_cbor, CborError,
+};
+pub use crate::core::cbor::types::*;
 pub use crate::core::constants::*;
 pub use crate::core::errors::*;
 pub use crate::protocol::v1::types::*;
