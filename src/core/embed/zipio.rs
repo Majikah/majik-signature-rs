@@ -517,4 +517,3 @@ mod adversarial_directory_tests {
         assert!(unzip_bounded(&bytes).is_err());
     }
 }
-
