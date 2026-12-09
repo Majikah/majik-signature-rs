@@ -6,6 +6,8 @@ pub mod canonical;
 pub mod constants;
 /// V1-compatible transport codec for envelopes embedded in file metadata.
 pub mod embedded_envelope_codec;
+/// Strict V2 CBOR envelope transport parser and serializer.
+pub mod embedded_envelope_codec_v2;
 /// Generic trailing-block fallback handler for formats without a native metadata container.
 pub mod fallback;
 /// Built-in format-specific embedding and extraction handlers.
@@ -25,4 +27,7 @@ pub use majik_embed::{MajikSignatureEmbed, MajikSignatureEmbedV1};
 
 pub use embedded_envelope_codec::{
     parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
+};
+pub use embedded_envelope_codec_v2::{
+    parse_embedded_envelope_payload_v2, serialize_embedded_cbor_payload_v2, EmbeddedEnvelopePayloadV2,
 };
