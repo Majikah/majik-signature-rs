@@ -19,7 +19,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const TEST_PASSPHRASE = "interop-test-only-passphrase";
@@ -301,10 +301,9 @@ async function main() {
     }, null, 2) + "\n"),
   ]);
 
-  // The packed SDK is only needed for npx execution. Avoid leaving an extra
-  // tarball in fixture output, while retaining the encrypted key for Rust
-  // to unlock and use in the reciprocal Rust -> TypeScript direction.
-  await rm(tarballPath, { force: true });
+  // Keep the packed CLI beside the generated fixtures. The reciprocal
+  // verification script consumes the same exact 2.0.0 package tarball after
+  // Rust emits its .mjksig and .mjksmap artifacts.
 
   process.stdout.write(JSON.stringify({
     ok: true,
