@@ -7,9 +7,7 @@
 //! CBOR container encoding. Signature payload bytes and logical schema version
 //! remain unchanged; no signature is re-created or re-signed.
 
-use crate::core::constants::{
-    MJKSIG_CBOR_VERSION, MJKSMAP_CBOR_VERSION, MJKSMAP_MAGIC_LEN,
-};
+use crate::core::constants::{MJKSIG_CBOR_VERSION, MJKSMAP_CBOR_VERSION, MJKSMAP_MAGIC_LEN};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
