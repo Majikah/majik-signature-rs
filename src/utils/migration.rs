@@ -88,37 +88,23 @@ mod tests {
     fn rewrites_legacy_json_mjksig_without_changing_logical_schema() {
         let envelope = MajikSignatureEnvelope::empty();
         let json = envelope.to_json_string();
-        let input = wrap(
-            &crate::core::constants::MJKSIG_MAGIC,
-            MJKSIG_JSON_VERSION,
-            json.as_bytes(),
-        );
+        let input = wrap(&crate::core::constants::MJKSIG_MAGIC, MJKSIG_JSON_VERSION, json.as_bytes());
         let result = reencode_mjksig_to_cbor(&input).unwrap();
         assert_eq!(result.source_container_version, MJKSIG_JSON_VERSION);
         assert_eq!(result.target_container_version, MJKSIG_CBOR_VERSION);
         assert_eq!(result.logical_schema_version, 1);
-        assert_eq!(
-            MajikSignatureEnvelope::from_mjksig(&result.bytes).unwrap().to_json(),
-            envelope.to_json()
-        );
+        assert_eq!(MajikSignatureEnvelope::from_mjksig(&result.bytes).unwrap().to_json(), envelope.to_json());
     }
 
     #[test]
     fn rewrites_legacy_json_mjksmap_without_changing_logical_schema() {
         let map = MajikSignatureMap::empty();
         let json = serde_json::to_vec(&map.to_json()).unwrap();
-        let input = wrap(
-            &crate::core::constants::MJKSMAP_MAGIC,
-            MJKSMAP_JSON_VERSION,
-            &json,
-        );
+        let input = wrap(&crate::core::constants::MJKSMAP_MAGIC, MJKSMAP_JSON_VERSION, &json);
         let result = reencode_mjksmap_to_cbor(&input).unwrap();
         assert_eq!(result.source_container_version, MJKSMAP_JSON_VERSION);
         assert_eq!(result.target_container_version, MJKSMAP_CBOR_VERSION);
         assert_eq!(result.logical_schema_version, 1);
-        assert_eq!(
-            MajikSignatureMap::from_mjksmap(&result.bytes).unwrap().to_json(),
-            map.to_json()
-        );
+        assert_eq!(MajikSignatureMap::from_mjksmap(&result.bytes).unwrap().to_json(), map.to_json());
     }
 }
