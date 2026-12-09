@@ -639,7 +639,7 @@ fn cbor_bytes(value: &str, field: &str) -> R<Value> {
 
 fn cbor_hash(value: &MajikHashJSON) -> R<Value> {
     let hash = MajikHash::from_json(value)?;
-    Ok(cbor_map(vec![("alg", cbor_text(hash.algorithm())), ("hash", Value::Bytes(hash.to_bytes()))]))
+    Ok(cbor_map(vec![("alg", cbor_text(hash.alg().as_str())), ("hash", Value::Bytes(hash.to_bytes()))]))
 }
 
 fn cbor_map_get<'a>(value: &'a Value, key: &str, field: &str) -> R<Option<&'a Value>> {
@@ -890,7 +890,7 @@ fn signature_cbor_value_to_json(value: &Value, depth: usize) -> R<MajikSignature
             .ok_or_else(|| MajikSignatureError::serialization("tsa.payload is required"))?;
         let digest_value = cbor_map_get(payload, "digest", "tsa.payload")?
             .ok_or_else(|| MajikSignatureError::serialization("tsa.payload.digest is required"))?;
-        let mut digest_hash = cbor_hash_to_json(digest_value, "tsa.payload.digest")?;
+        let digest_hash = cbor_hash_to_json(digest_value, "tsa.payload.digest")?;
         let scope = match cbor_optional_text(payload, "scope", "tsa.payload")?.as_deref() {
             None => None,
             Some("content") => Some(TsaDigestScope::Content),
