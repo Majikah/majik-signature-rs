@@ -3,9 +3,7 @@
 use majik_signature::core::embed::canonical::{assert_canonical, CanonicalResult};
 use majik_signature::core::embed::handlers::office::OfficeHandler;
 use majik_signature::core::embed::types::FormatHandler;
-use majik_signature::core::embed::zipio::{
-    zip_stored, ZipEntries, MAX_UNZIPPED_BYTES,
-};
+use majik_signature::core::embed::zipio::{zip_stored, ZipEntries, MAX_UNZIPPED_BYTES};
 
 const ENVELOPE: &str = r#"{"version":2,"signatures":[]}"#;
 
@@ -22,12 +20,7 @@ fn read_u16(bytes: &[u8], offset: usize) -> usize {
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> usize {
-    u32::from_le_bytes([
-        bytes[offset],
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3],
-    ]) as usize
+    u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as usize
 }
 
 fn second_entry_offsets(bytes: &[u8]) -> (usize, usize) {
@@ -86,10 +79,7 @@ fn office_zip_roundtrips_and_remains_canonical() {
 
     let embedded = handler.embed(&source, ENVELOPE).unwrap();
     assert_eq!(handler.extract(&embedded).unwrap().as_deref(), Some(ENVELOPE));
-    assert!(matches!(
-        assert_canonical(&handler, &embedded, ENVELOPE),
-        CanonicalResult::Ok { .. }
-    ));
+    assert!(matches!(assert_canonical(&handler, &embedded, ENVELOPE), CanonicalResult::Ok { .. }));
 }
 
 #[test]
@@ -117,11 +107,7 @@ fn office_sniffing_does_not_inflate_an_oversized_entry_but_embedding_rejects_it(
     entries.set("word/document.xml".into(), b"<document/>".to_vec());
     entries.set("large.bin".into(), b"small compressed bytes".to_vec());
     let mut archive = zip_stored(&entries).unwrap();
-    set_central_uncompressed_size(
-        &mut archive,
-        b"large.bin",
-        u32::try_from(MAX_UNZIPPED_BYTES + 1).unwrap(),
-    );
+    set_central_uncompressed_size(&mut archive, b"large.bin", u32::try_from(MAX_UNZIPPED_BYTES + 1).unwrap());
 
     assert!(handler.can_handle(&archive, None));
     assert!(handler.embed(&archive, ENVELOPE).is_err());
@@ -135,10 +121,7 @@ fn trailing_bytes_cannot_become_part_of_a_canonical_office_signature() {
     tailed.extend_from_slice(&[0x41; 50]);
 
     if let Some(raw) = handler.extract(&tailed).unwrap() {
-        assert!(matches!(
-            assert_canonical(&handler, &tailed, &raw),
-            CanonicalResult::Err { .. }
-        ));
+        assert!(matches!(assert_canonical(&handler, &tailed, &raw), CanonicalResult::Err { .. }));
     } else {
         // Refusing to recognize the non-canonical ZIP is equally fail-closed.
         assert!(handler.extract(&tailed).unwrap().is_none());
