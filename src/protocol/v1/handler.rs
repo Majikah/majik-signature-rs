@@ -228,7 +228,6 @@ impl ProtocolHandler for MajikSignatureV1 {
     }
 }
 
-
 /// V1 implementation of the shared file and TSA protocol contract.
 impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV1 {
     type FileSignOptions = crate::protocol::v1::embed::SignAndEmbedOptions;
@@ -283,22 +282,12 @@ impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV1
             Self::FileVerifyOptions,
         >,
     ) -> MajikSignatureResult<Self::FileVerification> {
-        MajikSignatureV1::verify_file_detached(
-            self,
-            input.file,
-            input.envelope,
-            input.signer,
-            input.options,
-        )
+        MajikSignatureV1::verify_file_detached(self, input.file, input.envelope, input.signer, input.options)
     }
 
     fn seal_file(
         &self,
-        input: crate::protocol::protocol_handler::ProtocolSealFileInput<
-            '_,
-            Self::Sealer,
-            Self::SealOptions,
-        >,
+        input: crate::protocol::protocol_handler::ProtocolSealFileInput<'_, Self::Sealer, Self::SealOptions>,
     ) -> MajikSignatureResult<Self::SealResult> {
         let options = input.options;
         crate::protocol::v1::embed::MajikSignatureEmbed::seal(
