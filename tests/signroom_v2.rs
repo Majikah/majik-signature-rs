@@ -344,11 +344,16 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
         MajikSignatureSessionV2::sign_file(original, &issuer, &sign_options(issuer_context.clone(), None))
             .unwrap();
     let previous_version = first.envelope.file_versions.as_ref().unwrap()[0].clone();
-    let previous_hash = MajikSignatureEnvelopeV2::hash_file_version_entry(&previous_version, None).unwrap();
+    let revision_hash_algorithm = HashAlgorithmId::Sha3_512;
+    let previous_hash = MajikSignatureEnvelopeV2::hash_file_version_entry(
+        &previous_version,
+        Some(revision_hash_algorithm),
+    )
+    .unwrap();
     let file_version = FileVersionV2Input {
         version: 2,
         timestamp: "2026-12-09T04:15:00.000Z".into(),
-        content_hash: MajikHash::digest(revised, HashAlgorithmId::Sha3_512).to_json(),
+        content_hash: MajikHash::digest(revised, revision_hash_algorithm).to_json(),
         previous_version_hash: Some(previous_hash.to_json()),
         created_by: Some(participant.fingerprint().to_string()),
         message: Some("Participant updated the source document".into()),
@@ -361,6 +366,7 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
         None,
         Some(file_version),
     );
+    revised_options.hash_algorithm = Some(revision_hash_algorithm);
     revised_options.timestamp = Some("2026-12-09T04:15:00.000Z".into());
     let second = MajikSignatureSessionV2::sign_file(revised, &participant, &revised_options).unwrap();
 
