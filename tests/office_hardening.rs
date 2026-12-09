@@ -58,25 +58,26 @@ fn duplicate_office_entry_archive() -> Vec<u8> {
     bytes
 }
 
-fn set_central_uncompressed_size(bytes: &mut [u8], entry_name: &[u8], size: u32) {
+fn set_entry_uncompressed_size(bytes: &mut [u8], entry_name: &[u8], size: u32) {
+    let (_, central_name, name_len) = entry_name_offsets(bytes, entry_name);
     let eocd = bytes.len() - 22;
-    let mut offset = read_u32(bytes, eocd + 16);
+    let central = read_u32(bytes, eocd + 16) as usize;
     let entry_count = read_u16(bytes, eocd + 10);
+    let mut cursor = central;
     for _ in 0..entry_count {
-        assert_eq!(&bytes[offset..offset + 4], b"PK\x01\x02");
-        let name_len = read_u16(bytes, offset + 28);
-        let extra_len = read_u16(bytes, offset + 30);
-        let comment_len = read_u16(bytes, offset + 32);
-        let name = &bytes[offset + 46..offset + 46 + name_len];
-        if name == entry_name {
-            bytes[offset + 24..offset + 28].copy_from_slice(&size.to_le_bytes());
+        let current_name_len = read_u16(bytes, cursor + 28);
+        let extra_len = read_u16(bytes, cursor + 30);
+        let comment_len = read_u16(bytes, cursor + 32);
+        if cursor + 46 == central_name && current_name_len == name_len {
+            let local = read_u32(bytes, cursor + 42) as usize;
+            bytes[cursor + 24..cursor + 28].copy_from_slice(&size.to_le_bytes());
+            bytes[local + 22..local + 26].copy_from_slice(&size.to_le_bytes());
             return;
         }
-        offset += 46 + name_len + extra_len + comment_len;
+        cursor += 46 + current_name_len + extra_len + comment_len;
     }
     panic!("ZIP fixture entry not found");
 }
-
 #[test]
 fn office_zip_roundtrips_and_remains_canonical() {
     let handler = OfficeHandler;
@@ -113,7 +114,7 @@ fn office_sniffing_does_not_inflate_an_oversized_entry_but_embedding_rejects_it(
     entries.set("word/document.xml".into(), b"<document/>".to_vec());
     entries.set("large.bin".into(), b"small compressed bytes".to_vec());
     let mut archive = zip_stored(&entries).unwrap();
-    set_central_uncompressed_size(&mut archive, b"large.bin", u32::try_from(MAX_UNZIPPED_BYTES + 1).unwrap());
+    set_entry_uncompressed_size(&mut archive, b"large.bin", u32::try_from(MAX_UNZIPPED_BYTES + 1).unwrap());
 
     assert!(handler.can_handle(&archive, None));
     assert!(handler.embed(&archive, ENVELOPE).is_err());
