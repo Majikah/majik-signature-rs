@@ -151,7 +151,8 @@ fn detached_v2_signing_verification_tamper_and_overwrite_contract() {
     assert_eq!(std::fs::read(&file).unwrap(), original);
 
     let result: serde_json::Value = serde_json::from_str(&stdout).expect("detached JSON result");
-    let sidecar_path = result["data"]["output"].as_str().expect("JSON output sidecar path");
+    assert_eq!(result["schemaVersion"].as_u64(), Some(2));
+    let sidecar_path = result["output"].as_str().expect("JSON output sidecar path");
     assert!(Path::new(sidecar_path).exists(), "detached sidecar was not written: {sidecar_path}");
 
     let (code, stdout, stderr) = mjksig(&["verify", input, "--v2", "--detached", sidecar_path, "--json"]);
