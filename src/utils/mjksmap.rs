@@ -59,24 +59,19 @@ pub fn create_mjks_map_entry_v1(
     };
 
     let normalized = MajikSignatureMap::empty().with_entry(candidate)?;
-    normalized.entries().first().cloned().ok_or_else(|| {
-        MajikSignatureError::new("Validated MJKSMAP entry could not be retrieved")
-    })
+    normalized
+        .entries()
+        .first()
+        .cloned()
+        .ok_or_else(|| MajikSignatureError::new("Validated MJKSMAP entry could not be retrieved"))
 }
 
 /// Build a V1 manifest from validated entries.
 ///
 /// Path normalization, duplicate replacement, timestamp checks, and envelope
 /// shape validation are delegated to `MajikSignatureMap::from_json`.
-pub fn create_mjks_map_v1(
-    entries: Vec<MjksMapEntry>,
-    created_at: Option<String>,
-) -> R<MajikSignatureMap> {
-    let model = MjksMapJSON {
-        version: 1,
-        created_at: created_at.unwrap_or_else(now_iso),
-        entries,
-    };
+pub fn create_mjks_map_v1(entries: Vec<MjksMapEntry>, created_at: Option<String>) -> R<MajikSignatureMap> {
+    let model = MjksMapJSON { version: 1, created_at: created_at.unwrap_or_else(now_iso), entries };
     MajikSignatureMap::from_json(&model)
 }
 
