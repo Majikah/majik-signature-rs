@@ -183,7 +183,7 @@ fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically(
         &v1,
         ProtocolFileDetachedVerifyInput {
             file: &v1_detached.blob,
-            envelope: EnvelopeInputV1::Envelope(Box::new(v1_detached.envelope.clone())),
+            envelope: EnvelopeInputV1::Envelope(v1_detached.envelope.clone()),
             signer: &v1_trust,
             options: None,
         },
