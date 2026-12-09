@@ -2,7 +2,12 @@
 
 mod common;
 
+use std::io::Cursor;
+
 use common::new_key;
+use majik_signature::core::hash::streaming::config::MIN_HASH_CHUNK_SIZE;
+use majik_signature::core::hash::streaming::types::{StreamingHashOptions, StreamingHashProgress};
+use majik_signature::{create_mjks_map_entry_v2_from_reader, MajikSignatureEnvelopeV2, MajikSignatureRecordV2};
 use majik_signature::protocol::v2::{
     EnvelopeInputV2, MajikSignatureEmbedV2, SignFileV2Options, VerificationKeySourceV2, VerifyFileV2Options,
 };
@@ -64,4 +69,65 @@ fn v2_embedded_and_detached_file_workflows_round_trip() {
     .unwrap();
     assert!(!rejected.valid);
     assert!(rejected.reason.is_some());
+}
+
+#[test]
+fn v2_manifest_entry_builder_hashes_reader_sources_with_bounded_memory() {
+    let key = new_key("v2-streaming-manifest");
+    let content = vec![0x5a; 180_000];
+    let signature = MajikSignatureRecordV2::sign(&content, &key, None).unwrap();
+    let expected_hash = signature.content_hash().unwrap();
+    let envelope = MajikSignatureEnvelopeV2::empty().with_signature(&signature).unwrap();
+
+    let mut progress_bytes = Vec::new();
+    let mut on_progress = |progress: StreamingHashProgress| {
+        progress_bytes.push(progress.bytes_processed);
+    };
+    let mut options = StreamingHashOptions {
+        chunk_size: MIN_HASH_CHUNK_SIZE,
+        max_bytes: Some(content.len() as u64),
+        total_bytes: Some(content.len() as u64),
+        on_progress: Some(&mut on_progress),
+        ..Default::default()
+    };
+
+    let entry = create_mjks_map_entry_v2_from_reader(
+        "large/streamed.bin",
+        Cursor::new(content.as_slice()),
+        &envelope,
+        Some("application/octet-stream"),
+        Some(&mut options),
+    )
+    .unwrap();
+    drop(options);
+    drop(on_progress);
+
+    assert_eq!(entry.size, Some(content.len() as u64));
+    assert_eq!(entry.content_hash, expected_hash.to_json());
+    assert_eq!(entry.mime_type.as_deref(), Some("application/octet-stream"));
+    assert!(progress_bytes.len() >= 2);
+    assert_eq!(progress_bytes.last().copied(), Some(content.len() as u64));
+}
+
+#[test]
+fn v2_manifest_entry_builder_enforces_stream_size_and_maximum() {
+    let key = new_key("v2-streaming-manifest-limits");
+    let content = b"stream limit validation";
+    let signature = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    let envelope = MajikSignatureEnvelopeV2::empty().with_signature(&signature).unwrap();
+
+    let mut options = StreamingHashOptions {
+        chunk_size: MIN_HASH_CHUNK_SIZE,
+        max_bytes: Some(content.len() as u64 - 1),
+        ..Default::default()
+    };
+    let error = create_mjks_map_entry_v2_from_reader(
+        "small.txt",
+        Cursor::new(content),
+        &envelope,
+        Some("text/plain"),
+        Some(&mut options),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("maxBytes"));
 }

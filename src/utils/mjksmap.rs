@@ -4,6 +4,8 @@
 //! and validates the supplied content before allowing it into a manifest.
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use crate::core::hash::streaming::config::{validate_chunk_size, DEFAULT_HASH_CHUNK_SIZE};
+use crate::core::hash::streaming::types::{StreamingHashOptions, StreamingHashProgress};
 use crate::core::hash::{bytes_to_base64, hash_content, MajikHash};
 use crate::core::time::now_iso;
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
@@ -160,6 +162,134 @@ pub fn create_mjks_map_entry_v2(
         .cloned()
         .ok_or_else(|| MajikSignatureError::new("Validated MJKSMAP entry could not be retrieved"))
 }
+
+/// Build a validated V2 manifest entry directly from a reader without buffering
+/// the complete content.
+///
+/// The digest algorithm is derived from the first envelope signature. The
+/// reader is consumed in bounded chunks, with optional expected-size, maximum
+/// byte count, cancellation, and progress controls. This is the synchronous
+/// Rust counterpart to TypeScript's Blob/ReadableStream/AsyncIterable builder.
+pub fn create_mjks_map_entry_v2_from_reader<R: std::io::Read>(
+    path: &str,
+    mut reader: R,
+    envelope: &MajikSignatureEnvelopeV2,
+    mime_type: Option<&str>,
+    mut options: Option<&mut StreamingHashOptions<'_>>,
+) -> R<MjksMapEntryV2> {
+    if let Some(mime) = mime_type {
+        MajikSignatureValidatorV2::validate_content_type(Some(mime))?;
+    }
+
+    let signatures = envelope.signatures();
+    let first = signatures.first().ok_or_else(|| {
+        MajikSignatureError::validation(
+            "A MJKSMAP entry requires an envelope with signatures",
+            Some("envelope"),
+        )
+    })?;
+    let expected = first.content_hash()?;
+    for signature in signatures.iter().skip(1) {
+        if !signature.content_hash()?.equals(&expected) {
+            return Err(MajikSignatureError::validation(
+                "All signatures in a MJKSMAP entry must commit to the same content hash",
+                Some("envelope.signatures"),
+            ));
+        }
+    }
+
+    let mut defaults = StreamingHashOptions::default();
+    let options = options.as_deref_mut().unwrap_or(&mut defaults);
+    if !validate_chunk_size(options.chunk_size) {
+        return Err(MajikSignatureError::validation(
+            "chunkSize must be within the supported streaming hash range",
+            Some("hashOptions.chunkSize"),
+        ));
+    }
+
+    let chunk_size = options.chunk_size;
+    let total_bytes = options.total_bytes;
+    let max_bytes = options.max_bytes;
+    let cancellation = options.cancellation;
+    let mut writer = MajikHash::create_writer(expected.alg());
+    let mut buffer = vec![0u8; chunk_size];
+    let mut bytes_processed = 0u64;
+
+    loop {
+        if cancellation.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
+            return Err(MajikSignatureError::validation(
+                "Streaming hash was cancelled",
+                Some("hashOptions.cancellation"),
+            ));
+        }
+
+        let read = reader.read(&mut buffer).map_err(|error| {
+            MajikSignatureError::with_cause("Unable to read MJKSMAP content source", error)
+        })?;
+        if read == 0 {
+            break;
+        }
+
+        let next_bytes = bytes_processed.checked_add(read as u64).ok_or_else(|| {
+            MajikSignatureError::validation(
+                "Content byte count exceeds the supported u64 range",
+                Some("size"),
+            )
+        })?;
+        if max_bytes.is_some_and(|limit| next_bytes > limit) {
+            return Err(MajikSignatureError::validation(
+                "Content source exceeds hashOptions.maxBytes",
+                Some("hashOptions.maxBytes"),
+            ));
+        }
+        if total_bytes.is_some_and(|expected_size| next_bytes > expected_size) {
+            return Err(MajikSignatureError::validation(
+                "Content source is larger than the expected totalBytes",
+                Some("hashOptions.totalBytes"),
+            ));
+        }
+
+        writer.update(&buffer[..read])?;
+        bytes_processed = next_bytes;
+        if let Some(callback) = options.on_progress.as_deref_mut() {
+            callback(StreamingHashProgress { bytes_processed, total_bytes });
+        }
+    }
+
+    if let Some(expected_size) = total_bytes {
+        if bytes_processed != expected_size {
+            return Err(MajikSignatureError::validation(
+                "Content source length does not match hashOptions.totalBytes",
+                Some("hashOptions.totalBytes"),
+            ));
+        }
+    }
+
+    let actual = writer.digest()?;
+    if !actual.equals(&expected) {
+        return Err(MajikSignatureError::validation(
+            "Provided content does not match the hash committed by the envelope",
+            Some("content"),
+        ));
+    }
+
+    let entry = MjksMapEntryV2 {
+        path: path.to_string(),
+        content_hash: actual.to_json(),
+        size: Some(bytes_processed),
+        mime_type: mime_type.map(str::to_string),
+        envelope: envelope.to_json(),
+    };
+    let normalized = MajikSignatureMapV2::empty(None)?.with_entry(entry)?;
+    normalized
+        .entries()
+        .first()
+        .cloned()
+        .ok_or_else(|| MajikSignatureError::new("Validated MJKSMAP entry could not be retrieved"))
+}
+
+/// Alias matching the TypeScript utility's descriptive name.
+pub use create_mjks_map_entry_v2_from_reader as create_majik_signature_map_entry_v2_from_reader;
 
 /// Build a V2 manifest from validated entries; the canonical root hash is derived.
 pub fn create_mjks_map_v2(

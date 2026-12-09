@@ -37,8 +37,10 @@ pub use crate::signature_api::{ExpectedSignerInput, MajikSignatureRecordInput, V
 
 // ── Stable utility entry point (TypeScript src/utils.ts) ──────────────────────
 pub use crate::utils::{
-    create_majik_signature_map_entry_v2, create_majik_signature_map_v2, create_mjks_map_entry_v1,
-    create_mjks_map_entry_v2, create_mjks_map_v1, create_mjks_map_v2, inspect_majik_artifact,
+    create_majik_signature_map_entry_v2, create_majik_signature_map_entry_v2_from_reader,
+    create_majik_signature_map_v2, create_mjks_map_entry_v1,
+    create_mjks_map_entry_v2, create_mjks_map_entry_v2_from_reader, create_mjks_map_v1,
+    create_mjks_map_v2, inspect_majik_artifact,
     inspect_majik_artifact_json, migrate_envelope_v1_to_v2, migrate_mjksig_v1_to_v2,
     migrate_mjksmap_json_v1_to_v2, migrate_mjksmap_v1_to_v2, migrate_signature_v1_to_v2,
     normalize_signature_v2, reencode_mjksig_to_cbor, reencode_mjksmap_to_cbor, ContainerReencodeResult,
