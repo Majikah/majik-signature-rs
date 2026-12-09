@@ -98,18 +98,10 @@ pub fn migrate_to_latest(input: MigrationInput<'_>) -> R<MigratedMajikArtifact> 
         MigrationInput::EnvelopeV2(value) => {
             MajikSignatureEnvelopeV2::from_json(value).map(|value| MigratedMajikArtifact::Envelope { value })
         }
-        MigrationInput::MjksmapV1(value) => {
-            migrate_mjksmap_json_v1_to_v2(value).map(|value| MigratedMajikArtifact::Mjksmap {
-                value,
-                bytes: None,
-            })
-        }
-        MigrationInput::MjksmapV2(value) => {
-            MajikSignatureMapV2::from_json(value).map(|value| MigratedMajikArtifact::Mjksmap {
-                value,
-                bytes: None,
-            })
-        }
+        MigrationInput::MjksmapV1(value) => migrate_mjksmap_json_v1_to_v2(value)
+            .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
+        MigrationInput::MjksmapV2(value) => MajikSignatureMapV2::from_json(value)
+            .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
     }
 }
 
