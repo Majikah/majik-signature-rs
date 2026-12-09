@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+/**
+ * Verify Rust-generated V2 artifacts with the exact packed TypeScript 2.0.1 CLI
+ * created by scripts/generate-ts-v2-interop.mjs.
+ *
+ * Usage:
+ *   node scripts/verify-rust-v2-interop.mjs --interop-dir ./target/ts-v2-interop --rust-output-dir ./target/rust-v2-interop
+ */
+
+import { spawnSync } from "node:child_process";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+function option(name) {
+  const index = process.argv.indexOf(name);
+  return index >= 0 ? process.argv[index + 1] : undefined;
+}
+
+function commandName(name) {
+  return process.platform === "win32" ? `${name}.cmd` : name;
+}
+
+function run(name, args, cwd, env, stage = `${name} ${args[0] ?? ""}`) {
+  const result = spawnSync(commandName(name), args, {
+    cwd,
+    env,
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    shell: process.platform === "win32",
+    windowsHide: true,
+  });
+
+  if (result.error || result.status !== 0) {
+    const cause = result.error?.message ?? `exit ${result.status ?? "unknown"}`;
+    const diagnostics = [result.stderr, result.stdout].filter(Boolean).join("\\n").trim().slice(-1600);
+    throw new Error(
+      `${stage} failed (${cause}).${diagnostics ? `\\n--- CLI diagnostics (last 1600 chars) ---\\n${diagnostics}` : ""}`,
+    );
+  }
+  return result.stdout;
+}
+
+function parseJsonOutput(output, label) {
+  try {
+    return JSON.parse(output);
+  } catch {
+    throw new Error(`${label} did not emit valid --json output.`);
+  }
+}
+
+function assertSuccess(result, label) {
+  if (!result || result.ok !== true) {
+    throw new Error(`${label} reported an unsuccessful result.`);
+  }
+}
+
+async function main() {
+  const interopDir = resolve(option("--interop-dir") ?? process.env.MAJIK_TS_INTEROP_DIR ?? "");
+  const rustOutputDir = resolve(option("--rust-output-dir") ?? process.env.RUST_TS_INTEROP_OUTPUT_DIR ?? "");
+  const tsSdkDirInput = option("--ts-sdk-dir") ?? process.env.MAJIK_SIGNATURE_TS_DIR;
+  if (!interopDir || !rustOutputDir || !tsSdkDirInput || interopDir === process.cwd() || rustOutputDir === process.cwd()) {
+    throw new Error("Provide --interop-dir, --rust-output-dir, and --ts-sdk-dir (or their environment variables).");
+  }
+  const tsSdkDir = resolve(tsSdkDirInput);
+  const sessionModulePath = join(tsSdkDir, "dist/protocol/v2/session.js");
+  const tsPackage = JSON.parse(await readFile(join(tsSdkDir, "package.json"), "utf8"));
+  if (tsPackage.name !== "@majikah/majik-signature" || tsPackage.version !== "2.0.1") {
+    throw new Error("Reverse session verification requires the pinned TypeScript SDK 2.0.1 checkout.");
+  }
+
+  const metadata = JSON.parse(await readFile(join(interopDir, "metadata.json"), "utf8"));
+  const tarballName = metadata.packedCli;
+  if (typeof tarballName !== "string" || !tarballName.endsWith(".tgz")) {
+    throw new Error("Interop metadata does not identify the packed TypeScript CLI.");
+  }
+
+  const tarball = join(interopDir, tarballName);
+  const keyFile = join(interopDir, metadata.keyFile);
+  const env = {
+    ...process.env,
+    MAJIK_KEY_PASSPHRASE: process.env.MAJIK_KEY_PASSPHRASE || "interop-test-only-passphrase",
+  };
+
+  const runMjksig = (args) => run(
+    "npx",
+    ["--yes", "--package", tarball, "--", "mjksig", ...args],
+    interopDir,
+    env,
+    `TypeScript mjksig ${args[0] ?? "command"}`,
+  );
+
+  const detachedVerify = parseJsonOutput(
+    runMjksig([
+      "verify",
+      join(rustOutputDir, "rust-generated.txt"),
+      "--detached",
+      join(rustOutputDir, "rust-generated.mjksig"),
+      "--key",
+      keyFile,
+      "--json",
+    ]),
+    "TypeScript verification of Rust MJKSIG",
+  );
+  assertSuccess(detachedVerify, "TypeScript verification of Rust MJKSIG");
+
+  const mapVerify = parseJsonOutput(
+    runMjksig([
+      "verify",
+      join(rustOutputDir, "rust-generated-map-input"),
+      "--map",
+      join(rustOutputDir, "rust-generated.mjksmap"),
+      "--key",
+      keyFile,
+      "--json",
+    ]),
+    "TypeScript verification of Rust MJKSMAP",
+  );
+  assertSuccess(mapVerify, "TypeScript verification of Rust MJKSMAP");
+
+  const embeddedVerify = parseJsonOutput(
+    runMjksig([
+      "verify",
+      join(rustOutputDir, "rust-generated-embedded.txt"),
+      "--key",
+      keyFile,
+      "--json",
+    ]),
+    "TypeScript verification of Rust embedded V2 file",
+  );
+  assertSuccess(embeddedVerify, "TypeScript verification of Rust embedded V2 file");
+
+  const embeddedFormatChecks = [
+    ["pdf", "rust-generated-embedded-pdf.pdf"],
+    ["png", "rust-generated-embedded-png.png"],
+    ["office", "rust-generated-embedded-office.docx"],
+  ];
+  const embeddedFormatResults = [];
+  for (const [format, fileName] of embeddedFormatChecks) {
+    const result = parseJsonOutput(
+      runMjksig([
+        "verify",
+        join(rustOutputDir, fileName),
+        "--key",
+        keyFile,
+        "--json",
+      ]),
+      `TypeScript verification of Rust embedded V2 ${format} file`,
+    );
+    assertSuccess(result, `TypeScript verification of Rust embedded V2 ${format} file`);
+    embeddedFormatResults.push({ format, result });
+  }
+
+  const { MajikSignatureSessionV2 } = await import(pathToFileURL(sessionModulePath).href);
+  const rustSessionContent = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-session.txt")),
+  );
+  const rustSessionSidecar = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-session.mjksig")),
+  );
+  const expectedSessionContexts = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-session-contexts.json"), "utf8"),
+  );
+  const expectedSignerPublicKeys = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-session-signers.json"), "utf8"),
+  );
+  const trustedTsaPublicKeys = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-session-tsa-signer.json"), "utf8"),
+  );
+  const sessionVerification = await MajikSignatureSessionV2.verifyFile(
+    rustSessionContent,
+    rustSessionSidecar,
+    {
+      expectedSessionContexts,
+      expectedSignerPublicKeys,
+      mimeType: "text/plain",
+      trustedTsaPublicKeys,
+      requireTSA: true,
+      requireTrustedTSA: true,
+    },
+  );
+  if (!sessionVerification.valid) {
+    throw new Error(
+      `TypeScript SDK rejected the Rust-generated V2 SignRoom session: ${sessionVerification.reason ?? "unknown reason"}.`,
+    );
+  }
+  if (
+    sessionVerification.tsaResults.length !== 1 ||
+    !sessionVerification.tsaResults.every((result) => result.present && result.valid && result.trusted)
+  ) {
+    throw new Error("TypeScript SDK did not validate the Rust-generated SignRoom TSA attestation as trusted.");
+  }
+
+  await Promise.all([
+    writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksig.json"), JSON.stringify(detachedVerify, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksmap.json"), JSON.stringify(mapVerify, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded-formats.json"), JSON.stringify(embeddedFormatResults, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-signroom.json"), JSON.stringify(sessionVerification, null, 2) + "\n"),
+  ]);
+
+  await rm(tarball, { force: true });
+
+  process.stdout.write(JSON.stringify({
+    ok: true,
+    signatureSdkVersion: metadata.signatureSdkVersion,
+    majikKeyVersion: metadata.majikKeyVersion,
+    checks: [
+      "TypeScript CLI verified Rust-generated V2 detached .mjksig with the same trusted Majik Key.",
+      "TypeScript CLI verified Rust-generated V2 .mjksmap with the same trusted Majik Key.",
+      "TypeScript CLI verified the Rust-generated V2 embedded file.",
+      "TypeScript CLI verified Rust-generated embedded V2 PDF, PNG, and Office files.",
+      "Rust verified TypeScript-generated embedded V2 PDF, PNG, and Office files.",
+      "TypeScript SDK verified Rust-generated V2 SignRoom session and trusted signature-scoped TSA attestation.",
+    ],
+  }, null, 2) + "\n");
+}
+
+main().catch((error) => {
+  process.stderr.write(`Reverse TypeScript interoperability verification failed: ${error.message}\n`);
+  process.exitCode = 1;
+});

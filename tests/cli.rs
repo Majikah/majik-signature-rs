@@ -90,6 +90,44 @@ fn usage_errors_exit_2() {
     assert!(err.contains("cannot be combined"));
 }
 
+#[test]
+fn cli_usage_validation_matches_typescript_2_0_1() {
+    let (code, _, stderr) = mjksig(&["verify", "missing.txt", "--strict"]);
+    assert_eq!(code, 2, "--strict without --order must be a usage error: {stderr}");
+    assert!(stderr.contains("--strict requires --order"));
+
+    let (code, _, stderr) =
+        mjksig(&["verify", "missing.txt", "--map", "signatures.mjksmap", "--detached", "missing.txt.mjksig"]);
+    assert_eq!(code, 2, "--map + --detached must be a usage error: {stderr}");
+    assert!(stderr.contains("--map and --detached cannot be combined"));
+
+    let (code, _, stderr) = mjksig(&[
+        "seal",
+        "missing.mjksig",
+        "-k",
+        "missing.json",
+        "--v1",
+        "--hash-algorithm",
+        "hash:sha3-512",
+    ]);
+    assert_eq!(code, 2, "V1 sealing must reject a V2 hash selector: {stderr}");
+    assert!(stderr.contains("--hash-algorithm requires the v2 protocol"));
+
+    let (code, _, stderr) = mjksig(&[
+        "sign",
+        "missing.txt",
+        "-k",
+        "missing.json",
+        "--v2",
+        "--cosign",
+        "signatures.mjksmap",
+        "--tsa-token",
+        "timestamp.json",
+    ]);
+    assert_eq!(code, 2, "V2 MJKSMAP co-sign must reject --tsa-token: {stderr}");
+    assert!(stderr.contains("--tsa-token requires single-file --detached"));
+}
+
 fn tempdir(name: &str) -> std::path::PathBuf {
     let p = std::env::temp_dir().join(format!("mjksig-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);

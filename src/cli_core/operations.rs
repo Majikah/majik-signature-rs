@@ -87,7 +87,7 @@ fn assert_kind(kind: PathKind, expected: PathKind) -> CliOutcome<()> {
     Ok(())
 }
 
-fn assert_not_inside_input(input_dir: &Path, output_dir: &Path) -> CliOutcome<()> {
+pub(super) fn assert_not_inside_input(input_dir: &Path, output_dir: &Path) -> CliOutcome<()> {
     let input = std::fs::canonicalize(input_dir).unwrap_or_else(|_| input_dir.to_path_buf());
     let output = if output_dir.exists() {
         std::fs::canonicalize(output_dir).unwrap_or_else(|_| output_dir.to_path_buf())

@@ -10,14 +10,18 @@ pub mod signature;
 pub mod types;
 pub mod validator;
 
-pub use embed::MajikSignatureEmbedV2;
+pub use embed::{
+    EnvelopeInputV2, FileSignatureVerificationV2, FileVerificationV2, MajikSignatureEmbedV2,
+    SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result, VerificationKeySourceV2,
+    VerifyFileV2Options,
+};
 pub use envelope::MajikSignatureEnvelopeV2;
 pub use handler::MajikSignatureV2;
 pub use mjksmap::{
     MajikSignatureMapV2, MjksMapEntryV2, MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input,
     MjksMapV2JSON,
 };
-pub use session::{MajikSignatureSessionV2, SessionVerificationResultV2};
+pub use session::{MajikSignatureSessionV2, SessionFileSignResultV2, SessionVerificationResultV2};
 pub use signature::MajikSignatureRecordV2;
 pub use types::*;
 pub use validator::MajikSignatureValidator;

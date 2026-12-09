@@ -38,6 +38,18 @@ struct SignArgs {
     /// Output file or output directory.
     #[arg(short, long)]
     output: Option<String>,
+    /// Explicitly select the current V2 protocol (the default).
+    #[arg(long, conflicts_with = "v1")]
+    v2: bool,
+    /// Write a legacy V1 signature or envelope.
+    #[arg(long, conflicts_with = "v2")]
+    v1: bool,
+    /// Signature algorithm ID; may be repeated for hybrid or multi-algorithm profiles.
+    #[arg(long = "algorithm", action = clap::ArgAction::Append)]
+    algorithm: Vec<String>,
+    /// Namespaced digest algorithm ID, e.g. hash:sha3-512.
+    #[arg(long = "hash-algorithm")]
+    hash_algorithm: Option<String>,
     #[arg(long)]
     detached: bool,
     #[arg(long, alias = "mjksmap", alias = "as-map")]
@@ -81,6 +93,12 @@ struct VerifyArgs {
     order: Vec<String>,
     #[arg(long)]
     strict: bool,
+    /// Explicitly select the current V2 verifier (the default).
+    #[arg(long, conflicts_with = "v1")]
+    v2: bool,
+    /// Verify using the legacy V1 protocol.
+    #[arg(long, conflicts_with = "v2")]
+    v1: bool,
     #[arg(long)]
     json: bool,
 }
@@ -94,6 +112,15 @@ struct SealArgs {
     output: Option<String>,
     #[arg(long)]
     timestamp: Option<String>,
+    /// Commitment hash algorithm; defaults to SHA3-512 for V2 seals.
+    #[arg(long = "hash-algorithm")]
+    hash_algorithm: Option<String>,
+    /// Explicitly select the current V2 protocol (the default).
+    #[arg(long, conflicts_with = "v1")]
+    v2: bool,
+    /// Seal a legacy V1 envelope.
+    #[arg(long, conflicts_with = "v2")]
+    v1: bool,
     #[arg(long)]
     overwrite: bool,
     #[arg(long)]
@@ -116,6 +143,14 @@ struct InspectArgs {
     json: bool,
 }
 
+fn selected_schema_version(v1: bool, v2: bool) -> u8 {
+    if v1 && !v2 {
+        1
+    } else {
+        2
+    }
+}
+
 fn usage_fail(message: &str) -> ! {
     eprintln!("✘ {message}");
     std::process::exit(2);
@@ -123,6 +158,13 @@ fn usage_fail(message: &str) -> ! {
 
 fn normalize_sign(a: SignArgs) -> SignCliOptions {
     let cosign = a.cosign.clone();
+    if a.v1 && (!a.algorithm.is_empty() || a.hash_algorithm.is_some()) {
+        usage_fail("--algorithm and --hash-algorithm require the v2 protocol.");
+    }
+    let hash_algorithm = a.hash_algorithm.as_deref().map(|value| {
+        crate::core::hash::HashAlgorithmId::parse(value)
+            .unwrap_or_else(|error| usage_fail(&error.to_string()))
+    });
     if a.map && a.detached {
         usage_fail("--map and --detached cannot be combined.");
     }
@@ -135,8 +177,10 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
     if a.bundle && !a.map && cosign.is_none() {
         usage_fail("--bundle requires --map or --cosign.");
     }
-    if a.tsa_token.is_some() && !a.detached && cosign.is_none() {
-        usage_fail("--tsa-token requires --detached or --cosign.");
+    if a.tsa_token.is_some() && !a.detached && !(a.v1 && cosign.is_some()) {
+        usage_fail(
+            "--tsa-token requires single-file --detached signing for v2; legacy v1 cosign may still use it with --v1.",
+        );
     }
     if !a.allow_key.is_empty() && cosign.is_some() {
         usage_fail("--allow-key cannot be used with --cosign.");
@@ -151,6 +195,9 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
         SignMode::Embedded
     };
     SignCliOptions {
+        schema_version: selected_schema_version(a.v1, a.v2),
+        algorithms: (!a.algorithm.is_empty()).then_some(a.algorithm),
+        hash_algorithm,
         input: a.input,
         key_path: a.key,
         mode,
@@ -200,7 +247,14 @@ pub fn run() {
             finish(run_sign(&o), json)
         }
         Cmd::Verify(a) => {
+            if a.map.is_some() && a.detached.is_some() {
+                usage_fail("--map and --detached cannot be combined.");
+            }
+            if a.strict && a.order.is_empty() {
+                usage_fail("--strict requires --order.");
+            }
             let o = VerifyCliOptions {
+                schema_version: selected_schema_version(a.v1, a.v2),
                 input: a.input,
                 key_path: a.key,
                 detached_path: a.detached,
@@ -213,7 +267,16 @@ pub fn run() {
             finish(run_verify(&o), json)
         }
         Cmd::Seal(a) => {
+            if a.v1 && a.hash_algorithm.is_some() {
+                usage_fail("--hash-algorithm requires the v2 protocol.");
+            }
+            let hash_algorithm = a.hash_algorithm.as_deref().map(|value| {
+                crate::core::hash::HashAlgorithmId::parse(value)
+                    .unwrap_or_else(|error| usage_fail(&error.to_string()))
+            });
             let o = SealCliOptions {
+                schema_version: selected_schema_version(a.v1, a.v2),
+                hash_algorithm,
                 input: a.input,
                 key_path: a.key,
                 output: a.output,

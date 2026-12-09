@@ -6,6 +6,8 @@ pub mod io;
 pub mod key;
 /// Reusable command workflows for signing, verification, sealing, and inspection.
 pub mod operations;
+/// V2-first workflows used by the default CLI protocol version.
+pub mod operations_v2;
 /// Human-readable and machine-readable CLI output renderers.
 pub mod output;
 /// Parsed CLI option and result data structures.

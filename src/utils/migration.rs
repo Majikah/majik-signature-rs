@@ -1,16 +1,17 @@
 //! Safe container-encoding migration helpers.
 //!
-//! The TypeScript utility migrates V1 logical schemas into V2 logical models.
-//! This Rust port does not yet implement V2 envelope/MJKSMAP schemas, so these
-//! functions intentionally perform only the compatible container-layer
-//! upgrade: parse an existing V1 logical model and rewrite it using the current
-//! CBOR container encoding. Signature payload bytes and logical schema version
-//! remain unchanged; no signature is re-created or re-signed.
+//! Logical migrations preserve the original signed payload version and never
+//! re-sign content. Container-only re-encoding remains available separately.
 
 use crate::core::constants::{MJKSIG_CBOR_VERSION, MJKSMAP_CBOR_VERSION, MJKSMAP_MAGIC_LEN};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
+use crate::protocol::v1::types::{MajikSignatureJSON, MjksMapJSON, MultiSigEnvelope};
+use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
+use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
+use crate::protocol::v2::signature::MajikSignatureRecordV2;
+use crate::protocol::v2::types::MajikSignatureV2JSON;
 
 type R<T> = MajikSignatureResult<T>;
 
@@ -66,6 +67,41 @@ pub fn reencode_mjksmap_to_cbor(input: &[u8]) -> R<ContainerReencodeResult> {
     })
 }
 
+/// Normalize a V1 signature record into the V2 model without re-signing it.
+///
+/// The migrated record retains `payloadVersion: 1`, the original signature
+/// bytes, and the legacy canonical-payload verification path.
+pub fn migrate_signature_v1_to_v2(input: &MajikSignatureJSON) -> R<MajikSignatureRecordV2> {
+    MajikSignatureRecordV2::from_legacy_json(input)
+}
+
+/// Normalize a V1 envelope into V2 while preserving signature and commitment semantics.
+pub fn migrate_envelope_v1_to_v2(input: &MultiSigEnvelope) -> R<MajikSignatureEnvelopeV2> {
+    MajikSignatureEnvelopeV2::from_legacy_json(input)
+}
+
+/// Normalize a V1 JSON manifest into a V2 manifest and derive a new V2 root hash.
+pub fn migrate_mjksmap_json_v1_to_v2(input: &MjksMapJSON) -> R<MajikSignatureMapV2> {
+    MajikSignatureMapV2::from_legacy_json(input)
+}
+
+/// Migrate a V1 .mjksig container to the current V2 logical model and CBOR bytes.
+pub fn migrate_mjksig_v1_to_v2(input: &[u8]) -> R<Vec<u8>> {
+    let legacy = MajikSignatureEnvelope::from_mjksig(input)?;
+    migrate_envelope_v1_to_v2(&legacy.to_json())?.to_mjksig_bytes()
+}
+
+/// Migrate a V1 .mjksmap container to the current V2 logical model and CBOR bytes.
+pub fn migrate_mjksmap_v1_to_v2(input: &[u8]) -> R<Vec<u8>> {
+    let legacy = MajikSignatureMap::from_mjksmap(input)?;
+    migrate_mjksmap_json_v1_to_v2(&legacy.to_json())?.to_mjksmap_bytes()
+}
+
+/// Normalize a parsed V2 signature record. This is validation, not a schema migration.
+pub fn normalize_signature_v2(input: MajikSignatureV2JSON) -> R<MajikSignatureRecordV2> {
+    MajikSignatureRecordV2::from_json(input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,6 +116,27 @@ mod tests {
         bytes.extend_from_slice(&(payload.len() as u32).to_be_bytes());
         bytes.extend_from_slice(payload);
         bytes
+    }
+
+    #[test]
+    fn migrates_empty_v1_mjksig_to_a_v2_logical_envelope() {
+        let legacy = MajikSignatureEnvelope::empty();
+        let input = legacy.to_mjksig_bytes().unwrap();
+        let bytes = migrate_mjksig_v1_to_v2(&input).unwrap();
+        let migrated = MajikSignatureEnvelopeV2::from_mjksig(&bytes).unwrap();
+        assert_eq!(migrated.to_json().version, 2);
+        assert!(migrated.signatures().is_empty());
+    }
+
+    #[test]
+    fn migrates_empty_v1_mjksmap_and_rederives_the_v2_root_hash() {
+        let legacy = MajikSignatureMap::empty();
+        let input = legacy.to_mjksmap_bytes();
+        let bytes = migrate_mjksmap_v1_to_v2(&input).unwrap();
+        let migrated = MajikSignatureMapV2::from_mjksmap(&bytes).unwrap();
+        assert_eq!(migrated.to_json().version, 2);
+        assert!(migrated.entries().is_empty());
+        assert!(migrated.verify_hash().unwrap());
     }
 
     #[test]
