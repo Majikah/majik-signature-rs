@@ -2,6 +2,7 @@ mod common;
 
 use common::new_key;
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 const CONTENT: &[u8] = b"SignRoom immutable source document for session-bound signing.";
 

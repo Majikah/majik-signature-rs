@@ -2,6 +2,7 @@ mod common;
 
 use common::new_key;
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 fn sample_png() -> Vec<u8> {
     // Minimal valid PNG: signature + IHDR + IDAT + IEND (CRCs are not checked by the handler).

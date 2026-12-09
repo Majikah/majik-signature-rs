@@ -4,6 +4,7 @@ mod common;
 use ciborium::value::Value;
 use common::new_key;
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 fn empty_envelope() -> MultiSigEnvelope {
     MultiSigEnvelope {
