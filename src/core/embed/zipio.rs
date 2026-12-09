@@ -447,3 +447,73 @@ mod input_budget_tests {
         assert!(validate_zip_input_len(MAX_ZIP_INPUT_BYTES as usize + 1).is_err());
     }
 }
+
+#[cfg(test)]
+mod adversarial_directory_tests {
+    use super::*;
+
+    fn read_u16(bytes: &[u8], offset: usize) -> usize {
+        u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as usize
+    }
+
+    fn read_u32(bytes: &[u8], offset: usize) -> usize {
+        u32::from_le_bytes([
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+        ]) as usize
+    }
+
+    fn two_entry_archive() -> Vec<u8> {
+        let mut entries = ZipEntries::new();
+        entries.set("a.txt".into(), b"one".to_vec());
+        entries.set("b.txt".into(), b"two".to_vec());
+        zip_stored(&entries).unwrap()
+    }
+
+    fn second_entry_offsets(bytes: &[u8]) -> (usize, usize) {
+        let eocd = bytes.len() - 22;
+        let central = read_u32(bytes, eocd + 16);
+        let first_name_len = read_u16(bytes, central + 28);
+        let first_extra_len = read_u16(bytes, central + 30);
+        let first_comment_len = read_u16(bytes, central + 32);
+        let second_central = central + 46 + first_name_len + first_extra_len + first_comment_len;
+
+        let first_local_name_len = read_u16(bytes, 26);
+        let first_local_extra_len = read_u16(bytes, 28);
+        let first_compressed_size = read_u32(bytes, 18);
+        let second_local = 30 + first_local_name_len + first_local_extra_len + first_compressed_size;
+        (second_local, second_central)
+    }
+
+    #[test]
+    fn rejects_duplicate_names_even_when_local_and_central_headers_agree() {
+        let mut bytes = two_entry_archive();
+        let (second_local, second_central) = second_entry_offsets(&bytes);
+        let first_name = bytes[30..35].to_vec();
+        bytes[second_local + 30..second_local + 35].copy_from_slice(&first_name);
+        bytes[second_central + 46..second_central + 51].copy_from_slice(&first_name);
+
+        let error = unzip_bounded(&bytes).unwrap_err().to_string();
+        assert!(error.contains("duplicate entry name"), "{error}");
+        assert!(list_names(&bytes).unwrap_err().to_string().contains("duplicate entry name"));
+    }
+
+    #[test]
+    fn rejects_local_and_central_directory_name_disagreement() {
+        let mut bytes = two_entry_archive();
+        let (second_local, _) = second_entry_offsets(&bytes);
+        bytes[second_local + 30] ^= 0x20;
+        assert!(unzip_bounded(&bytes).is_err());
+    }
+
+    #[test]
+    fn rejects_central_entries_that_reuse_another_entry_local_offset() {
+        let mut bytes = two_entry_archive();
+        let (_, second_central) = second_entry_offsets(&bytes);
+        bytes[second_central + 42..second_central + 46].copy_from_slice(&0u32.to_le_bytes());
+        assert!(unzip_bounded(&bytes).is_err());
+    }
+}
+
