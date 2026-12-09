@@ -8,6 +8,9 @@
 use jiff::Timestamp;
 use majik_key::MajikKey;
 use serde_json::Value;
+use std::io::Read;
+
+use crate::core::hash::streaming::StreamingHashOptions;
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
@@ -85,6 +88,16 @@ impl MajikSignature {
         Self::V2.sign(content, key, options)
     }
 
+    /// Sign a reader with the current V2 protocol without materializing the full content.
+    pub fn sign_stream<Rd: Read + ?Sized>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<MajikSignatureRecordV2> {
+        Self::V2.sign_stream(reader, key, options, streaming)
+    }
+
     /// Explicitly create a legacy V1 signature record.
     pub fn sign_v1(
         content: &[u8],
@@ -138,6 +151,45 @@ impl MajikSignature {
             }
             (MajikSignatureRecordInput::V2(record), ExpectedSignerInput::V2(keys)) => {
                 record.verify(content, keys, now).map(VerificationOutput::V2)
+            }
+            (MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V1 signature records require V1 trusted public keys",
+                    Some("expectedSigner"),
+                ))
+            }
+            (MajikSignatureRecordInput::V2(_), ExpectedSignerInput::V1(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V2 signature records require an algorithm-tagged V2 trusted signer",
+                    Some("expectedSigner"),
+                ))
+            }
+        }
+    }
+
+    /// Verify a versioned record against a reader using its matching trusted-key model.
+    pub fn verify_stream<Rd: Read + ?Sized>(
+        reader: &mut Rd,
+        signature: &MajikSignatureRecordInput,
+        expected_signer: &ExpectedSignerInput,
+        now: Option<Timestamp>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<VerificationOutput> {
+        match (signature, expected_signer) {
+            (MajikSignatureRecordInput::V1(record), ExpectedSignerInput::V1(keys)) => {
+                MajikSignatureV1Record::verify_reader_with_options(
+                    reader,
+                    record,
+                    keys,
+                    now,
+                    streaming,
+                )
+                .map(VerificationOutput::V1)
+            }
+            (MajikSignatureRecordInput::V2(record), ExpectedSignerInput::V2(keys)) => {
+                record
+                    .verify_reader_with_options(reader, keys, now, streaming)
+                    .map(VerificationOutput::V2)
             }
             (MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => {
                 Err(MajikSignatureError::validation(
