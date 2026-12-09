@@ -2,6 +2,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 use jiff::Timestamp;
 use majik_key::{KeyId, MajikKey};
+use zeroize::Zeroizing;
 
 use crate::core::constants::{MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
@@ -122,13 +123,15 @@ impl MajikSignatureRecordV2 {
         let mut signatures = Vec::with_capacity(algorithms.len());
         for algorithm in &algorithms {
             let key_id = resolve_key_id(algorithm)?;
-            let private_key = key.get_private_key(key_id).map_err(|error| {
+            // get_private_key returns an owned Vec; wipe the temporary buffer
+            // even when validation or signing exits early.
+            let private_key = Zeroizing::new(key.get_private_key(key_id).map_err(|error| {
                 MajikSignatureError::key_with_cause(
                     format!("Failed to read private key for {algorithm}"),
                     error,
                 )
-            })?;
-            let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key)?;
+            })?);
+            let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key[..])?;
             let info = SignatureHandlerRegistry::get(algorithm).expect("resolved handler exists");
             if signature.len() != info.signature_bytes {
                 return Err(MajikSignatureError::new(format!(
