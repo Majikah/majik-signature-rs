@@ -343,7 +343,10 @@ fn compute_file_version_entry_hash(entry: &FileVersionV2, algorithm: HashAlgorit
     Ok(MajikHash::digest(&bytes, selected))
 }
 
-fn compute_file_version_chain_hash(entries: &[FileVersionV2], algorithm: Option<HashAlgorithmId>) -> R<MajikHash> {
+fn compute_file_version_chain_hash(
+    entries: &[FileVersionV2],
+    algorithm: Option<HashAlgorithmId>,
+) -> R<MajikHash> {
     let canonical = entries.iter().map(canonical_file_version).collect::<R<Vec<_>>>()?;
     let bytes = serde_json::to_vec(&canonical).map_err(|error| {
         MajikSignatureError::serialization_with_cause(
@@ -582,7 +585,10 @@ impl MajikSignatureEnvelopeV2 {
     }
 
     /// Hash a canonicalized signer allowlist.
-    pub fn hash_allowlist(allowlist: &[ExpectedSignerV2], hash_algorithm: Option<HashAlgorithmId>) -> R<MajikHash> {
+    pub fn hash_allowlist(
+        allowlist: &[ExpectedSignerV2],
+        hash_algorithm: Option<HashAlgorithmId>,
+    ) -> R<MajikHash> {
         compute_allowlist_hash(allowlist, hash_algorithm.unwrap_or(HashAlgorithmId::Sha256))
     }
 

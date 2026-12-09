@@ -188,7 +188,6 @@ fn v2_tsa_supports_content_and_signature_scope_with_explicit_trust() {
     assert!(!tampered_result.valid);
 }
 
-
 #[test]
 fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
     use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
@@ -212,11 +211,9 @@ fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
         })
         .unwrap();
     let first_entry = first.to_json().file_versions.unwrap()[0].clone();
-    let first_link = MajikSignatureEnvelopeV2::hash_file_version_entry(
-        &first_entry,
-        Some(HashAlgorithmId::Sha3_512),
-    )
-    .unwrap();
+    let first_link =
+        MajikSignatureEnvelopeV2::hash_file_version_entry(&first_entry, Some(HashAlgorithmId::Sha3_512))
+            .unwrap();
 
     let second = first
         .with_file_version(FileVersionV2Input {
@@ -230,13 +227,8 @@ fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
         .unwrap();
     assert!(second.verify_version_chain_integrity().valid);
 
-    let sealed = second
-        .with_seal(
-            &signer_id,
-            "2026-12-09T00:02:00.000Z",
-            Some(HashAlgorithmId::Sha3_512),
-        )
-        .unwrap();
+    let sealed =
+        second.with_seal(&signer_id, "2026-12-09T00:02:00.000Z", Some(HashAlgorithmId::Sha3_512)).unwrap();
     assert!(sealed.verify_seal().valid);
 
     let seal = sealed.to_json().seal.unwrap();
@@ -286,7 +278,9 @@ fn v2_envelope_rejects_a_broken_revision_link() {
             version: 2,
             timestamp: "2026-12-09T00:01:00.000Z".into(),
             content_hash: MajikHash::digest(b"two", HashAlgorithmId::Sha256).to_json(),
-            previous_version_hash: Some(MajikHash::digest(b"not the previous record", HashAlgorithmId::Sha256).to_json()),
+            previous_version_hash: Some(
+                MajikHash::digest(b"not the previous record", HashAlgorithmId::Sha256).to_json(),
+            ),
             created_by: Some(signer_id),
             message: None,
         })
