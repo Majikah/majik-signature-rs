@@ -183,9 +183,11 @@ async function main() {
     { cwd: outputDir, env },
   );
 
-  const cliHelp = runMjksig(["--help"]);
-  if (!cliHelp.includes("Usage: mjksig") || !cliHelp.includes("sign <input>") || !cliHelp.includes("verify <input>")) {
-    throw new Error("The packed TypeScript 2.0.1 package did not expose the expected mjksig CLI commands.");
+  const cliVersionOutput = runMjksig(["--version"]).trim();
+  if (cliVersionOutput !== packageJson.version) {
+    throw new Error(
+      `Expected the packed mjksig CLI to report ${packageJson.version}; received stdout=${JSON.stringify(cliVersionOutput)}.`,
+    );
   }
 
   await writeFile(messagePath, "TypeScript 2.0.1 generated this V2 interoperability fixture.\n", "utf8");
