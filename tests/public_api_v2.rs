@@ -332,6 +332,7 @@ fn root_facade_exposes_v2_file_seal_tsa_and_signroom_workflows() {
     use std::collections::HashMap;
 
     use majik_signature::core::hash::HashAlgorithmId;
+    use majik_signature::protocol::v1::types::TsaDigestScope;
     use majik_signature::core::session_context::MajikSessionSigningContext;
     use majik_signature::protocol::v2::embed::{EnvelopeInputV2, VerifyFileV2Options};
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
