@@ -309,6 +309,7 @@ async function main() {
       detachedEnvelope: basename(detachedPath),
       mapInputDirectory: basename(mapInputDir),
       mapFile: basename(mapPath),
+      packedCli: tarballName,
     }, null, 2) + "\n"),
   ]);
 
