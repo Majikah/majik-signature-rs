@@ -66,7 +66,11 @@ pub use crate::experimental::stamp::core::types::{
     ImageMimeType, ImageSignOptions, ImageSignatureStub, ImageVerificationResult, VerificationLayer,
 };
 pub use crate::experimental::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
-pub use crate::protocol::v1::embed::*;
+pub use crate::core::embed::majik_embed::{MajikSignatureEmbed, MajikSignatureEmbedV1};
+pub use crate::protocol::v1::embed::{
+    OrderOptions, ResolvePublicKeys, SealResult, SignAndEmbedOptions, SignAndEmbedResult,
+    SignDetachedOptions, SignDetachedResult, VerifyFileOptions, VerifyRevisionsOptions,
+};
 pub use crate::protocol::v1::envelope::*;
 pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 
@@ -91,11 +95,7 @@ pub use crate::core::signature::{
 };
 pub use crate::core::validator::CoreSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator;
-pub use crate::protocol::v2::{
-    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2,
-    MajikSignatureMapV2, MajikSignatureRecordV2, MajikSignatureV2, MajikSignatureV2JSON, SignOptionsV2,
-    SignatureEntry, SignerKeyEntry, V2HashAlgorithm, VerificationResultV2,
-};
+pub use crate::protocol::v2::*;
 
 // ── Streaming content hashing (compatibility namespace) ─────────────────────
 pub use crate::core::hash::streaming::*;

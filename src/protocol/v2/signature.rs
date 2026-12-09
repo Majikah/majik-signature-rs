@@ -344,6 +344,12 @@ impl MajikSignatureRecordV2 {
         Self::from_json(legacy_signature_to_v2(input, 0)?)
     }
 
+    /// Convert a legacy V1 TSA token to the V2 token model without changing its
+    /// signed payload or signature bytes.
+    pub fn from_legacy_tsa(input: &MajikTimestamp) -> R<MajikTimestampV2> {
+        legacy_timestamp_to_v2(input, 0)
+    }
+
     /// Verify the canonical signature commitment without possessing the original
     /// content bytes. This verifies signer trust and signature math, but does not
     /// establish that any particular file matches the signed content hash.

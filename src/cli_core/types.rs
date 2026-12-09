@@ -1,6 +1,7 @@
 //! Port of `cli-core/types.ts`.
 
 use serde::Serialize;
+use crate::core::hash::HashAlgorithmId;
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +16,12 @@ pub enum SignMode {
 #[derive(Debug, Clone)]
 /// Parsed options controlling the CLI sign workflow.
 pub struct SignCliOptions {
+    /// Logical protocol version; defaults to 2 in the CLI parser.
+    pub schema_version: u8,
+    /// Optional selected signature algorithm IDs.
+    pub algorithms: Option<Vec<String>>,
+    /// Optional selected digest algorithm.
+    pub hash_algorithm: Option<HashAlgorithmId>,
     pub input: String,
     pub key_path: String,
     pub mode: SignMode,
@@ -35,6 +42,8 @@ pub struct SignCliOptions {
 #[derive(Debug, Clone)]
 /// Parsed options controlling the CLI verify workflow.
 pub struct VerifyCliOptions {
+    /// Logical protocol version; defaults to 2 in the CLI parser.
+    pub schema_version: u8,
     pub input: String,
     pub key_path: Option<String>,
     pub detached_path: Option<String>,
@@ -47,6 +56,10 @@ pub struct VerifyCliOptions {
 #[derive(Debug, Clone)]
 /// Parsed options controlling the CLI seal workflow.
 pub struct SealCliOptions {
+    /// Logical protocol version; defaults to 2 in the CLI parser.
+    pub schema_version: u8,
+    /// Optional commitment hash algorithm for V2 seals.
+    pub hash_algorithm: Option<HashAlgorithmId>,
     pub input: String,
     pub key_path: String,
     pub output: Option<String>,

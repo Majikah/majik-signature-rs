@@ -336,11 +336,6 @@ impl MajikSignatureEmbedV2 {
         key: &MajikKey,
         algorithms: &[String],
     ) -> MajikSignatureResult<ExpectedSignerV2> {
-        if key.is_locked() {
-            return Err(MajikSignatureError::key(
-                "MajikKey is locked. Call unlock() before reading public key material.",
-            ));
-        }
         let mut keys = Vec::with_capacity(algorithms.len());
         for algorithm in algorithms {
             let info = SignatureHandlerRegistry::require(algorithm)?;
