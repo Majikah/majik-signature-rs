@@ -54,11 +54,11 @@ function run(name, args, options = {}) {
     }
     const diagnostics = [result.stderr, result.stdout]
       .filter(Boolean)
-      .join("\\n")
+      .join("\n")
       .trim()
       .slice(-3000);
     throw new Error(
-      `${stage} failed (${cause}).${diagnostics ? `\\n--- command diagnostics (last 3000 chars) ---\\n${diagnostics}` : ""}`,
+      `${stage} failed (${cause}).${diagnostics ? `\n--- command diagnostics (last 3000 chars) ---\n${diagnostics}` : ""}`,
     );
   }
   return result.stdout;
