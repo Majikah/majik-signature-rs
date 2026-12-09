@@ -144,7 +144,11 @@ struct InspectArgs {
 }
 
 fn selected_schema_version(v1: bool, v2: bool) -> u8 {
-    if v1 && !v2 { 1 } else { 2 }
+    if v1 && !v2 {
+        1
+    } else {
+        2
+    }
 }
 
 fn usage_fail(message: &str) -> ! {
@@ -158,9 +162,9 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
         usage_fail("--algorithm and --hash-algorithm require the v2 protocol.");
     }
     let hash_algorithm = a.hash_algorithm.as_deref().map(|value| {
-                crate::core::hash::HashAlgorithmId::parse(value)
-                    .unwrap_or_else(|error| usage_fail(&error.to_string()))
-            });
+        crate::core::hash::HashAlgorithmId::parse(value)
+            .unwrap_or_else(|error| usage_fail(&error.to_string()))
+    });
     if a.map && a.detached {
         usage_fail("--map and --detached cannot be combined.");
     }
