@@ -100,13 +100,7 @@ impl ProtocolHandler for MajikSignatureV2 {
         &self,
         input: ProtocolSignStreamInput<'_, '_, Self::SignOptions>,
     ) -> MajikSignatureResult<Self::Signature> {
-        MajikSignatureV2::sign_stream(
-            self,
-            input.reader,
-            input.key,
-            input.options,
-            input.streaming,
-        )
+        MajikSignatureV2::sign_stream(self, input.reader, input.key, input.options, input.streaming)
     }
 
     fn parse_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature> {
