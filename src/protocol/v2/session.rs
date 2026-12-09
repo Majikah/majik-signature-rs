@@ -20,9 +20,8 @@ use crate::protocol::v2::embed::{
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, IntegrityResultV2, MajikSignatureV2JSON, PolicyIntegrityV2,
-    SessionFileSignOptionsV2, SessionFileTsaVerificationResultV2, SessionFileVerificationResultV2,
-    SignOptionsV2, VerificationResultV2,
+    ExpectedSignerV2, IntegrityResultV2, MajikSignatureV2JSON, PolicyIntegrityV2, SessionFileSignOptionsV2,
+    SessionFileTsaVerificationResultV2, SessionFileVerificationResultV2, SignOptionsV2, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -73,10 +72,7 @@ pub struct SessionFileSignResultV2 {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MajikSignatureSessionV2;
 
-fn invalid_result(
-    record: &MajikSignatureV2JSON,
-    reason: impl Into<String>,
-) -> VerificationResultV2 {
+fn invalid_result(record: &MajikSignatureV2JSON, reason: impl Into<String>) -> VerificationResultV2 {
     VerificationResultV2 {
         valid: false,
         signer_id: Some(record.signer_id.clone()),
@@ -89,7 +85,10 @@ fn invalid_result(
     }
 }
 
-fn same_key_set(left: &[crate::protocol::v2::types::SignerKeyEntry], right: &[crate::protocol::v2::types::SignerKeyEntry]) -> bool {
+fn same_key_set(
+    left: &[crate::protocol::v2::types::SignerKeyEntry],
+    right: &[crate::protocol::v2::types::SignerKeyEntry],
+) -> bool {
     if left.len() != right.len() {
         return false;
     }
@@ -155,7 +154,9 @@ impl MajikSignatureSessionV2 {
                 valid: false,
                 session_context_valid: false,
                 signature: None,
-                reason: Some("Signed session context does not match the authoritative session context".into()),
+                reason: Some(
+                    "Signed session context does not match the authoritative session context".into(),
+                ),
             });
         }
 
@@ -196,24 +197,27 @@ impl MajikSignatureSessionV2 {
             policy: options.policy.clone(),
             expected_signers: options.expected_signers.clone(),
         };
-        let signed: SignFileDetachedV2Result = MajikSignatureEmbedV2::sign_file_detached(
-            file,
-            key,
-            Some(&embed_options),
-        )?;
+        let signed: SignFileDetachedV2Result =
+            MajikSignatureEmbedV2::sign_file_detached(file, key, Some(&embed_options))?;
 
         let signature = match options.tsa.as_ref() {
-            Some(timestamp) => signed.signature.with_tsa(timestamp.clone(), options.trusted_tsa_signer.as_ref())?,
+            Some(timestamp) => {
+                signed.signature.with_tsa(timestamp.clone(), options.trusted_tsa_signer.as_ref())?
+            }
             None => signed.signature,
         };
 
         let mut envelope_json = signed.envelope;
-        let signature_slot = envelope_json.signatures.iter_mut()
+        let signature_slot = envelope_json
+            .signatures
+            .iter_mut()
             .find(|entry| entry.signer_id == signature.signer_id())
-            .ok_or_else(|| MajikSignatureError::validation(
-                "Signed session participant is missing from its envelope",
-                Some("signatures"),
-            ))?;
+            .ok_or_else(|| {
+                MajikSignatureError::validation(
+                    "Signed session participant is missing from its envelope",
+                    Some("signatures"),
+                )
+            })?;
         *signature_slot = signature.to_json();
 
         let envelope = MajikSignatureEnvelopeV2::from_json(envelope_json)?;
@@ -246,29 +250,41 @@ impl MajikSignatureSessionV2 {
         let empty = signatures.is_empty();
         let versions = envelope_json.file_versions.as_deref().unwrap_or_default();
 
-        let latest_content_matches = versions.last().map(|latest| {
-            MajikHash::from_json(&latest.content_hash)
-                .map(|expected| MajikHash::digest(file, expected.alg()).equals(&expected))
-        }).transpose()?.unwrap_or(true);
-        let latest_revision_signed = versions.last().map(|latest| {
-            signatures.iter().any(|signature| {
-                signature.signer_id() == latest.created_by.as_deref().unwrap_or_default()
-                    && signature.to_json().timestamp == latest.timestamp
-                    && signature.content_hash().is_ok_and(|hash| {
-                        MajikHash::from_json(&latest.content_hash).is_ok_and(|latest_hash| hash.equals(&latest_hash))
-                    })
+        let latest_content_matches = versions
+            .last()
+            .map(|latest| {
+                MajikHash::from_json(&latest.content_hash)
+                    .map(|expected| MajikHash::digest(file, expected.alg()).equals(&expected))
             })
-        }).unwrap_or(true);
+            .transpose()?
+            .unwrap_or(true);
+        let latest_revision_signed = versions
+            .last()
+            .map(|latest| {
+                signatures.iter().any(|signature| {
+                    signature.signer_id() == latest.created_by.as_deref().unwrap_or_default()
+                        && signature.to_json().timestamp == latest.timestamp
+                        && signature.content_hash().is_ok_and(|hash| {
+                            MajikHash::from_json(&latest.content_hash)
+                                .is_ok_and(|latest_hash| hash.equals(&latest_hash))
+                        })
+                })
+            })
+            .unwrap_or(true);
 
-        let contexts = signatures.iter().filter_map(|signature| {
-            options.expected_session_contexts.get(signature.signer_id())
-        }).collect::<Vec<_>>();
+        let contexts = signatures
+            .iter()
+            .filter_map(|signature| options.expected_session_contexts.get(signature.signer_id()))
+            .collect::<Vec<_>>();
         let scope_reason = if contexts.len() != signatures.len() {
             None
         } else {
-            let session_ids = contexts.iter().map(|context| context.session_id.as_str()).collect::<HashSet<_>>();
-            let policy_hashes = contexts.iter().map(|context| context.policy_hash.as_str()).collect::<HashSet<_>>();
-            let challenge_ids = contexts.iter().map(|context| context.challenge_id.as_str()).collect::<Vec<_>>();
+            let session_ids =
+                contexts.iter().map(|context| context.session_id.as_str()).collect::<HashSet<_>>();
+            let policy_hashes =
+                contexts.iter().map(|context| context.policy_hash.as_str()).collect::<HashSet<_>>();
+            let challenge_ids =
+                contexts.iter().map(|context| context.challenge_id.as_str()).collect::<Vec<_>>();
             if session_ids.len() != 1 {
                 Some("All participant signatures must belong to the same SignRoom session")
             } else if policy_hashes.len() != 1 {
@@ -284,17 +300,20 @@ impl MajikSignatureSessionV2 {
         for signature in signatures {
             let record = signature.to_json();
             let Some(trusted_signer) = options.expected_signer_public_keys.get(signature.signer_id()) else {
-                results.push(invalid_result(&record, format!(
-                    "No trusted public keys were supplied for signer {}",
-                    signature.signer_id()
-                )));
+                results.push(invalid_result(
+                    &record,
+                    format!("No trusted public keys were supplied for signer {}", signature.signer_id()),
+                ));
                 continue;
             };
             let Some(context) = options.expected_session_contexts.get(signature.signer_id()) else {
-                results.push(invalid_result(&record, format!(
-                    "No authoritative session context was supplied for signer {}",
-                    signature.signer_id()
-                )));
+                results.push(invalid_result(
+                    &record,
+                    format!(
+                        "No authoritative session context was supplied for signer {}",
+                        signature.signer_id()
+                    ),
+                ));
                 continue;
             };
             if let Some(reason) = scope_reason {
@@ -304,17 +323,22 @@ impl MajikSignatureSessionV2 {
 
             let expected_context = match build_session_context_hash_v2(
                 context,
-                record.session_context_hash.as_ref()
+                record
+                    .session_context_hash
+                    .as_ref()
                     .and_then(|hash| HashAlgorithmId::parse(&hash.alg).ok())
                     .or(Some(HashAlgorithmId::Sha256)),
             ) {
                 Ok(hash) => hash,
                 Err(error) => {
-                    results.push(invalid_result(&record, format!("Invalid expected session context: {error}")));
+                    results
+                        .push(invalid_result(&record, format!("Invalid expected session context: {error}")));
                     continue;
                 }
             };
-            let session_context_matches = record.session_context_hash.as_ref()
+            let session_context_matches = record
+                .session_context_hash
+                .as_ref()
                 .and_then(|hash| MajikHash::from_json(hash).ok())
                 .is_some_and(|hash| hash.equals(&expected_context));
             if !session_context_matches {
@@ -326,12 +350,17 @@ impl MajikSignatureSessionV2 {
             }
 
             if let Some(policy) = envelope_json.policy.as_ref() {
-                if let crate::protocol::v2::types::EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
+                if let crate::protocol::v2::types::EnvelopeSignerRuleV2::Allowlist { allowed_signers } =
+                    &policy.signers
+                {
                     let allowed = allowed_signers.iter().any(|entry| {
                         entry.signer_id == signature.signer_id() && same_key_set(&entry.keys, &record.keys)
                     });
                     if !allowed {
-                        results.push(invalid_result(&record, "Signer is not authorized by the v2 envelope allowlist"));
+                        results.push(invalid_result(
+                            &record,
+                            "Signer is not authorized by the v2 envelope allowlist",
+                        ));
                         continue;
                     }
                 }
@@ -366,7 +395,8 @@ impl MajikSignatureSessionV2 {
                     present: false,
                     valid: !required,
                     trusted: false,
-                    reason: required.then(|| "A TSA attestation is required for this participant".to_string()),
+                    reason: required
+                        .then(|| "A TSA attestation is required for this participant".to_string()),
                 });
                 continue;
             }
@@ -407,12 +437,21 @@ impl MajikSignatureSessionV2 {
         } else if !latest_revision_signed {
             Some("The latest v2 FileVersion is not signed by its recorded creator".to_string())
         } else {
-            results.iter().find(|result| !result.valid).and_then(|result| result.reason.clone())
+            results
+                .iter()
+                .find(|result| !result.valid)
+                .and_then(|result| result.reason.clone())
                 .or_else(|| policy_integrity.reason.clone())
                 .or_else(|| version_chain_integrity.reason.clone())
                 .or_else(|| seal_integrity.reason.clone())
-                .or_else(|| tsa_results.iter().find(|result| !result.valid).and_then(|result| result.reason.clone()))
-                .or_else(|| (!trusted_tsa_valid).then(|| "Every TSA attestation must verify against the trusted TSA public key".to_string()))
+                .or_else(|| {
+                    tsa_results.iter().find(|result| !result.valid).and_then(|result| result.reason.clone())
+                })
+                .or_else(|| {
+                    (!trusted_tsa_valid).then(|| {
+                        "Every TSA attestation must verify against the trusted TSA public key".to_string()
+                    })
+                })
         };
 
         Ok(SessionFileVerificationResultV2 {
