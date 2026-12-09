@@ -126,11 +126,7 @@ fn issuer_policy_requires_the_issuer_first_and_requires_its_policy_commitment() 
     let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
     let issuer_trust = trusted(&issuer, &issuer_algorithms);
     let participant_trust = trusted(&participant, &participant_algorithms);
-    let envelope = policy_envelope(
-        issuer_trust.clone(),
-        participant_trust,
-        issuer_algorithms.clone(),
-    );
+    let envelope = policy_envelope(issuer_trust.clone(), participant_trust, issuer_algorithms.clone());
 
     let participant_record = MajikSignatureRecordV2::sign(
         content,
