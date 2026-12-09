@@ -26,6 +26,10 @@ pub fn create_mjks_map_entry_v1(
     envelope: &MajikSignatureEnvelope,
     mime_type: Option<&str>,
 ) -> R<MjksMapEntry> {
+    if let Some(mime) = mime_type {
+        MajikSignatureValidator::validate_content_type(Some(mime))?;
+    }
+
     if envelope.signatures().is_empty() {
         return Err(MajikSignatureError::validation(
             "A MJKSMAP entry requires an envelope with signatures",
@@ -41,10 +45,6 @@ pub fn create_mjks_map_entry_v1(
                 Some("content"),
             ));
         }
-    }
-
-    if let Some(mime) = mime_type {
-        MajikSignatureValidator::validate_content_type(Some(mime))?;
     }
 
     let size = u64::try_from(content.len()).map_err(|_| {
