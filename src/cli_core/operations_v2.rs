@@ -16,15 +16,14 @@ use crate::core::hash::{HashAlgorithmId, MajikHash};
 use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::core::time::now_iso;
 use crate::protocol::v2::embed::{
-    EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileV2Options,
-    VerifyFileV2Options, VerificationKeySourceV2,
+    EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileV2Options, VerificationKeySourceV2,
+    VerifyFileV2Options,
 };
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopeSignerRuleV2, ExpectedSignerV2, MajikTimestampV2,
-    MjksMapEntryV2,
+    EnvelopeAlgorithmRuleV2, EnvelopeSignerRuleV2, ExpectedSignerV2, MajikTimestampV2, MjksMapEntryV2,
 };
 
 type R<T> = CliOutcome<T>;
@@ -50,9 +49,10 @@ fn path_s(path: &Path) -> String {
 }
 
 fn algorithms(options: &SignCliOptions) -> Vec<String> {
-    options.algorithms.clone().unwrap_or_else(|| {
-        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect()
-    })
+    options
+        .algorithms
+        .clone()
+        .unwrap_or_else(|| DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect())
 }
 
 fn expected_signer_from_key(key: &MajikKey, ids: &[String]) -> R<ExpectedSignerV2> {
@@ -89,8 +89,8 @@ fn load_tsa_token(path: Option<&str>) -> R<Option<MajikTimestampV2>> {
     let path = resolve_cli_path(path);
     let value: Value = read_json_file(&path)?;
     if value.get("version").and_then(Value::as_u64) == Some(1) {
-        let legacy: crate::protocol::v1::types::MajikTimestamp =
-            serde_json::from_value(value).map_err(|error| err(format!("Invalid legacy TSA token: {error}")))?;
+        let legacy: crate::protocol::v1::types::MajikTimestamp = serde_json::from_value(value)
+            .map_err(|error| err(format!("Invalid legacy TSA token: {error}")))?;
         return MajikSignatureRecordV2::from_legacy_tsa(&legacy)
             .map(Some)
             .map_err(|error| err(format!("Invalid legacy TSA token: {error}")));
@@ -107,7 +107,8 @@ fn attach_tsa(
 ) -> R<(MajikSignatureEnvelopeV2, MajikSignatureRecordV2)> {
     let attested = signature.with_tsa(timestamp.clone(), None)?;
     let mut json = envelope.to_json();
-    let Some(slot) = json.signatures.iter_mut().find(|record| record.signer_id == attested.signer_id()) else {
+    let Some(slot) = json.signatures.iter_mut().find(|record| record.signer_id == attested.signer_id())
+    else {
         return Err(err("The signer record to receive the TSA token is missing from the envelope."));
     };
     *slot = attested.to_json();
@@ -158,11 +159,13 @@ fn sign_one_embedded(
         )?;
         output = sealed.0;
         envelope = sealed.1;
-        seal = envelope.seal.as_ref().map(|value| json!({
-            "sealHash": value.hash,
-            "sealTimestamp": value.timestamp,
-            "sealedBy": value.sealed_by,
-        }));
+        seal = envelope.seal.as_ref().map(|value| {
+            json!({
+                "sealHash": value.hash,
+                "sealTimestamp": value.timestamp,
+                "sealedBy": value.sealed_by,
+            })
+        });
     }
 
     let output_path = options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| input.to_path_buf());
@@ -207,10 +210,18 @@ fn sign_one_detached(
         signature = attached.1;
     }
     if options.seal {
-        envelope = envelope.with_seal(&key.fingerprint(), &effective_seal_timestamp(options.timestamp.as_deref()), options.hash_algorithm)?;
+        envelope = envelope.with_seal(
+            &key.fingerprint(),
+            &effective_seal_timestamp(options.timestamp.as_deref()),
+            options.hash_algorithm,
+        )?;
     }
 
-    let output_path = options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| output_path_for_detached_file(input));
+    let output_path = options
+        .output
+        .as_deref()
+        .map(resolve_cli_path)
+        .unwrap_or_else(|| output_path_for_detached_file(input));
     let output_bytes = envelope.to_mjksig_bytes()?;
     write_bytes(&output_path, &output_bytes, options.overwrite)?;
     Ok(result(
@@ -239,7 +250,8 @@ fn sign_folder_embedded(
     expected_signers: Option<Vec<ExpectedSignerV2>>,
 ) -> R<CliResult> {
     let files = read_folder_files(input_dir)?;
-    let output_dir = options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| input_dir.to_path_buf());
+    let output_dir =
+        options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| input_dir.to_path_buf());
     if output_dir != input_dir {
         super::operations::assert_not_inside_input(input_dir, &output_dir)?;
     }
@@ -260,9 +272,14 @@ fn sign_folder_embedded(
                     Some(&file.mime_type),
                     false,
                     options.hash_algorithm,
-                )?.0;
+                )?
+                .0;
             }
-            write_bytes(&output_dir.join(&file.relative_path), &output, options.overwrite || output_dir == input_dir)
+            write_bytes(
+                &output_dir.join(&file.relative_path),
+                &output,
+                options.overwrite || output_dir == input_dir,
+            )
         })();
         if let Err(error) = attempt {
             eprintln!("    ✘ {error}");
@@ -283,7 +300,11 @@ fn sign_folder_embedded(
             "sealed": options.seal, "algorithms": algorithms(options),
         }),
         failures.is_empty(),
-        if failures.is_empty() { "V2 folder signing completed successfully." } else { "V2 folder signing completed with failures." },
+        if failures.is_empty() {
+            "V2 folder signing completed successfully."
+        } else {
+            "V2 folder signing completed with failures."
+        },
     ))
 }
 
@@ -294,7 +315,8 @@ fn sign_folder_detached(
     expected_signers: Option<Vec<ExpectedSignerV2>>,
 ) -> R<CliResult> {
     let files = read_folder_files(input_dir)?;
-    let output_dir = options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| input_dir.to_path_buf());
+    let output_dir =
+        options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| input_dir.to_path_buf());
     if output_dir != input_dir {
         super::operations::assert_not_inside_input(input_dir, &output_dir)?;
     }
@@ -308,7 +330,11 @@ fn sign_folder_detached(
             let signed = MajikSignatureEmbedV2::sign_file_detached(&file.bytes, key, Some(&signing_options))?;
             let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope)?;
             if options.seal {
-                envelope = envelope.with_seal(&key.fingerprint(), &effective_seal_timestamp(options.timestamp.as_deref()), options.hash_algorithm)?;
+                envelope = envelope.with_seal(
+                    &key.fingerprint(),
+                    &effective_seal_timestamp(options.timestamp.as_deref()),
+                    options.hash_algorithm,
+                )?;
             }
             let output_path = output_dir.join(format!("{}.mjksig", file.relative_path));
             write_bytes(&output_path, &envelope.to_mjksig_bytes()?, options.overwrite)
@@ -331,13 +357,26 @@ fn sign_folder_detached(
             "algorithms": algorithms(options),
         }),
         failures.is_empty(),
-        if failures.is_empty() { "V2 detached folder signing completed successfully." } else { "V2 detached folder signing completed with failures." },
+        if failures.is_empty() {
+            "V2 detached folder signing completed successfully."
+        } else {
+            "V2 detached folder signing completed with failures."
+        },
     ))
 }
 
-fn write_map_bundle(files: &[FolderFile], map_path: &Path, map_bytes: &[u8], output: &Path, overwrite: bool) -> R<()> {
+fn write_map_bundle(
+    files: &[FolderFile],
+    map_path: &Path,
+    map_bytes: &[u8],
+    output: &Path,
+    overwrite: bool,
+) -> R<()> {
     if !overwrite && output.exists() {
-        return Err(err(format!("Output already exists: \"{}\". Use --overwrite to replace it.", output.display())));
+        return Err(err(format!(
+            "Output already exists: \"{}\". Use --overwrite to replace it.",
+            output.display()
+        )));
     }
     let mut cursor = std::io::Cursor::new(Vec::new());
     {
@@ -378,7 +417,11 @@ fn sign_folder_map(
             let signed = MajikSignatureEmbedV2::sign_file_detached(&file.bytes, key, Some(&signing_options))?;
             let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope)?;
             if options.seal {
-                envelope = envelope.with_seal(&key.fingerprint(), &effective_seal_timestamp(options.timestamp.as_deref()), options.hash_algorithm)?;
+                envelope = envelope.with_seal(
+                    &key.fingerprint(),
+                    &effective_seal_timestamp(options.timestamp.as_deref()),
+                    options.hash_algorithm,
+                )?;
             }
             let entry = crate::utils::create_mjks_map_entry_v2(
                 &file.relative_path,
@@ -399,13 +442,16 @@ fn sign_folder_map(
     }
 
     let map_bytes = map.to_mjksmap_bytes()?;
-    let map_path = options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| output_path_for_map(input_dir));
+    let map_path =
+        options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| output_path_for_map(input_dir));
     write_bytes(&map_path, &map_bytes, options.overwrite)?;
     let bundle_path = if options.bundle {
         let path = output_path_for_map_bundle(input_dir, &map_path);
         write_map_bundle(&files, &map_path, &map_bytes, &path, options.overwrite)?;
         Some(path)
-    } else { None };
+    } else {
+        None
+    };
 
     Ok(result(
         "sign",
@@ -417,16 +463,19 @@ fn sign_folder_map(
             "sealed": options.seal,
         }),
         failures.is_empty(),
-        if failures.is_empty() { "V2 MJKSMAP created successfully." } else { "V2 MJKSMAP created with failures." },
+        if failures.is_empty() {
+            "V2 MJKSMAP created successfully."
+        } else {
+            "V2 MJKSMAP created with failures."
+        },
     ))
 }
 
-fn cosign_folder_map(
-    input_dir: &Path,
-    options: &SignCliOptions,
-    key: &MajikKey,
-) -> R<CliResult> {
-    let map_path = options.cosign_map_path.as_deref().ok_or_else(|| err("An existing map path is required for cosign mode."))?;
+fn cosign_folder_map(input_dir: &Path, options: &SignCliOptions, key: &MajikKey) -> R<CliResult> {
+    let map_path = options
+        .cosign_map_path
+        .as_deref()
+        .ok_or_else(|| err("An existing map path is required for cosign mode."))?;
     let map_path = resolve_cli_path(map_path);
     let files = read_folder_files(input_dir)?;
     let mut map = MajikSignatureMapV2::from_mjksmap(&read_bytes(&map_path)?)?;
@@ -438,9 +487,12 @@ fn cosign_folder_map(
         eprintln!("[{}/{}] Cosigning {}", index + 1, files.len(), file.relative_path);
         let attempt = (|| -> R<()> {
             let resolved = map.resolve(&file.relative_path, &file.bytes)?;
-            let entry = resolved.entry.ok_or_else(|| err("File is not present in the supplied V2 .mjksmap."))?;
+            let entry =
+                resolved.entry.ok_or_else(|| err("File is not present in the supplied V2 .mjksmap."))?;
             if resolved.hash_matches != Some(true) {
-                return Err(err("File content does not match the hash recorded in the supplied V2 .mjksmap."));
+                return Err(err(
+                    "File content does not match the hash recorded in the supplied V2 .mjksmap.",
+                ));
             }
             let mime = entry.mime_type.clone().unwrap_or_else(|| file.mime_type.clone());
             let signing_options = SignFileV2Options {
@@ -450,7 +502,11 @@ fn cosign_folder_map(
             let signed = MajikSignatureEmbedV2::sign_file_detached(&file.bytes, key, Some(&signing_options))?;
             let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope)?;
             if options.seal {
-                envelope = envelope.with_seal(&key.fingerprint(), &effective_seal_timestamp(options.timestamp.as_deref()), options.hash_algorithm)?;
+                envelope = envelope.with_seal(
+                    &key.fingerprint(),
+                    &effective_seal_timestamp(options.timestamp.as_deref()),
+                    options.hash_algorithm,
+                )?;
             }
             let updated_entry = MjksMapEntryV2 { envelope: envelope.to_json(), ..entry };
             map = map.with_entry(updated_entry)?;
@@ -473,7 +529,9 @@ fn cosign_folder_map(
         let path = output_path_for_map_bundle(input_dir, &output_map_path);
         write_map_bundle(&files, &output_map_path, &bytes, &path, options.overwrite)?;
         Some(path)
-    } else { None };
+    } else {
+        None
+    };
     Ok(result(
         "sign",
         json!({
@@ -484,7 +542,11 @@ fn cosign_folder_map(
             "sealed": options.seal,
         }),
         failures.is_empty(),
-        if failures.is_empty() { "V2 MJKSMAP cosigning completed successfully." } else { "V2 MJKSMAP cosigning completed with failures." },
+        if failures.is_empty() {
+            "V2 MJKSMAP cosigning completed successfully."
+        } else {
+            "V2 MJKSMAP cosigning completed with failures."
+        },
     ))
 }
 
@@ -510,12 +572,20 @@ pub fn run_sign(options: &SignCliOptions) -> R<CliResult> {
                 return Err(err("V2 --tsa-token is supported only for one detached file."));
             }
             load_tsa_token(options.tsa_token_path.as_deref())?
-        } else { None };
+        } else {
+            None
+        };
         match (kind, options.mode) {
             (PathKind::File, SignMode::Embedded) => sign_one_embedded(&input, options, &key, expected),
-            (PathKind::File, SignMode::Detached) => sign_one_detached(&input, options, &key, expected, tsa.as_ref()),
-            (PathKind::Directory, SignMode::Embedded) => sign_folder_embedded(&input, options, &key, expected),
-            (PathKind::Directory, SignMode::Detached) => sign_folder_detached(&input, options, &key, expected),
+            (PathKind::File, SignMode::Detached) => {
+                sign_one_detached(&input, options, &key, expected, tsa.as_ref())
+            }
+            (PathKind::Directory, SignMode::Embedded) => {
+                sign_folder_embedded(&input, options, &key, expected)
+            }
+            (PathKind::Directory, SignMode::Detached) => {
+                sign_folder_detached(&input, options, &key, expected)
+            }
             (PathKind::Directory, SignMode::Map) => sign_folder_map(&input, options, &key, expected),
             (PathKind::Directory, SignMode::CosignMap) => cosign_folder_map(&input, options, &key),
             _ => Err(err("Unsupported V2 input/mode combination.")),
@@ -526,17 +596,26 @@ pub fn run_sign(options: &SignCliOptions) -> R<CliResult> {
 }
 
 fn order_result(envelope: &MajikSignatureEnvelopeV2, wanted: &[String], strict: bool) -> Option<Value> {
-    if wanted.is_empty() { return None; }
+    if wanted.is_empty() {
+        return None;
+    }
     let mut chronology = envelope.to_json().signatures;
-    chronology.sort_by(|left, right| left.timestamp.cmp(&right.timestamp).then(left.signer_id.cmp(&right.signer_id)));
+    chronology.sort_by(|left, right| {
+        left.timestamp.cmp(&right.timestamp).then(left.signer_id.cmp(&right.signer_id))
+    });
     let ids = chronology.into_iter().map(|record| record.signer_id).collect::<Vec<_>>();
-    let actual = if strict { ids.clone() } else { ids.iter().filter(|id| wanted.contains(id)).cloned().collect() };
-    let expected = if strict { wanted.to_vec() } else { wanted.iter().filter(|id| ids.contains(id)).cloned().collect() };
+    let actual =
+        if strict { ids.clone() } else { ids.iter().filter(|id| wanted.contains(id)).cloned().collect() };
+    let expected =
+        if strict { wanted.to_vec() } else { wanted.iter().filter(|id| ids.contains(id)).cloned().collect() };
     let valid = expected == actual;
     Some(json!({ "valid": valid, "expected": expected, "actual": actual }))
 }
 
-fn trusted_signer_for_envelope(envelope: &MajikSignatureEnvelopeV2, key: &MajikKey) -> R<Option<ExpectedSignerV2>> {
+fn trusted_signer_for_envelope(
+    envelope: &MajikSignatureEnvelopeV2,
+    key: &MajikKey,
+) -> R<Option<ExpectedSignerV2>> {
     let json = envelope.to_json();
     let Some(record) = json.signatures.iter().find(|record| record.signer_id == key.fingerprint()) else {
         return Ok(None);
@@ -553,32 +632,49 @@ fn verification_results_json(file: &FileVerificationV2) -> Vec<Value> {
     })).collect()
 }
 
-fn verify_one_file(input: &Path, detached: Option<&Path>, order: &[String], strict: bool, trusted: Option<&MajikKey>) -> R<CliResult> {
+fn verify_one_file(
+    input: &Path,
+    detached: Option<&Path>,
+    order: &[String],
+    strict: bool,
+    trusted: Option<&MajikKey>,
+) -> R<CliResult> {
     let bytes = read_bytes(input)?;
     let mime = mime_type_for_path(input);
     let envelope = if let Some(path) = detached {
         MajikSignatureEnvelopeV2::from_mjksig(&read_bytes(path)?)?
     } else {
         let Some((json, _, _)) = MajikSignatureEmbedV2::extract_envelope(&bytes, Some(&mime), false)? else {
-            return Ok(result("verify", json!({
-                "input": path_s(input), "schemaVersion": 2, "verdict": "unsigned",
-                "signatures": [], "reason": "No embedded v2 or migrated signature envelope was found.",
-            }), false, "File is unsigned."));
+            return Ok(result(
+                "verify",
+                json!({
+                    "input": path_s(input), "schemaVersion": 2, "verdict": "unsigned",
+                    "signatures": [], "reason": "No embedded v2 or migrated signature envelope was found.",
+                }),
+                false,
+                "File is unsigned.",
+            ));
         };
         MajikSignatureEnvelopeV2::from_json(json)?
     };
     if envelope.signatures().is_empty() {
-        return Ok(result("verify", json!({
-            "input": path_s(input), "schemaVersion": 2, "verdict": "unsigned",
-            "signatures": [], "reason": "Envelope contains no signatures.",
-        }), false, "Envelope contains no signatures."));
+        return Ok(result(
+            "verify",
+            json!({
+                "input": path_s(input), "schemaVersion": 2, "verdict": "unsigned",
+                "signatures": [], "reason": "Envelope contains no signatures.",
+            }),
+            false,
+            "Envelope contains no signatures.",
+        ));
     }
 
     let expected = if let Some(key) = trusted {
-        Some(vec![trusted_signer_for_envelope(&envelope, key)?.ok_or_else(|| err(
-            "The supplied trusted key does not identify a signer in the envelope."
-        ))?])
-    } else { None };
+        Some(vec![trusted_signer_for_envelope(&envelope, key)?
+            .ok_or_else(|| err("The supplied trusted key does not identify a signer in the envelope."))?])
+    } else {
+        None
+    };
     let opts = VerifyFileV2Options {
         expected_signers: expected,
         allow_embedded_signers: trusted.is_some(),
@@ -587,19 +683,26 @@ fn verify_one_file(input: &Path, detached: Option<&Path>, order: &[String], stri
     };
     let verification = if detached.is_some() {
         MajikSignatureEmbedV2::verify_file_detached(
-            &bytes, &EnvelopeInputV2::Envelope(Box::new(envelope.clone())), Some(&opts)
+            &bytes,
+            &EnvelopeInputV2::Envelope(Box::new(envelope.clone())),
+            Some(&opts),
         )?
     } else {
         MajikSignatureEmbedV2::verify_file(&bytes, Some(&opts))?
     };
     let order = order_result(&envelope, order, strict);
-    let order_ok = order.as_ref().and_then(|value| value.get("valid")).and_then(Value::as_bool).unwrap_or(true);
+    let order_ok =
+        order.as_ref().and_then(|value| value.get("valid")).and_then(Value::as_bool).unwrap_or(true);
     let identity_trusted = !verification.results.is_empty()
         && verification.results.iter().all(|entry| entry.key_source == VerificationKeySourceV2::Caller);
     let valid = verification.valid && order_ok;
-    let reason = if !verification.valid { verification.reason.clone() }
-        else if !order_ok { Some("Signing order does not match the requested order.".to_string()) }
-        else { None };
+    let reason = if !verification.valid {
+        verification.reason.clone()
+    } else if !order_ok {
+        Some("Signing order does not match the requested order.".to_string())
+    } else {
+        None
+    };
     Ok(result(
         "verify",
         json!({
@@ -629,7 +732,13 @@ fn verify_one_file(input: &Path, detached: Option<&Path>, order: &[String], stri
     ))
 }
 
-fn verify_map_folder(input_dir: &Path, map_path: &Path, order: &[String], strict: bool, trusted: Option<&MajikKey>) -> R<CliResult> {
+fn verify_map_folder(
+    input_dir: &Path,
+    map_path: &Path,
+    order: &[String],
+    strict: bool,
+    trusted: Option<&MajikKey>,
+) -> R<CliResult> {
     let files = read_folder_files(input_dir)?;
     let map = MajikSignatureMapV2::from_mjksmap(&read_bytes(map_path)?)?;
     let mut accounted = HashSet::new();
@@ -654,7 +763,9 @@ fn verify_map_folder(input_dir: &Path, map_path: &Path, order: &[String], strict
                     continue;
                 }
             }
-        } else { None };
+        } else {
+            None
+        };
         let opts = VerifyFileV2Options {
             expected_signers: expected,
             allow_embedded_signers: trusted.is_some(),
@@ -662,7 +773,9 @@ fn verify_map_folder(input_dir: &Path, map_path: &Path, order: &[String], strict
             ..Default::default()
         };
         let verification = MajikSignatureEmbedV2::verify_file_detached(
-            &file.bytes, &EnvelopeInputV2::Envelope(Box::new(envelope.clone())), Some(&opts)
+            &file.bytes,
+            &EnvelopeInputV2::Envelope(Box::new(envelope.clone())),
+            Some(&opts),
         )?;
         let order = order_result(&envelope, order, strict);
         let order_ok = order.as_ref().and_then(|v| v.get("valid")).and_then(Value::as_bool).unwrap_or(true);
@@ -678,15 +791,21 @@ fn verify_map_folder(input_dir: &Path, map_path: &Path, order: &[String], strict
             "reason": if valid { None } else { verification.reason.or_else(|| Some("V2 signing order or cryptographic verification failed.".into())) },
         }));
     }
-    let missing = map.entries().iter().map(|entry| entry.path.clone()).filter(|path| !accounted.contains(path)).collect::<Vec<_>>();
+    let missing = map
+        .entries()
+        .iter()
+        .map(|entry| entry.path.clone())
+        .filter(|path| !accounted.contains(path))
+        .collect::<Vec<_>>();
     for path in &missing {
         results.push(json!({"path": path, "status": "not_in_map", "reason": "The map contains this path, but the file was not supplied for verification."}));
     }
     let valid = results.iter().all(|value| value.get("status").and_then(Value::as_str) == Some("verified"));
-    let trusted_all = !results.is_empty() && results.iter().all(|value| {
-        value.get("status").and_then(Value::as_str) == Some("verified")
-            && value.get("trusted").and_then(Value::as_bool) == Some(true)
-    });
+    let trusted_all = !results.is_empty()
+        && results.iter().all(|value| {
+            value.get("status").and_then(Value::as_str) == Some("verified")
+                && value.get("trusted").and_then(Value::as_bool) == Some(true)
+        });
     Ok(result(
         "verify",
         json!({
@@ -695,9 +814,13 @@ fn verify_map_folder(input_dir: &Path, map_path: &Path, order: &[String], strict
             "trusted": trusted_all, "files": results, "missing": missing, "entries": map.size(),
         }),
         valid,
-        if valid && trusted_all { "V2 MJKSMAP verification passed with trusted signer keys." }
-        else if valid { "V2 MJKSMAP verification passed; one or more signer identities rely on embedded keys." }
-        else { "V2 MJKSMAP verification failed." },
+        if valid && trusted_all {
+            "V2 MJKSMAP verification passed with trusted signer keys."
+        } else if valid {
+            "V2 MJKSMAP verification passed; one or more signer identities rely on embedded keys."
+        } else {
+            "V2 MJKSMAP verification failed."
+        },
     ))
 }
 
@@ -710,33 +833,62 @@ pub fn run_verify(options: &VerifyCliOptions) -> R<CliResult> {
     };
     let outcome = (|| -> R<CliResult> {
         if let Some(map_path) = options.map_path.as_deref() {
-            if kind != PathKind::Directory { return Err(err("--map verification requires a directory input.")); }
-            if options.detached_path.is_some() { return Err(err("--map and --detached cannot be combined.")); }
-            return verify_map_folder(&input, &resolve_cli_path(map_path), &options.order, options.strict, trusted.as_ref());
+            if kind != PathKind::Directory {
+                return Err(err("--map verification requires a directory input."));
+            }
+            if options.detached_path.is_some() {
+                return Err(err("--map and --detached cannot be combined."));
+            }
+            return verify_map_folder(
+                &input,
+                &resolve_cli_path(map_path),
+                &options.order,
+                options.strict,
+                trusted.as_ref(),
+            );
         }
-        if kind != PathKind::File { return Err(err("V2 embedded verification requires one file. Use --map for folder verification.")); }
+        if kind != PathKind::File {
+            return Err(err(
+                "V2 embedded verification requires one file. Use --map for folder verification.",
+            ));
+        }
         let detached = options.detached_path.as_deref().map(resolve_cli_path);
         verify_one_file(&input, detached.as_deref(), &options.order, options.strict, trusted.as_ref())
     })();
-    if let Some(key) = trusted.as_mut() { lock_key(key); }
+    if let Some(key) = trusted.as_mut() {
+        lock_key(key);
+    }
     outcome
 }
 
 pub fn run_seal(options: &SealCliOptions) -> R<CliResult> {
     let input = resolve_cli_path(&options.input);
-    if get_path_kind(&input)? != PathKind::File { return Err(err("Sealing requires a single file.")); }
+    if get_path_kind(&input)? != PathKind::File {
+        return Err(err("Sealing requires a single file."));
+    }
     let mut key = load_signing_key(&options.key_path)?;
     let outcome = (|| -> R<CliResult> {
         let output = options.output.as_deref().map(resolve_cli_path).unwrap_or_else(|| input.clone());
-        let (bytes, envelope_json, detached) = if input.extension().and_then(|value| value.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("mjksig")) {
-            let envelope = MajikSignatureEnvelopeV2::from_mjksig(&read_bytes(&input)?)?
-                .with_seal(&key.fingerprint(), &effective_seal_timestamp(options.timestamp.as_deref()), options.hash_algorithm)?;
+        let (bytes, envelope_json, detached) = if input
+            .extension()
+            .and_then(|value| value.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mjksig"))
+        {
+            let envelope = MajikSignatureEnvelopeV2::from_mjksig(&read_bytes(&input)?)?.with_seal(
+                &key.fingerprint(),
+                &effective_seal_timestamp(options.timestamp.as_deref()),
+                options.hash_algorithm,
+            )?;
             (envelope.to_mjksig_bytes()?, envelope.to_json(), true)
         } else {
             let source = read_bytes(&input)?;
             let sealed = MajikSignatureEmbedV2::seal_file(
-                &source, &key.fingerprint(), options.timestamp.as_deref(),
-                Some(&mime_type_for_path(&input)), false, options.hash_algorithm
+                &source,
+                &key.fingerprint(),
+                options.timestamp.as_deref(),
+                Some(&mime_type_for_path(&input)),
+                false,
+                options.hash_algorithm,
             )?;
             (sealed.0, sealed.1, false)
         };
@@ -751,7 +903,11 @@ pub fn run_seal(options: &SealCliOptions) -> R<CliResult> {
                 "sealHash": seal.map(|value| value.hash.clone()),
             }),
             true,
-            if detached { "Detached V2 envelope sealed successfully." } else { "Embedded V2 envelope sealed successfully." },
+            if detached {
+                "Detached V2 envelope sealed successfully."
+            } else {
+                "Embedded V2 envelope sealed successfully."
+            },
         ))
     })();
     lock_key(&mut key);
@@ -760,45 +916,76 @@ pub fn run_seal(options: &SealCliOptions) -> R<CliResult> {
 
 pub fn run_can_sign(options: &CanSignCliOptions) -> R<CliResult> {
     let input = resolve_cli_path(&options.input);
-    if get_path_kind(&input)? != PathKind::File { return Err(err("can-sign requires a single file.")); }
+    if get_path_kind(&input)? != PathKind::File {
+        return Err(err("can-sign requires a single file."));
+    }
     let mut key = load_signing_key(&options.key_path)?;
     let outcome = (|| -> R<CliResult> {
         let bytes = read_bytes(&input)?;
         let mime = mime_type_for_path(&input);
         let extracted = MajikSignatureEmbedV2::extract_envelope(&bytes, Some(&mime), false)?;
         let Some((json_envelope, _, _)) = extracted else {
-            let selected: Vec<String> = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+            let selected: Vec<String> =
+                DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
             expected_signer_from_key(&key, &selected)?;
-            return Ok(result("can-sign", json!({"input": path_s(&input), "permitted": true}), true, "The unsigned file can be signed by this key."));
+            return Ok(result(
+                "can-sign",
+                json!({"input": path_s(&input), "permitted": true}),
+                true,
+                "The unsigned file can be signed by this key.",
+            ));
         };
         let envelope = MajikSignatureEnvelopeV2::from_json(json_envelope)?;
-        let denied = |reason: &str| Ok(result("can-sign", json!({"input": path_s(&input), "permitted": false, "reason": reason}), false, reason));
-        if envelope.is_sealed() { return denied("The envelope is sealed."); }
+        let denied = |reason: &str| {
+            Ok(result(
+                "can-sign",
+                json!({"input": path_s(&input), "permitted": false, "reason": reason}),
+                false,
+                reason,
+            ))
+        };
+        if envelope.is_sealed() {
+            return denied("The envelope is sealed.");
+        }
         let data = envelope.to_json();
         let Some(policy) = data.policy else {
-            let ids: Vec<String> = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+            let ids: Vec<String> =
+                DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
             expected_signer_from_key(&key, &ids)?;
-            return Ok(result("can-sign", json!({"input": path_s(&input), "permitted": true}), true, "The file can be signed by this key."));
+            return Ok(result(
+                "can-sign",
+                json!({"input": path_s(&input), "permitted": true}),
+                true,
+                "The file can be signed by this key.",
+            ));
         };
         let ids = match &policy.algorithms {
             EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => allowed_algorithms.clone(),
-            EnvelopeAlgorithmRuleV2::Issuer => {
-                data.signatures.iter().find(|signature| signature.signer_id == policy.issuer_signer_id)
-                    .map(|signature| signature.signatures.iter().map(|entry| entry.alg.clone()).collect())
-                    .unwrap_or_else(|| DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect())
+            EnvelopeAlgorithmRuleV2::Issuer => data
+                .signatures
+                .iter()
+                .find(|signature| signature.signer_id == policy.issuer_signer_id)
+                .map(|signature| signature.signatures.iter().map(|entry| entry.alg.clone()).collect())
+                .unwrap_or_else(|| {
+                    DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect()
+                }),
+            EnvelopeAlgorithmRuleV2::Open => {
+                DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect()
             }
-            EnvelopeAlgorithmRuleV2::Open => DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect(),
         };
         let actual = expected_signer_from_key(&key, &ids)?;
         if let EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
-            let Some(allowed) = allowed_signers.iter().find(|entry| entry.signer_id == actual.signer_id) else {
+            let Some(allowed) = allowed_signers.iter().find(|entry| entry.signer_id == actual.signer_id)
+            else {
                 return denied("The key is not present in the signer allowlist.");
             };
             let mut expected = allowed.keys.clone();
             let mut actual_keys = actual.keys.clone();
-            expected.sort_by(|a,b|a.id.cmp(&b.id));
-            actual_keys.sort_by(|a,b|a.id.cmp(&b.id));
-            if expected != actual_keys { return denied("The key's public key set does not match the allowlist."); }
+            expected.sort_by(|a, b| a.id.cmp(&b.id));
+            actual_keys.sort_by(|a, b| a.id.cmp(&b.id));
+            if expected != actual_keys {
+                return denied("The key's public key set does not match the allowlist.");
+            }
         }
         if policy.algorithms == EnvelopeAlgorithmRuleV2::Issuer
             && !data.signatures.iter().any(|signature| signature.signer_id == policy.issuer_signer_id)
@@ -806,7 +993,12 @@ pub fn run_can_sign(options: &CanSignCliOptions) -> R<CliResult> {
         {
             return denied("The envelope policy issuer must sign first.");
         }
-        Ok(result("can-sign", json!({"input": path_s(&input), "permitted": true}), true, "The file can be signed by this key."))
+        Ok(result(
+            "can-sign",
+            json!({"input": path_s(&input), "permitted": true}),
+            true,
+            "The file can be signed by this key.",
+        ))
     })();
     lock_key(&mut key);
     outcome
@@ -814,10 +1006,13 @@ pub fn run_can_sign(options: &CanSignCliOptions) -> R<CliResult> {
 
 pub fn run_inspect(options: &InspectCliOptions) -> R<CliResult> {
     let input = resolve_cli_path(&options.input);
-    if get_path_kind(&input)? != PathKind::File { return Err(err("inspect requires a single file.")); }
+    if get_path_kind(&input)? != PathKind::File {
+        return Err(err("inspect requires a single file."));
+    }
     let bytes = read_bytes(&input)?;
     let mime = mime_type_for_path(&input);
-    let extension = input.extension().and_then(|value| value.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let extension =
+        input.extension().and_then(|value| value.to_str()).unwrap_or_default().to_ascii_lowercase();
     if extension == "mjksmap" {
         let map = MajikSignatureMapV2::from_mjksmap(&bytes)?;
         return Ok(result(
@@ -844,6 +1039,10 @@ pub fn run_inspect(options: &InspectCliOptions) -> R<CliResult> {
             "sealed": envelope.as_ref().is_some_and(|env| env.is_sealed()),
         }),
         true,
-        if envelope.is_some() { "Signature envelope inspected successfully." } else { "The file does not contain a Majik Signature envelope." },
+        if envelope.is_some() {
+            "Signature envelope inspected successfully."
+        } else {
+            "The file does not contain a Majik Signature envelope."
+        },
     ))
 }

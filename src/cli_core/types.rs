@@ -1,7 +1,7 @@
 //! Port of `cli-core/types.ts`.
 
-use serde::Serialize;
 use crate::core::hash::HashAlgorithmId;
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

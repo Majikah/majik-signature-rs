@@ -154,7 +154,10 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
         usage_fail("--algorithm and --hash-algorithm require the v2 protocol.");
     }
     let hash_algorithm = match a.hash_algorithm.as_deref() {
-        Some(value) => Some(crate::core::hash::HashAlgorithmId::parse(value).unwrap_or_else(|error| usage_fail(&error.to_string()))),
+        Some(value) => Some(
+            crate::core::hash::HashAlgorithmId::parse(value)
+                .unwrap_or_else(|error| usage_fail(&error.to_string())),
+        ),
         None => None,
     };
     if a.map && a.detached {
@@ -185,7 +188,13 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
         SignMode::Embedded
     };
     SignCliOptions {
-        schema_version: if a.v1 { 1 } else if a.v2 { 2 } else { 2 },
+        schema_version: if a.v1 {
+            1
+        } else if a.v2 {
+            2
+        } else {
+            2
+        },
         algorithms: (!a.algorithm.is_empty()).then_some(a.algorithm),
         hash_algorithm,
         input: a.input,
@@ -238,7 +247,13 @@ pub fn run() {
         }
         Cmd::Verify(a) => {
             let o = VerifyCliOptions {
-                schema_version: if a.v1 { 1 } else if a.v2 { 2 } else { 2 },
+                schema_version: if a.v1 {
+                    1
+                } else if a.v2 {
+                    2
+                } else {
+                    2
+                },
                 input: a.input,
                 key_path: a.key,
                 detached_path: a.detached,
@@ -252,11 +267,20 @@ pub fn run() {
         }
         Cmd::Seal(a) => {
             let hash_algorithm = match a.hash_algorithm.as_deref() {
-                Some(value) => Some(crate::core::hash::HashAlgorithmId::parse(value).unwrap_or_else(|error| usage_fail(&error.to_string()))),
+                Some(value) => Some(
+                    crate::core::hash::HashAlgorithmId::parse(value)
+                        .unwrap_or_else(|error| usage_fail(&error.to_string())),
+                ),
                 None => None,
             };
             let o = SealCliOptions {
-                schema_version: if a.v1 { 1 } else if a.v2 { 2 } else { 2 },
+                schema_version: if a.v1 {
+                    1
+                } else if a.v2 {
+                    2
+                } else {
+                    2
+                },
                 hash_algorithm,
                 input: a.input,
                 key_path: a.key,
