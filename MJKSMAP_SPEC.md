@@ -4,8 +4,8 @@
 
 
 **Registered Media Type:** `application/vnd.majikah.mjksmap`
-**Status:** Container version 2 (CBOR); version 1 JSON remains readable
-**Manifest schema version:** `1` (`0x01`)
+**Status:** Container version 2 (CBOR); legacy JSON-v1 containers and prior schema-v1 CBOR manifests remain readable
+**Manifest schema version:** `2` current; `1` legacy compatibility
 **Format:** Self-identifying binary container carrying a CBOR-native manifest
 **Purpose:** Batch/folder/archive mapping of file paths to detached `MajikSignatureEnvelope` objects
 
@@ -23,7 +23,7 @@ A map stores one entry per signed file. Each entry contains:
 
 `MJKSMAP` is a **structural container and lookup manifest**. It does not create, alter, or verify the cryptographic signatures inside its entries. Signature verification is performed by the normal `MajikSignature` APIs using the envelope stored for the matched entry.
 
-The map may calculate SHA-256 hashes while resolving files by content. This hashing is used for integrity checking and lookup; the map does not perform asymmetric signing or signature verification itself.
+The map may calculate per-file content hashes while resolving files by content. The current logical schema-v2 manifest also carries a SHA3-512 hash over a canonical representation of the complete manifest (including its ordered entries and entry count). This detects changes when checked against the retained hash, but it is not an issuer signature or an authenticated proof of origin.
 
 ---
 
@@ -31,7 +31,7 @@ The map may calculate SHA-256 hashes while resolving files by content. This hash
 
 An `MJKSMAP` entry's embedded envelope cryptographically binds the signed file content through its `contentHash` and the signatures contained in that envelope.
 
-However, the `MJKSMAP` container itself does **not** cryptographically authenticate its own manifest structure.
+However, the `MJKSMAP` container itself does **not** cryptographically authenticate its own manifest structure. Schema-v2 manifests include an unkeyed SHA3-512 integrity hash over the canonical manifest payload. A verifier can detect modification when the stored digest is compared with a trusted or previously retained digest. An attacker who can replace both the manifest and its unkeyed hash can recompute the digest, so this field does not authenticate the issuer or establish manifest provenance.
 
 In particular, the map format alone does not cryptographically bind:
 
@@ -108,7 +108,7 @@ The header constants are unchanged across versions:
 
 New `.mjksmap` files always use container version `0x02`. Version `0x01` exists only for backward compatibility with previously generated JSON containers.
 
-The manifest schema version inside either payload remains `1`. The container version is an encoding selector, not a change to the map's logical schema or cryptographic semantics.
+The current algorithm-agile logical manifest schema is `2`. Readers also accept schema-v1 manifests from legacy JSON containers and earlier CBOR-v2 containers, then normalize them to the current runtime representation. The container version selects the payload encoding; it is independent of the logical manifest schema version.
 
 ### 4.3 Payload length and validation
 
@@ -132,9 +132,9 @@ A v2 parsing failure is never retried as JSON.
 
 ## 5. Manifest Schema and CBOR Payload
 
-The public object model remains `MjksMapJSON` with schema version `1`. The JSON API is retained for application interoperability and legacy v1 parsing. It is **not** the representation written inside new `.mjksmap` files.
+The current algorithm-agile public object model is `MjksMapV2JSON` with logical schema version `2`. The legacy `MjksMapJSON` schema-v1 model remains readable and is normalized when imported through the V2 map API. The JSON API is retained for application interoperability; new binary writes from `MajikSignatureMapV2` use the CBOR-native schema-v2 representation.
 
-### 5.1 Logical manifest model
+### 5.1 Legacy logical manifest model (schema v1)
 
 The root object has the following logical shape:
 
@@ -152,13 +152,61 @@ The root object has the following logical shape:
 
 `toJSON()` continues to return this JSON-compatible representation. In that public representation, binary values are represented by their existing Base64 or hexadecimal strings.
 
-### 5.2 CBOR-native representation (container v2)
+### 5.2 Current logical manifest model (schema v2)
 
-The v2 payload is one standard CBOR map with the same logical root and entry fields. It is converted through the shared CBOR wire adapters used by `MJKSIG`; it is **not** a generic CBOR encoding of the JSON object.
+The algorithm-agile V2 map model includes an integrity hash at the root:
+
+```json
+{
+  "version": 2,
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "entries": [],
+  "hash": {
+    "alg": "hash:sha3-512",
+    "hash": "lowercase-hex-encoded-64-byte-digest"
+  }
+}
+```
+
+The TypeScript model is:
+
+```typescript
+interface MjksMapV2HashPayload {
+  version: 2;
+  createdAt: string;
+  entries: MjksMapEntryV2[];
+  count: number;
+}
+
+interface MjksMapV2JSON {
+  version: 2;
+  createdAt: string;
+  entries: MjksMapEntryV2[];
+  hash: MajikHashJSON;
+}
+```
+
+The hash preimage is the UTF-8 encoding of `JSON.stringify(canonicalPayload)`, where `canonicalPayload` is `MjksMapV2HashPayload` with these rules:
+
+1. `version` is exactly `2`.
+2. `createdAt` is the canonical ISO 8601 creation timestamp.
+3. `entries` contains the validated, normalized entries in their stored array order. Array order is preserved.
+4. `count` is derived from the manifest and must equal `entries.length`.
+5. Every JSON object's property names, including nested entry and envelope objects, are sorted recursively in ascending lexical order before stringification. This ordering is locale-independent.
+6. The root `hash` property is excluded from the preimage to avoid a circular commitment.
+
+The digest algorithm is SHA3-512 (`hash:sha3-512`). The public JSON form uses the canonical `MajikHashJSON` representation: a namespaced algorithm ID and a 128-character lowercase hexadecimal digest. The hash is recomputed after structural validation; a supplied hash using another algorithm or a digest that does not match the canonical payload is rejected.
+
+For compatibility, a schema-v2 object written before this hash field existed may be read without `hash`. Such an import is normalized in memory by computing the current hash, and every subsequent `toJSON()` or binary write includes it. This compatibility path cannot retroactively prove the integrity of the original hash-less object.
+
+### 5.3 CBOR-native representation (container v2)
+
+The schema-v2 payload is one standard CBOR map. It is converted through the shared CBOR wire adapters used by `MJKSIG`; it is **not** a generic CBOR encoding of the JSON object.
 
 Binary data is represented as CBOR byte strings (`byte string` major type), rather than Base64/hex text. This includes:
 
-- each entry's SHA-256 `contentHash` (32 raw bytes);
+- the manifest SHA3-512 `hash` digest (64 raw bytes; its algorithm ID remains CBOR text);
+- each entry's algorithm-tagged `contentHash` digest (the byte length is determined by its declared algorithm);
 - envelope signer IDs and public keys;
 - per-signer content hashes and Ed25519 / ML-DSA signatures;
 - allowlist hashes and signer IDs;
@@ -167,22 +215,24 @@ Binary data is represented as CBOR byte strings (`byte string` major type), rath
 - revision-chain and session-context hashes; and
 - chain-anchor digest values.
 
-Text fields such as paths, timestamps, MIME types, identifiers, and transaction signatures remain CBOR text strings. File sizes remain CBOR unsigned integers. Optional fields remain omitted when absent.
+Text fields such as paths, timestamps, MIME types, identifiers, transaction signatures, and hash algorithm IDs remain CBOR text strings. File sizes and the derived entry count remain CBOR unsigned integers. Optional fields remain omitted when absent.
+
+The root `hash` field in the CBOR map is the same SHA3-512 commitment as the JSON model, represented by the shared `MajikHash` CBOR mapping. The hash is computed from the canonical JSON logical payload described in §5.2, not from the serialized CBOR bytes.
 
 The envelope uses the exact same CBOR-native field mapping as the standalone `MJKSIG` / `MajikSignatureEnvelope` adapter. A consumer must decode the binary fields to the existing JSON model before using the ordinary envelope APIs.
 
-### 5.3 Why the binary mapping matters
+### 5.4 Why the binary mapping matters
 
 Base64 expands binary data to approximately four-thirds of its original byte length. A CBOR byte string stores the underlying bytes directly, avoiding that textual expansion for hashes, public keys, signatures, and other binary envelope fields. CBOR does not compress the manifest; the size reduction comes from using binary fields instead of Base64 or hex encodings.
 
-### 5.4 Backward compatibility
+### 5.5 Backward compatibility
 
 A reader selects the parser strictly from the container header:
 
-- version `0x01`: parse the UTF-8 JSON payload and validate manifest schema `1`;
-- version `0x02`: decode one CBOR data item, convert binary fields to the JSON model, and validate manifest schema `1`.
+- version `0x01`: parse the UTF-8 JSON payload and validate legacy manifest schema `1`;
+- version `0x02`: decode one CBOR data item and validate the logical schema. Schema `2` validates its SHA3-512 manifest hash; schema `1` is accepted as a legacy map and normalized by the V2 runtime.
 
-The JSON model and its schema remain unchanged, allowing existing `toJSON()` / `fromJSON()` integrations to continue working.
+The V2 JSON model returns schema `2` and includes the root `hash`. Legacy schema-v1 JSON integrations remain supported through the V1 API and the explicit migration path.
 
 ## 6. Entry Structure
 
@@ -236,6 +286,25 @@ so validation of the envelope structure is delegated to the existing envelope im
 The envelope therefore retains the normal `Majik Signature` capabilities supported by the current envelope model, including multi-signature records and any supported allowlist, seal, timestamp, revision, or chain-anchor metadata.
 
 ---
+
+### 6.4 Algorithm-agile V2 entry structure
+
+The current V2 runtime uses the following entry model:
+
+```typescript
+interface MjksMapEntryV2 {
+  path: string;
+  contentHash: HashEntry;
+  size?: number;
+  mimeType?: string;
+  envelope: MultiSigEnvelopeV2JSON;
+}
+```
+
+`contentHash` is the canonical algorithm-tagged `MajikHashJSON` form (namespaced `alg` plus lowercase hexadecimal digest). The digest length is validated against the selected registered hash algorithm. The nested envelope uses the V2 policy and signer-record model defined by the MJKSIG protocol; it is not converted to a legacy V1 envelope during V2 serialization.
+
+The root `hash` commits to every normalized entry object, including its path, content hash, optional size and MIME type, and complete nested envelope. The `count` member exists only in the hash preimage and is derived from `entries.length`; it is not an additional root JSON or CBOR field.
+
 
 ## 7. Path Normalization
 
@@ -376,6 +445,10 @@ Applications requiring unambiguous whole-batch reconstruction should use the ful
 
 ## 10. Cryptographic Verification
 
+For a schema-v2 manifest, parse through `MajikSignatureMapV2.fromJSON()` or `MajikSignatureMapV2.fromMJKSMAP()` first. The parser recomputes and checks the SHA3-512 root hash before exposing the normalized map. When a separately retained or trusted manifest digest is available, compare it with `map.hash` to detect replacement of the complete manifest. The in-document hash alone is not an authenticity proof: an attacker able to replace the map can also recompute its unkeyed hash.
+
+
+
 `MajikSignatureMap` itself does not verify `Ed25519`, `ML-DSA-87`, TSA records, seals, or chain anchors.
 
 After an entry has been resolved, callers should use the corresponding envelope with the normal `MajikSignature` verification APIs.
@@ -412,7 +485,7 @@ const envelope = map.getEnvelope("docs/report.pdf");
 
 returns a `MajikSignatureEnvelope` instance, or `null` when the path has no map entry.
 
-The map does not alter the envelope's internal cryptographic semantics.
+The map does not alter the envelope's internal cryptographic semantics. V1 entries retain their legacy V1 envelope shape; V2 entries carry the algorithm-agile `MultiSigEnvelopeV2JSON` shape and are validated by `MajikSignatureEnvelopeV2`. Both envelope implementations expose the shared `EnvelopeHandler` inspection contract, including the policy-derived `allowedSigningAlgorithms` property.
 
 ---
 
@@ -420,11 +493,7 @@ The map does not alter the envelope's internal cryptographic semantics.
 
 ### `MajikSignatureMap.empty()`
 
-Creates a new logical map using manifest schema version 1 (new binary output is still container v2) with:
-
-- `version: 1`;
-- `createdAt: new Date().toISOString()`; and
-- an empty `entries` array.
+The legacy `MajikSignatureMap.empty()` API creates logical schema version 1. The algorithm-agile `MajikSignatureMapV2.empty()` API creates logical schema version 2 with an empty `entries` array and a computed SHA3-512 `hash`. Both use the standard container-v2 CBOR encoding for new binary output.
 
 ### `withEntry(entry)`
 
@@ -456,7 +525,7 @@ MajikSignatureMap.fromJSON(json)
 - a `MjksMapJSON` object; or
 - a JSON string.
 
-The parser performs structural validation before constructing the map.
+The V2 parser validates the entry structures and recomputes the root SHA3-512 hash before constructing the map. A mismatching supplied hash is rejected. The explicit pre-hash schema-v2 compatibility path recomputes the hash for older inputs that do not contain one.
 
 ### Base64
 
@@ -517,9 +586,10 @@ Current structural checks include:
 
 - object, not `null`;
 - not an array;
-- `version === 1`;
-- non-empty `createdAt` string;
-- `entries` is an array.
+- Legacy schema v1 requires `version === 1`; current schema v2 requires `version === 2`;
+- `createdAt` is a canonical ISO 8601 string;
+- `entries` is an array;
+- V2 `hash`, when supplied, must be a valid SHA3-512 `MajikHashJSON` matching the recursively key-sorted manifest payload and derived entry count.
 
 ### Entry
 
@@ -533,7 +603,7 @@ Current structural checks include:
 
 Duplicate path strings in the supplied JSON array are rejected.
 
-Unknown JSON properties are not currently rejected by `MajikSignatureMap` itself.
+The schema-v2 parser rejects undeclared root fields. The older V1 model retains its legacy parser behavior.
 
 ---
 
@@ -674,6 +744,8 @@ version
 createdAt
 entries
 size
+hash
+hashValue
 ```
 
 ### Lookup
@@ -847,8 +919,9 @@ Its main responsibilities are:
 
 1. represent a collection of signed files;
 2. provide efficient path-based lookup;
-3. retain content hashes for integrity checking and relocation lookup;
-4. carry full detached multi-signature envelopes alongside their entries; and
-5. convert binary envelope fields to CBOR byte strings and serialize the manifest into a self-identifying MJKSMAP v2 `.mjksmap` container.
+3. retain per-file content hashes for integrity checking and relocation lookup;
+4. carry full detached multi-signature envelopes alongside their entries;
+5. commit the schema-v2 manifest structure with a canonical SHA3-512 hash; and
+6. convert binary envelope and manifest-hash fields to CBOR byte strings inside the self-identifying MJKSMAP v2 `.mjksmap` container.
 
 Its cryptographic responsibility ends at carrying the existing signature envelopes. The actual authenticity decision remains with the `MajikSignature` verification layer and, where applicable, the application's trust policy for signer identities.

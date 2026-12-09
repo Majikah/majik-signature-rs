@@ -5,7 +5,7 @@
 **File Extension:** `.mjksig`
 **Registered Media Type:** `application/vnd.majikah.mjksig`
 **Category:** Secure digital signature envelope
-**Specification Version:** 1.2
+**Specification Version:** 1.3
 **Current Format Version Byte:** `0x02` (CBOR; `0x01` JSON is legacy)
 **Status:** Draft / Implementation-aligned
 
@@ -309,6 +309,32 @@ Across all 15 fixture-and-signer-count samples (three fixtures and signer counts
 **Improvements in v2:** smaller payloads; native binary representation for cryptographic fields; the same fixed 12-byte header with an explicit encoding version; and a versioned migration path that preserves read compatibility with v1 JSON. CBOR is binary and is not directly human-readable like JSON; tools must select the decoder from the version byte.
 
 ---
+
+### 4.7 Version-neutral envelope API contract
+
+The TypeScript runtime exposes a shared, read-only `EnvelopeHandler` contract implemented by both the legacy `MajikSignatureEnvelope` (protocol V1) and the algorithm-agile `MajikSignatureEnvelopeV2` (protocol V2).
+
+```typescript
+export interface EnvelopeHandler<
+  TVersion extends 1 | 2,
+  TSignature,
+> {
+  readonly version: TVersion;
+  readonly signatures: readonly TSignature[];
+  readonly allowedSigningAlgorithms: readonly string[];
+}
+```
+
+The contract unifies envelope inspection without conflating the two wire schemas or their signature-record types. It does not add a serialized field.
+
+`allowedSigningAlgorithms` is a derived, immutable view of algorithms the envelope currently permits:
+
+- **V1:** always the fixed Ed25519 + ML-DSA-87 hybrid profile.
+- **V2 without a policy or with legacy policy schema version 0:** all signature-purpose algorithms implemented by the local signature-handler registry.
+- **V2 policy schema version 1, before the issuer signs:** the policy's `allowedAlgorithms` when in allowlist mode; otherwise the registered signature-purpose algorithms.
+- **V2 policy schema version 1, after the issuer signs:** the intersection of that selectable set with the exact algorithm set used by the issuer's signature. Later signers are restricted to that issuer-selected set.
+
+For an issuer-exact policy, the first signature must be created by the recorded issuer. The issuer's `policyHash` commits to the complete policy and the algorithm set selected by that issuer. The getter reports permitted signature algorithms only; it never includes key-encapsulation or other non-signature algorithms.
 
 ## 5. File Identification
 
