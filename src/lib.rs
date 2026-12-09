@@ -9,6 +9,9 @@
 
 pub mod anchor;
 #[cfg(feature = "cli")]
+/// Reusable command-line entry point corresponding to TypeScript `src/cli.ts`.
+pub mod cli;
+#[cfg(feature = "cli")]
 /// Internal CLI command implementations used by the `mjksig` binary.
 pub mod cli_core;
 /// Shared, version-neutral codecs, cryptographic primitives, validators, and utilities.
