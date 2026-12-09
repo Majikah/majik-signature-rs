@@ -46,10 +46,19 @@ function run(name, args, options = {}) {
   });
 
   if (result.error || result.status !== 0) {
-    // Do not echo captured stderr: the Majik Key generator prints the recovery
-    // phrase there. Keep CI failures useful without risking disclosure.
+    const stage = options.stage ?? `${name} ${args[0] ?? ""}`;
+    const cause = result.error?.message ?? `exit ${result.status ?? "unknown"}`;
+    // Never print the generator's stderr: it may contain the recovery phrase.
+    if (options.redactOutput) {
+      throw new Error(`${stage} failed (${cause}); command output was withheld because it may contain recovery material.`);
+    }
+    const diagnostics = [result.stderr, result.stdout]
+      .filter(Boolean)
+      .join("\\n")
+      .trim()
+      .slice(-3000);
     throw new Error(
-      `${name} ${args[0] ?? ""} failed (exit ${result.status ?? "unknown"}).`,
+      `${stage} failed (${cause}).${diagnostics ? `\\n--- command diagnostics (last 3000 chars) ---\\n${diagnostics}` : ""}`,
     );
   }
   return result.stdout;
@@ -114,7 +123,6 @@ async function main() {
       "--yes",
       "--package",
       `@majikah/majik-key@${DEFAULT_KEY_CLI_VERSION}`,
-      "--",
       "majik-key",
       "generate",
       "--size",
@@ -126,7 +134,7 @@ async function main() {
       keyPath,
       "--json",
     ],
-    { cwd: outputDir, env },
+    { cwd: outputDir, env, stage: "Majik Key CLI generate", redactOutput: true },
   );
   const generatedKey = parseJsonOutput(generatedKeyOutput, "Majik Key generate");
   assertCliSuccess(generatedKey, "Majik Key generate");
@@ -140,13 +148,12 @@ async function main() {
       "--yes",
       "--package",
       `@majikah/majik-key@${DEFAULT_KEY_CLI_VERSION}`,
-      "--",
       "majik-key",
       "keys",
       keyPath,
       "--json",
     ],
-    { cwd: outputDir, env },
+    { cwd: outputDir, env, stage: "Majik Key CLI keys" },
   );
   const publicKeys = parseJsonOutput(publicKeysOutput, "Majik Key keys");
   assertCliSuccess(publicKeys, "Majik Key keys");
@@ -154,12 +161,12 @@ async function main() {
   // Build and pack the exact TypeScript SDK checkout. Version 2.0.0 is the
   // source version under parity review and must not silently resolve to an
   // older published npm dist-tag.
-  run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env });
-  run("npm", ["run", "build"], { cwd: tsSdkDir, env });
+  run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
+  run("npm", ["run", "build"], { cwd: tsSdkDir, env, stage: "TypeScript SDK build" });
   const packedOutput = run(
     "npm",
     ["pack", "--json", "--pack-destination", outputDir],
-    { cwd: tsSdkDir, env },
+    { cwd: tsSdkDir, env, stage: "TypeScript SDK npm pack" },
   );
   const packed = parseJsonOutput(packedOutput, "npm pack");
   const tarballName = packed?.[0]?.filename;
@@ -170,7 +177,7 @@ async function main() {
 
   const runMjksig = (args) => run(
     "npx",
-    ["--yes", "--package", tarballPath, "--", "mjksig", ...args],
+    ["--yes", "--package", tarballPath, "mjksig", ...args],
     { cwd: outputDir, env },
   );
 
