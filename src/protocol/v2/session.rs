@@ -24,6 +24,23 @@ use crate::protocol::v2::types::{
 
 type R<T> = MajikSignatureResult<T>;
 
+fn bind_session_context(
+    context: &MajikSessionSigningContext,
+    options: Option<&SignOptionsV2>,
+) -> R<SignOptionsV2> {
+    let mut resolved = options.cloned().unwrap_or_default();
+    if resolved.session_context_hash.is_some() {
+        return Err(MajikSignatureError::validation(
+            "sessionContextHash is derived from sessionContext and must not be supplied directly",
+            Some("sessionContextHash"),
+        ));
+    }
+    resolved.session_context_hash =
+        Some(build_session_context_hash_v2(context, resolved.hash_algorithm)?);
+    Ok(resolved)
+}
+
+
 /// Result of checking a V2 session-bound signature against authoritative context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionVerificationResultV2 {
@@ -66,15 +83,7 @@ impl MajikSignatureSessionV2 {
         context: &MajikSessionSigningContext,
         options: Option<&SignOptionsV2>,
     ) -> R<MajikSignatureRecordV2> {
-        let mut resolved = options.cloned().unwrap_or_default();
-        if resolved.session_context_hash.is_some() {
-            return Err(MajikSignatureError::validation(
-                "sessionContextHash is derived from sessionContext and must not be supplied directly",
-                Some("sessionContextHash"),
-            ));
-        }
-        resolved.session_context_hash =
-            Some(build_session_context_hash_v2(context, resolved.hash_algorithm)?);
+        let resolved = bind_session_context(context, options)?;
         MajikSignatureRecordV2::sign(content, key, Some(&resolved))
     }
 
@@ -153,11 +162,7 @@ mod tests {
             b"not-derived-from-context",
             HashAlgorithmId::Sha256,
         ));
-        assert!(options.session_context_hash.is_some());
-        // The public sign method performs this same check before attempting key use.
-        assert_eq!(
-            options.session_context_hash.unwrap().alg(),
-            HashAlgorithmId::Sha256
-        );
+        let error = bind_session_context(&context(), Some(&options)).unwrap_err();
+        assert!(error.to_string().contains("must not be supplied directly"));
     }
 }
