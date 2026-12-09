@@ -312,7 +312,7 @@ pub struct MultiSigEnvelopeV2JSON {
 
 /// Algorithm-tagged TSA digest with an optional content/signature scope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct TsaDigestV2 {
     #[serde(flatten)]
     pub hash: MajikHashJSON,
