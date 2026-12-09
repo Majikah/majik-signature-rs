@@ -17,18 +17,13 @@ use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::utils::{
-    migrate_envelope_v1_to_v2, migrate_mjksig_v1_to_v2, migrate_mjksmap_v1_to_v2,
-    migrate_signature_v1_to_v2, reencode_mjksig_to_cbor, reencode_mjksmap_to_cbor,
+    migrate_envelope_v1_to_v2, migrate_mjksig_v1_to_v2, migrate_mjksmap_v1_to_v2, migrate_signature_v1_to_v2,
+    reencode_mjksig_to_cbor, reencode_mjksmap_to_cbor,
 };
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
-fn expected_signer(
-    key: &majik_key::MajikKey,
-) -> majik_signature::protocol::v2::types::ExpectedSignerV2 {
-    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS
-        .iter()
-        .map(|id| (*id).to_string())
-        .collect::<Vec<_>>();
+fn expected_signer(key: &majik_key::MajikKey) -> majik_signature::protocol::v2::types::ExpectedSignerV2 {
+    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
     MajikSignatureEmbedV2::expected_signer_from_key(key, &algorithms).unwrap()
 }
 
@@ -66,8 +61,7 @@ fn migration_preserves_v1_signature_payload_and_verification() {
         .find(|entry| entry.alg == "classic:ed25519")
         .expect("migrated V1 record must retain its Ed25519 signature");
     assert_eq!(
-        migrated_ed25519.signature,
-        legacy_json.ed_signature,
+        migrated_ed25519.signature, legacy_json.ed_signature,
         "migration must preserve the original Ed25519 signature bytes",
     );
     assert_eq!(migrated_json.content_hash.alg, "hash:sha-256");
