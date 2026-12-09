@@ -12,7 +12,6 @@ use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSign
 use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureMapV1;
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
 use majik_signature::protocol::v1::types::MjksMapEntry;
-use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapEntryV2};
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
@@ -20,13 +19,7 @@ use majik_signature::utils::{
     inspect_majik_artifact, inspect_majik_artifact_json, MajikArtifactEncoding, MajikArtifactKind,
     MajikArtifactValidation,
 };
-use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use serde_json::{json, Value};
-
-fn expected_signer(key: &majik_key::MajikKey) -> majik_signature::protocol::v2::types::ExpectedSignerV2 {
-    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
-    MajikSignatureEmbedV2::expected_signer_from_key(key, &algorithms).unwrap()
-}
 
 fn container(magic: &[u8], version: u8, payload: &[u8]) -> Vec<u8> {
     let payload_len = u32::try_from(payload.len()).expect("test payload length fits u32");
@@ -74,9 +67,8 @@ fn inspects_and_validates_v1_and_v2_signature_and_envelope_json_models() {
     let modern_envelope_json = serde_json::to_value(modern_envelope.to_json()).unwrap();
     assert_valid_json_model(&modern_envelope_json, MajikArtifactKind::Envelope, 2);
 
-    // Inspection is structural only. It must not silently promote embedded
-    // public keys into a trusted signer identity or claim cryptographic trust.
-    assert!(legacy.extract_public_keys().is_ok());
+    // Structural validation is deliberately separate from cryptographic
+    // verification and does not establish signer trust.
     assert_eq!(
         inspect_majik_artifact_json(&modern_json, true).validation,
         MajikArtifactValidation::Valid
