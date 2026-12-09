@@ -2,4 +2,4 @@
 //!
 //! The TypeScript-equivalent implementation lives in `cbor.rs`.
 
-pub use super::cbor::{decode_cbor, encode_cbor, CborError};
+pub use super::cbor_impl::{decode_cbor, encode_cbor, CborError};
