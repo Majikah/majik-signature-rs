@@ -18,6 +18,11 @@ pub mod experimental;
 
 /// Explicit V1/V2 signature protocol surfaces and shared operation contracts.
 pub mod protocol;
+/// Developer-facing artifact inspection, migration, and manifest construction utilities.
+pub mod utils;
+
+// ── Stable utility entry point (TypeScript src/utils.ts) ──────────────────────
+pub use crate::utils::*;
 
 // ── Main class ──────────────────────────────────────────────────────────────
 pub use crate::protocol::v1::signature::*;
