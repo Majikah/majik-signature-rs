@@ -10,7 +10,7 @@ use majik_signature::core::session_context::MajikSessionSigningContext;
 use majik_signature::protocol::v2::embed::EnvelopeInputV2;
 use majik_signature::protocol::v2::types::{SessionFileSignOptionsV2, SessionFileVerifyOptionsV2};
 use majik_signature::protocol::v2::{
-    MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureSessionV2,
+    MajikSignatureEmbedV2, MajikSignatureSessionV2,
 };
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
