@@ -134,3 +134,82 @@ fn tempdir(name: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(&p).unwrap();
     p
 }
+
+#[test]
+fn detached_v2_signing_verification_tamper_and_overwrite_contract() {
+    let dir = tempdir("cli_detached_v2");
+    let key = write_key(&dir, "detached-issuer");
+    let file = dir.join("agreement.txt");
+    let original = b"Detached V2 CLI evidence must not mutate source bytes.";
+    std::fs::write(&file, original).unwrap();
+    let input = file.to_str().unwrap();
+
+    let (code, stdout, stderr) = mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--json"]);
+    assert_eq!(code, 0, "detached sign failed: {stdout} {stderr}");
+    assert!(stdout.contains("\"mode\":\"detached\"") || stdout.contains("\"mode\": \"detached\""));
+    assert!(stdout.contains("\"schemaVersion\":2") || stdout.contains("\"schemaVersion\": 2"));
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+
+    let result: serde_json::Value = serde_json::from_str(&stdout).expect("detached JSON result");
+    let sidecar_path = result["data"]["output"].as_str().expect("JSON output sidecar path");
+    assert!(Path::new(sidecar_path).exists(), "detached sidecar was not written: {sidecar_path}");
+
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input, "--v2", "--detached", sidecar_path, "--json"]);
+    assert_eq!(code, 0, "detached verify failed: {stdout} {stderr}");
+    assert!(stdout.contains("\"verdict\":\"valid\"") || stdout.contains("\"verdict\": \"valid\""));
+
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--json"]);
+    assert_eq!(code, 1, "existing sidecar must not be silently overwritten: {stdout} {stderr}");
+    assert!(stdout.contains("already exists") || stderr.contains("already exists"));
+
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--overwrite", "--json"]);
+    assert_eq!(code, 0, "explicit overwrite failed: {stdout} {stderr}");
+
+    let mut tampered = original.to_vec();
+    tampered[0] ^= 1;
+    std::fs::write(&file, tampered).unwrap();
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input, "--v2", "--detached", sidecar_path, "--json"]);
+    assert_eq!(code, 1, "tampered detached file must fail verification: {stdout} {stderr}");
+    assert!(stdout.contains("\"verdict\":\"invalid\"") || stdout.contains("\"verdict\": \"invalid\""));
+}
+
+#[test]
+fn legacy_v1_cli_selection_signs_and_verifies_v1_evidence() {
+    let dir = tempdir("cli_v1_roundtrip");
+    let key = write_key(&dir, "legacy-signer");
+    let file = dir.join("legacy.txt");
+    std::fs::write(&file, "legacy V1 CLI compatibility").unwrap();
+    let input = file.to_str().unwrap();
+
+    let (code, stdout, stderr) = mjksig(&["sign", input, "-k", &key, "--v1", "--json"]);
+    assert_eq!(code, 0, "V1 sign failed: {stdout} {stderr}");
+    assert!(stdout.contains("\"schemaVersion\":1") || stdout.contains("\"schemaVersion\": 1"));
+
+    let (code, stdout, stderr) = mjksig(&["verify", input, "--v1", "--json"]);
+    assert_eq!(code, 0, "V1 verify failed: {stdout} {stderr}");
+    assert!(stdout.contains("\"verdict\":\"valid\"") || stdout.contains("\"verdict\": \"valid\""));
+}
+
+#[test]
+fn folder_output_cannot_be_nested_inside_the_input_tree() {
+    let dir = tempdir("cli_output_boundary");
+    let key = write_key(&dir, "folder-signer");
+    let input_dir = dir.join("input");
+    std::fs::create_dir_all(&input_dir).unwrap();
+    std::fs::write(input_dir.join("a.txt"), "folder input").unwrap();
+    let output_dir = input_dir.join("generated");
+    let input = input_dir.to_str().unwrap();
+    let output = output_dir.to_str().unwrap();
+
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input, "-k", &key, "--v2", "--output", output, "--json"]);
+    assert_eq!(code, 1, "nested output must be rejected: {stdout} {stderr}");
+    let diagnostic = format!("{stdout}{stderr}");
+    assert!(diagnostic.contains("cannot be inside input directory"), "{diagnostic}");
+    assert!(!output_dir.exists(), "rejected nested output directory must not be created");
+}
+
