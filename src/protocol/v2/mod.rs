@@ -10,7 +10,11 @@ pub mod signature;
 pub mod types;
 pub mod validator;
 
-pub use embed::MajikSignatureEmbedV2;
+pub use embed::{
+    EnvelopeInputV2, FileSignatureVerificationV2, FileVerificationV2, MajikSignatureEmbedV2,
+    SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result, VerifyFileV2Options,
+    VerificationKeySourceV2,
+};
 pub use envelope::MajikSignatureEnvelopeV2;
 pub use handler::MajikSignatureV2;
 pub use mjksmap::{

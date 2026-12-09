@@ -1,18 +1,10 @@
-//! Stable shared-namespace facade for the Rust file-embedding API.
+//! Shared V2-first file-embedding facade, matching the TypeScript SDK.
 //!
-//! The TypeScript counterpart delegates its default unsuffixed operations to
-//! V2 and retains V1 as an explicit compatibility handler. The Rust V2
-//! file-format orchestration is not complete yet, so this module exposes the
-//! existing production V1 implementation under the shared core path without
-//! claiming V2 delegation.
-//!
-//! New Rust integrations that require algorithm-agile V2 signatures should
-//! compose `core::embed::FormatHandler` with `protocol::v2` signing until the
-//! V2 file orchestration module is ported.
+//! Legacy file workflows remain available explicitly through
+//! `MajikSignatureEmbedV1`; new unsuffixed operations use the V2 protocol.
 
-/// Existing V1 format-aware file embedding implementation.
+/// Explicit legacy V1 file orchestration.
 pub use crate::protocol::v1::embed::MajikSignatureEmbed as MajikSignatureEmbedV1;
 
-/// Current shared Rust embed facade. It intentionally aliases V1 until V2
-/// file orchestration reaches feature parity.
-pub type MajikSignatureEmbed = MajikSignatureEmbedV1;
+/// Current V2-first file orchestration.
+pub use crate::protocol::v2::embed::MajikSignatureEmbedV2 as MajikSignatureEmbed;
