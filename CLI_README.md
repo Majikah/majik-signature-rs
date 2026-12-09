@@ -151,7 +151,7 @@ mjksig --version
 | Sealing                 | Yes         | Prevent further signing of a signed envelope.               |
 | JSON output             | Yes         | Consume results programmatically in scripts and CI.         |
 | Batch continuation      | Yes         | Continue folder detached signing after individual failures. |
-| TSA token input         | Yes         | Supply a TSA token in supported detached/co-sign workflows. |
+| TSA token input         | Yes         | Supply a pre-issued Majik Timestamp JSON file; V2 is single-file detached only, while V1 also supports MJKSMAP co-signing. |
 | Interactive passphrase  | Yes         | Prompt for a hidden Majik Key passphrase in a terminal.     |
 | Environment passphrase  | Yes         | Use `MAJIK_KEY_PASSPHRASE` in CI/non-interactive execution. |
 | PNG Majik Key restore   | No          | The npm CLI currently accepts JSON key backups only.        |
@@ -273,7 +273,7 @@ mjksig sign ./contract.pdf --key ./alice.json
 | `--timestamp <iso>`     | ISO timestamp | Set an explicit signature timestamp.                                      |
 | `--valid-until <iso>`   | ISO timestamp | Add an expiration timestamp to the signature metadata.                    |
 | `--allow-key <path>`    | Path          | Add an additional authorized signer to the signing allowlist. Repeatable. |
-| `--tsa-token <path>`    | Path          | Supply a TSA token in supported detached/co-sign workflows.               |
+| `--tsa-token <path>`    | Path          | Read a pre-issued Majik Timestamp JSON file. V2 supports one detached file per token; V1 also permits MJKSMAP co-signing. |
 | `--continue-on-error`   | None          | Continue folder processing after an individual failure.                   |
 | `--overwrite`           | None          | Replace an existing output where supported.                               |
 | `--json`                | None          | Emit machine-readable JSON instead of human-readable output.              |
@@ -300,7 +300,7 @@ The following table covers the meaningful CLI workflow combinations exposed by t
 | Detached + overwrite                   | `mjksig sign report.pdf --key alice.json --detached --output ./report.mjksig --overwrite`                            | Replaces an existing detached output.                                        |
 | Detached + allowlist                   | `mjksig sign contract.pdf --key alice.json --detached --allow-key bob.json`                                          | Creates a detached envelope with an allowlist.                               |
 | Detached + JSON                        | `mjksig sign report.pdf --key alice.json --detached --json`                                                          | Detached signing with JSON result output.                                    |
-| Detached + TSA token                   | `mjksig sign report.pdf --key alice.json --detached --tsa-token ./token.bin`                                         | Supplies a TSA token to a supported detached signing flow.                   |
+| Detached + TSA token                   | `mjksig sign report.pdf --key alice.json --detached --tsa-token ./timestamp.json`                                         | Supplies a TSA token to a supported detached signing flow.                   |
 | Folder MJKSMAP signing                 | `mjksig sign ./project --key alice.json --map`                                                                       | Signs the folder into `signatures.mjksmap`.                                  |
 | Folder MJKSMAP via alias               | `mjksig sign ./project --key alice.json --mjksmap`                                                                   | Same as `--map`.                                                             |
 | Folder MJKSMAP via alias               | `mjksig sign ./project --key alice.json --as-map`                                                                    | Same as `--map`.                                                             |
@@ -354,7 +354,7 @@ The CLI intentionally rejects certain combinations.
 | `--map --cosign`                                 | Invalid | Initial map creation and map co-signing are separate operations.                |
 | `--detached --cosign`                            | Invalid | Detached signing and MJKSMAP co-signing are separate operations.                |
 | `--bundle` without `--map` or `--cosign`         | Invalid | Bundling is tied to map/co-sign workflows.                                      |
-| `--tsa-token` without `--detached` or `--cosign` | Invalid | TSA token input is restricted to supported detached/co-sign workflows.          |
+| V2 `--tsa-token` without `--detached`, or V1 `--tsa-token` without `--detached` / `--cosign` | Invalid | V2 token input is single-file detached only; V1 also permits MJKSMAP co-signing. |
 | `--allow-key` with `--cosign`                    | Invalid | Co-signing uses the allowlist already established by the existing envelope/map. |
 
 > **Allowlist rule:** the first signer establishes the signing allowlist. A later signer should not try to create a new allowlist after another signer has already signed the file. Use the co-sign workflow for an already-authorized signer.
