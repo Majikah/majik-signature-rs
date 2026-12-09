@@ -11,11 +11,10 @@ use serde_json::Value;
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
-use crate::protocol::v1::signature::{
-    MajikSignature as MajikSignatureV1Record, SignOptions as SignOptionsV1,
-};
+use crate::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
 use crate::protocol::v1::types::{
-    MajikSignatureJSON, MajikSignerPublicKeys, VerificationResult as VerificationResultV1,
+    MajikSignatureJSON, MajikSignerPublicKeys, SignOptions as SignOptionsV1,
+    VerificationResult as VerificationResultV1,
 };
 use crate::protocol::v2::handler::MajikSignatureV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
