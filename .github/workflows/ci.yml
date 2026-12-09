@@ -95,4 +95,5 @@ jobs:
         run: |
           node scripts/verify-rust-v2-interop.mjs \
             --interop-dir "$MAJIK_TS_INTEROP_DIR" \
-            --rust-output-dir "$RUST_TS_INTEROP_OUTPUT_DIR"
+            --rust-output-dir "$RUST_TS_INTEROP_OUTPUT_DIR" \
+            --ts-sdk-dir .interop/majik-signature-ts
