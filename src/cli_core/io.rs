@@ -20,22 +20,27 @@ pub const MAX_CLI_DIRECTORY_DEPTH: usize = 128;
 
 /// Read no more than max_bytes, reserving output capacity fallibly.
 fn read_limited<R: Read>(reader: R, max_bytes: u64, label: &str) -> CliOutcome<Vec<u8>> {
-    let probe_limit = max_bytes.checked_add(1)
+    let probe_limit = max_bytes
+        .checked_add(1)
         .ok_or_else(|| err(format!("The configured read limit for {label} is invalid.")))?;
     let mut reader = reader.take(probe_limit);
     let mut output = Vec::new();
     let mut chunk = [0u8; 64 * 1024];
     loop {
         let count = reader.read(&mut chunk)?;
-        if count == 0 { break; }
-        let current = u64::try_from(output.len())
-            .map_err(|_| err("Input size exceeds the supported range."))?;
-        let next = current.checked_add(count as u64)
+        if count == 0 {
+            break;
+        }
+        let current =
+            u64::try_from(output.len()).map_err(|_| err("Input size exceeds the supported range."))?;
+        let next = current
+            .checked_add(count as u64)
             .ok_or_else(|| err(format!("Input size overflow while reading {label}.")))?;
         if next > max_bytes {
             return Err(err(format!("Input {label} exceeds the configured limit of {max_bytes} bytes.")));
         }
-        output.try_reserve(count)
+        output
+            .try_reserve(count)
             .map_err(|error| err(format!("Unable to reserve memory while reading {label}: {error}")))?;
         output.extend_from_slice(&chunk[..count]);
     }
@@ -62,7 +67,9 @@ fn read_path_limited(path: &Path, max_bytes: u64) -> CliOutcome<Vec<u8>> {
     let file = File::open(path).map_err(|error| err(format!("{display}: {error}")))?;
     let opened_metadata = file.metadata()?;
     if !opened_metadata.is_file() || opened_metadata.len() > max_bytes {
-        return Err(err(format!("Input \"{display}\" changed or exceeds the configured limit of {max_bytes} bytes.")));
+        return Err(err(format!(
+            "Input \"{display}\" changed or exceeds the configured limit of {max_bytes} bytes."
+        )));
     }
     read_limited(file, max_bytes, &display)
 }
@@ -139,8 +146,7 @@ pub fn read_bytes(path: &Path) -> CliOutcome<Vec<u8>> {
 /// Read a bounded UTF-8 JSON file and deserialize it into the requested type.
 pub fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> CliOutcome<T> {
     let bytes = read_path_limited(path, MAX_CLI_JSON_BYTES)?;
-    serde_json::from_slice(&bytes)
-        .map_err(|e| err(format!("Invalid JSON in \"{}\": {e}", path.display())))
+    serde_json::from_slice(&bytes).map_err(|e| err(format!("Invalid JSON in \"{}\": {e}", path.display())))
 }
 
 /// Write through a same-directory temporary file.
@@ -148,9 +154,7 @@ pub fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> CliOutcome
 /// No-overwrite uses atomic persist_noclobber rather than a check-then-write
 /// sequence. Explicit overwrite stages and syncs the complete file first.
 pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()> {
-    let parent = path.parent()
-        .filter(|value| !value.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+    let parent = path.parent().filter(|value| !value.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
     let mut staged = tempfile::NamedTempFile::new_in(parent)
         .map_err(|error| err(format!("Unable to stage output \"{}\": {error}", path.display())))?;
@@ -163,10 +167,7 @@ pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()>
     } else {
         staged.persist_noclobber(path).map_err(|error| {
             if error.error.kind() == std::io::ErrorKind::AlreadyExists {
-                err(format!(
-                    "Output already exists: \"{}\". Use --overwrite to replace it.",
-                    path.display()
-                ))
+                err(format!("Output already exists: \"{}\". Use --overwrite to replace it.", path.display()))
             } else {
                 err(format!("Unable to create output \"{}\": {}", path.display(), error.error))
             }
@@ -190,14 +191,18 @@ fn walk(
     budget: &mut FolderReadBudget,
 ) -> CliOutcome<()> {
     if depth > MAX_CLI_DIRECTORY_DEPTH {
-        return Err(err(format!("Folder nesting exceeds the CLI limit of {MAX_CLI_DIRECTORY_DEPTH} directories.")));
+        return Err(err(format!(
+            "Folder nesting exceeds the CLI limit of {MAX_CLI_DIRECTORY_DEPTH} directories."
+        )));
     }
     let mut entries = Vec::new();
     for entry in fs::read_dir(current)? {
-        budget.directory_entries = budget.directory_entries.checked_add(1)
-            .ok_or_else(|| err("Folder entry count overflowed."))?;
+        budget.directory_entries =
+            budget.directory_entries.checked_add(1).ok_or_else(|| err("Folder entry count overflowed."))?;
         if budget.directory_entries > MAX_CLI_DIRECTORY_ENTRIES {
-            return Err(err(format!("Folder contains more than the CLI limit of {MAX_CLI_DIRECTORY_ENTRIES} directory entries.")));
+            return Err(err(format!(
+                "Folder contains more than the CLI limit of {MAX_CLI_DIRECTORY_ENTRIES} directory entries."
+            )));
         }
         entries.try_reserve(1).map_err(|error| err(format!("Unable to enumerate folder safely: {error}")))?;
         entries.push(entry?);
@@ -206,24 +211,31 @@ fn walk(
     for entry in entries {
         let path = entry.path();
         let file_type = entry.file_type()?;
-        if file_type.is_symlink() { continue; }
+        if file_type.is_symlink() {
+            continue;
+        }
         if file_type.is_dir() {
             walk(root, &path, depth + 1, out, budget)?;
             continue;
         }
-        if !file_type.is_file() || is_majik_artifact(&path) { continue; }
+        if !file_type.is_file() || is_majik_artifact(&path) {
+            continue;
+        }
         if budget.files >= MAX_CLI_FILES {
             return Err(err(format!("Folder contains more than the CLI limit of {MAX_CLI_FILES} files.")));
         }
         let remaining = MAX_CLI_BATCH_BYTES.saturating_sub(budget.total_bytes);
         let bytes = read_path_limited(&path, MAX_CLI_FILE_BYTES.min(remaining))?;
         let size = u64::try_from(bytes.len()).map_err(|_| err("File size exceeds the supported range."))?;
-        budget.total_bytes = budget.total_bytes.checked_add(size)
-            .ok_or_else(|| err("Folder byte count overflowed."))?;
+        budget.total_bytes =
+            budget.total_bytes.checked_add(size).ok_or_else(|| err("Folder byte count overflowed."))?;
         if budget.total_bytes > MAX_CLI_BATCH_BYTES {
-            return Err(err(format!("Folder batch exceeds the CLI limit of {MAX_CLI_BATCH_BYTES} total bytes.")));
+            return Err(err(format!(
+                "Folder batch exceeds the CLI limit of {MAX_CLI_BATCH_BYTES} total bytes."
+            )));
         }
-        out.try_reserve(1).map_err(|error| err(format!("Unable to reserve folder result memory: {error}")))?;
+        out.try_reserve(1)
+            .map_err(|error| err(format!("Unable to reserve folder result memory: {error}")))?;
         budget.files += 1;
         out.push(FolderFile {
             relative_path: relative_posix(root, &path),
@@ -309,7 +321,6 @@ pub fn summarize_files(files: &[FolderFile]) -> (usize, u64) {
     (files.len(), files.iter().map(|f| f.size).sum())
 }
 
-
 #[cfg(test)]
 mod hardening_tests {
     use super::*;
@@ -343,8 +354,7 @@ mod hardening_tests {
             let path = Arc::clone(&path);
             thread::spawn(move || write_bytes(&path, &[index as u8; 128], false).is_ok())
         });
-        let wins = workers.into_iter().map(|worker| worker.join().unwrap())
-            .filter(|won| *won).count();
+        let wins = workers.into_iter().map(|worker| worker.join().unwrap()).filter(|won| *won).count();
         assert_eq!(wins, 1);
         assert_eq!(fs::metadata(&*path).unwrap().len(), 128);
     }
