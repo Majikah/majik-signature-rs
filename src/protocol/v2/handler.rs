@@ -191,6 +191,95 @@ impl MajikSignatureV2 {
     }
 }
 
+
+/// V2 implementation of the shared file and TSA protocol contract.
+impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV2 {
+    type FileSignOptions = crate::protocol::v2::embed::SignFileV2Options;
+    type FileSignResult = crate::protocol::v2::embed::SignFileV2Result;
+    type FileDetachedSignOptions = crate::protocol::v2::embed::SignFileV2Options;
+    type FileDetachedSignResult = crate::protocol::v2::embed::SignFileDetachedV2Result;
+    type FileVerifyOptions = crate::protocol::v2::embed::VerifyFileV2Options;
+    type FileEnvelope = crate::protocol::v2::embed::EnvelopeInputV2;
+    type FileVerification = crate::protocol::v2::embed::FileVerificationV2;
+    type Sealer = String;
+    type SealOptions = crate::protocol::protocol_handler::ProtocolSealFileOptionsV2;
+    type SealResult = (Vec<u8>, crate::protocol::v2::types::MultiSigEnvelopeV2JSON, String, String);
+    type TsaRequest = crate::protocol::v2::types::MajikTsaRequestV2;
+    type TsaIdentity = crate::protocol::v2::types::TsaIdentityV2;
+    type TsaOptions = crate::protocol::v2::types::SignTsaOptionsV2;
+    type Timestamp = crate::protocol::v2::types::MajikTimestampV2;
+
+    fn sign_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileSignInput<'_, Self::FileSignOptions>,
+    ) -> MajikSignatureResult<Self::FileSignResult> {
+        MajikSignatureV2::sign_file(self, input.file, input.key, input.options)
+    }
+
+    fn sign_file_detached(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileDetachedSignInput<
+            '_,
+            Self::FileDetachedSignOptions,
+        >,
+    ) -> MajikSignatureResult<Self::FileDetachedSignResult> {
+        MajikSignatureV2::sign_file_detached(self, input.file, input.key, input.options)
+    }
+
+    fn verify_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileInput<'_, Self::FileVerifyOptions>,
+    ) -> MajikSignatureResult<Self::FileVerification> {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file(input.file, input.options)
+    }
+
+    fn verify_file_detached(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileDetachedVerifyInput<
+            '_,
+            Self::FileEnvelope,
+            Self::FileVerifyOptions,
+        >,
+    ) -> MajikSignatureResult<Self::FileVerification> {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file_detached(
+            input.file,
+            &input.envelope,
+            input.options,
+        )
+    }
+
+    fn seal_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSealFileInput<
+            '_,
+            Self::Sealer,
+            Self::SealOptions,
+        >,
+    ) -> MajikSignatureResult<Self::SealResult> {
+        let options = input.options;
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::seal_file(
+            input.file,
+            input.sealer,
+            options.and_then(|value| value.timestamp.as_deref()),
+            options.and_then(|value| value.mime_type.as_deref()),
+            options.is_some_and(|value| value.force_fallback),
+            options.and_then(|value| value.hash_algorithm),
+        )
+    }
+
+    fn sign_tsa(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSignTsaInput<
+            '_,
+            Self::TsaRequest,
+            Self::TsaIdentity,
+            Self::TsaOptions,
+        >,
+    ) -> MajikSignatureResult<Self::Timestamp> {
+        MajikSignatureRecordV2::sign_tsa(input.request, input.key, input.tsa, input.options)
+    }
+}
+
 impl ProtocolHandler for MajikSignatureV2 {
     type Signature = MajikSignatureRecordV2;
     type SignatureJson = MajikSignatureV2JSON;
