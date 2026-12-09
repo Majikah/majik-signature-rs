@@ -168,7 +168,7 @@ impl MajikSignature {
     }
 
     /// Verify a versioned record against a reader using its matching trusted-key model.
-    pub fn verify_stream<Rd: Read + ?Sized>(
+    pub fn verify_stream<Rd: Read>(
         reader: &mut Rd,
         signature: &MajikSignatureRecordInput,
         expected_signer: &ExpectedSignerInput,
