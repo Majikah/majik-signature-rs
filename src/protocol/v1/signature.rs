@@ -23,6 +23,7 @@ use zeroize::Zeroizing;
 
 use crate::anchor::types::MajikChainAnchorMemo;
 use crate::core::cbor::{decode_cbor, encode_cbor};
+use crate::core::cbor::{signature_from_cbor, signature_to_cbor};
 use crate::core::constants::*;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
@@ -34,7 +35,6 @@ use crate::core::streaming::{
     StreamingBatchVerifyInput, StreamingHashOptions, StreamingHashProgress,
 };
 use crate::core::time::{now_iso, parse_iso_millis, resolve_now, to_iso_string};
-use crate::core::cbor::{signature_from_cbor, signature_to_cbor};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::types::*;
 use crate::protocol::v1::validator::MajikSignatureValidator;
