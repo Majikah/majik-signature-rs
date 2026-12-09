@@ -337,6 +337,10 @@ fn rejects_oversized_in_memory_envelopes_and_base64_before_decode() {
     let oversized_base64 = "A".repeat(max_encoded_len + 1);
     let error = MajikSignatureEnvelope::deserialize(&oversized_base64).unwrap_err();
     assert!(error.to_string().contains("maximum supported encoded size"));
+
+    let oversized_cbor_value = Value::Text("x".repeat(MAX_CBOR_INPUT_BYTES + 1));
+    let error = encode_cbor(&oversized_cbor_value).unwrap_err();
+    assert!(error.to_string().contains("maximum supported size"));
 }
 
 #[test]
