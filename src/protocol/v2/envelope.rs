@@ -1,24 +1,470 @@
 //! V2 multi-signature envelope runtime.
 //!
-//! This is the Rust counterpart of TypeScript `protocol/v2/envelope.ts`.
-//! The first Rust increment provides strict V2 JSON parsing, signature-set
-//! consistency, immutable signature append, and trusted-key verification.
-//!
-//! V2 policy, seal, revision-chain, anchor verification, MJKSIG-CBOR V2
-//! conversion, and migration of complete V1 envelopes are intentionally not
-//! implied by this subset. Those operations must be ported with their exact
-//! canonical preimages before an envelope is considered fully verified.
+//! The envelope validates canonical signature unions, issuer policy commitments,
+//! revision links, seals, and external chain-anchor metadata. CBOR/MJKSIG
+//! conversion and complete V1-envelope migration remain separate compatibility work.
 
 use std::collections::{HashMap, HashSet};
 
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine as _;
 use jiff::Timestamp;
+use serde::Serialize;
 
-use crate::core::constants::{MAX_ENVELOPE_BYTES, MAX_SIGNATURES_PER_ENVELOPE};
+use crate::core::constants::{
+    MAJIK_SEAL_DOMAIN, MAX_ALLOWLIST_ENTRIES, MAX_ENVELOPE_BYTES, MAX_FILE_VERSION_MESSAGE_CHARS,
+    MAX_FILE_VERSIONS, MAX_SIGNATURES_PER_ENVELOPE, MAX_SIGNER_ID_CHARS, MAX_TIMESTAMP_CHARS,
+};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashJSON};
+use crate::core::signature::{SignatureHandlerRegistry, SignatureValidator};
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
-use crate::protocol::v2::types::{ExpectedSignerV2, MultiSigEnvelopeV2JSON, VerificationResultV2};
+use crate::protocol::v2::types::{
+    ChainAnchorV2, EnvelopeAlgorithmRuleV2, EnvelopePolicyDataV2, EnvelopePolicyOptionsV2,
+    EnvelopeSealV2, EnvelopeSignerRuleV2, ExpectedSignerV2, FileVersionV2, FileVersionV2Input,
+    IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2, SignerKeyEntry, VerificationResultV2,
+};
 
 type R<T> = MajikSignatureResult<T>;
+
+
+const MAX_CHAIN_ANCHOR_FIELD_CHARS: usize = 256;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CanonicalFileVersionV1 {
+    version: u64,
+    timestamp: String,
+    content_hash: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_version_hash: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    created_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CanonicalFileVersionV2 {
+    hash_version: u8,
+    version: u64,
+    timestamp: String,
+    content_hash: MajikHashJSON,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_version_hash: Option<MajikHashJSON>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    created_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum CanonicalFileVersion {
+    V1(CanonicalFileVersionV1),
+    V2(CanonicalFileVersionV2),
+}
+
+fn canonical_file_version(entry: &FileVersionV2) -> R<CanonicalFileVersion> {
+    let content_hash = MajikHash::from_json(&entry.content_hash)?;
+    let previous_hash = entry
+        .previous_version_hash
+        .as_ref()
+        .map(MajikHash::from_json)
+        .transpose()?;
+    match entry.hash_version {
+        1 => Ok(CanonicalFileVersion::V1(CanonicalFileVersionV1 {
+            version: entry.version,
+            timestamp: entry.timestamp.clone(),
+            content_hash: content_hash.to_base64(),
+            previous_version_hash: previous_hash.map(|hash| hash.to_base64()),
+            created_by: entry.created_by.clone(),
+            message: entry.message.clone(),
+        })),
+        2 => Ok(CanonicalFileVersion::V2(CanonicalFileVersionV2 {
+            hash_version: 2,
+            version: entry.version,
+            timestamp: entry.timestamp.clone(),
+            content_hash: content_hash.to_json(),
+            previous_version_hash: previous_hash.map(|hash| hash.to_json()),
+            created_by: entry.created_by.clone(),
+            message: entry.message.clone(),
+        })),
+        _ => Err(MajikSignatureError::validation(
+            "fileVersions.hashVersion must be 1 or 2",
+            Some("fileVersions.hashVersion"),
+        )),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CanonicalSignatoryV1 {
+    signer_id: String,
+    ed_public_key: String,
+    ml_dsa_public_key: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CanonicalSealV1 {
+    ts: String,
+    signatories: Vec<CanonicalSignatoryV1>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CanonicalSealV2<'a> {
+    version: u8,
+    timestamp: &'a str,
+    sealed_by: &'a str,
+    alg: &'a [String],
+    signatures: &'a [crate::protocol::v2::types::MajikSignatureV2JSON],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    allowlist: Option<&'a [ExpectedSignerV2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    allowlist_signer_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    policy: Option<&'a EnvelopePolicyDataV2>,
+    file_versions: &'a [FileVersionV2],
+}
+
+fn validate_canonical_timestamp(value: &str, field: &'static str) -> R<()> {
+    let bytes = value.as_bytes();
+    let canonical_shape = bytes.len() == 24
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes[10] == b'T'
+        && bytes[13] == b':'
+        && bytes[16] == b':'
+        && bytes[19] == b'.'
+        && bytes[23] == b'Z'
+        && bytes.iter().enumerate().all(|(i, byte)| {
+            matches!(i, 4 | 7 | 10 | 13 | 16 | 19 | 23) || byte.is_ascii_digit()
+        });
+    if !canonical_shape || value.len() > MAX_TIMESTAMP_CHARS || value.parse::<Timestamp>().is_err() {
+        return Err(MajikSignatureError::validation(
+            format!("{field} must be a canonical ISO 8601 timestamp"),
+            Some(field),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_fingerprint(value: &str, field: &'static str) -> R<()> {
+    if value.is_empty() || value.len() > MAX_SIGNER_ID_CHARS {
+        return Err(MajikSignatureError::validation(
+            format!("{field} must be a bounded 32-byte Base64 fingerprint"),
+            Some(field),
+        ));
+    }
+    let decoded = B64.decode(value).map_err(|_| {
+        MajikSignatureError::validation(
+            format!("{field} must use canonical Base64"),
+            Some(field),
+        )
+    })?;
+    if decoded.len() != 32 || B64.encode(decoded) != value {
+        return Err(MajikSignatureError::validation(
+            format!("{field} must encode exactly 32 bytes using canonical Base64"),
+            Some(field),
+        ));
+    }
+    Ok(())
+}
+
+fn canonical_signer(signer: &ExpectedSignerV2) -> R<ExpectedSignerV2> {
+    validate_fingerprint(&signer.signer_id, "policy.allowedSigners.signerId")?;
+    if signer.keys.is_empty() || signer.keys.len() > crate::core::constants::MAX_SIGNATURE_ALGORITHMS_PER_RECORD {
+        return Err(MajikSignatureError::validation(
+            "Policy signer must contain a bounded non-empty key list",
+            Some("policy.signers.allowedSigners"),
+        ));
+    }
+    let mut keys = signer.keys.clone();
+    keys.sort_by(|left, right| left.id.cmp(&right.id));
+    let mut previous: Option<&str> = None;
+    for key in &keys {
+        if previous == Some(key.id.as_str()) {
+            return Err(MajikSignatureError::validation(
+                "Policy signer keys must not contain duplicate algorithm IDs",
+                Some("policy.signers.allowedSigners.keys"),
+            ));
+        }
+        previous = Some(&key.id);
+        SignatureHandlerRegistry::require(&key.id)?;
+        SignatureValidator::validate_public_key(&key.id, &key.public_key, "policy.allowedSigners.keys.publicKey")?;
+    }
+    Ok(ExpectedSignerV2 { signer_id: signer.signer_id.clone(), keys })
+}
+
+fn canonical_policy(input: &EnvelopePolicyDataV2) -> R<EnvelopePolicyDataV2> {
+    validate_fingerprint(&input.issuer_signer_id, "policy.issuerSignerId")?;
+    let signers = match &input.signers {
+        EnvelopeSignerRuleV2::Open => EnvelopeSignerRuleV2::Open,
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers } => {
+            if allowed_signers.is_empty() || allowed_signers.len() > MAX_ALLOWLIST_ENTRIES {
+                return Err(MajikSignatureError::validation(
+                    "Signer allowlist must contain a bounded non-empty list",
+                    Some("policy.signers.allowedSigners"),
+                ));
+            }
+            let mut normalized = allowed_signers.iter().map(canonical_signer).collect::<R<Vec<_>>>()?;
+            normalized.sort_by(|left, right| left.signer_id.cmp(&right.signer_id));
+            if normalized.windows(2).any(|pair| pair[0].signer_id == pair[1].signer_id) {
+                return Err(MajikSignatureError::validation(
+                    "Policy allowedSigners must not contain duplicate signer IDs",
+                    Some("policy.signers.allowedSigners"),
+                ));
+            }
+            if !normalized.iter().any(|entry| entry.signer_id == input.issuer_signer_id) {
+                return Err(MajikSignatureError::validation(
+                    "Policy signer allowlist must include its issuer",
+                    Some("policy.signers.allowedSigners"),
+                ));
+            }
+            EnvelopeSignerRuleV2::Allowlist { allowed_signers: normalized }
+        }
+    };
+    let algorithms = match &input.algorithms {
+        EnvelopeAlgorithmRuleV2::Issuer => EnvelopeAlgorithmRuleV2::Issuer,
+        EnvelopeAlgorithmRuleV2::Open => EnvelopeAlgorithmRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => {
+            if allowed_algorithms.is_empty()
+                || allowed_algorithms.len() > crate::core::constants::MAX_SIGNATURE_ALGORITHMS_PER_RECORD
+            {
+                return Err(MajikSignatureError::validation(
+                    "Algorithm allowlist must contain a bounded non-empty list",
+                    Some("policy.algorithms.allowedAlgorithms"),
+                ));
+            }
+            let resolved = SignatureHandlerRegistry::resolve(allowed_algorithms)?;
+            EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: resolved }
+        }
+    };
+    if input.version == 0
+        && (!matches!(signers, EnvelopeSignerRuleV2::Allowlist { .. })
+            || !matches!(algorithms, EnvelopeAlgorithmRuleV2::Open))
+    {
+        return Err(MajikSignatureError::validation(
+            "Legacy policy version 0 only represents signer allowlist mode with open algorithms",
+            Some("policy"),
+        ));
+    }
+    if input.version > 1 {
+        return Err(MajikSignatureError::validation("Unsupported envelope policy version", Some("policy.version")));
+    }
+    Ok(EnvelopePolicyDataV2 {
+        version: input.version,
+        issuer_signer_id: input.issuer_signer_id.clone(),
+        signers,
+        algorithms,
+    })
+}
+
+fn validate_file_versions(entries: &[FileVersionV2]) -> R<()> {
+    if entries.len() > MAX_FILE_VERSIONS {
+        return Err(MajikSignatureError::validation(
+            "fileVersions exceeds the configured maximum",
+            Some("fileVersions"),
+        ));
+    }
+    for (index, entry) in entries.iter().enumerate() {
+        if entry.hash_version != 1 && entry.hash_version != 2 {
+            return Err(MajikSignatureError::validation(
+                format!("fileVersions[{index}].hashVersion must be 1 or 2"),
+                Some("fileVersions.hashVersion"),
+            ));
+        }
+        if entry.version != (index + 1) as u64 {
+            return Err(MajikSignatureError::validation(
+                format!("fileVersions[{index}].version is not sequential"),
+                Some("fileVersions.version"),
+            ));
+        }
+        validate_canonical_timestamp(&entry.timestamp, "fileVersions.timestamp")?;
+        MajikHash::from_json(&entry.content_hash)?;
+        if let Some(previous) = &entry.previous_version_hash {
+            MajikHash::from_json(previous)?;
+        }
+        if index == 0 && entry.previous_version_hash.is_some() {
+            return Err(MajikSignatureError::validation(
+                "First file version must not have previousVersionHash",
+                Some("fileVersions.previousVersionHash"),
+            ));
+        }
+        if let Some(created_by) = &entry.created_by {
+            validate_fingerprint(created_by, "fileVersions.createdBy")?;
+        }
+        if let Some(message) = &entry.message {
+            if message.chars().count() > MAX_FILE_VERSION_MESSAGE_CHARS {
+                return Err(MajikSignatureError::validation(
+                    "fileVersions.message exceeds the configured maximum",
+                    Some("fileVersions.message"),
+                ));
+            }
+        }
+    }
+    for index in 1..entries.len() {
+        let previous = &entries[index - 1];
+        let current = &entries[index];
+        let expected_algorithm = current
+            .previous_version_hash
+            .as_ref()
+            .map(|hash| HashAlgorithmId::parse(&hash.alg))
+            .transpose()?
+            .unwrap_or(MajikHash::from_json(&current.content_hash)?.alg());
+        let expected = hash_file_version_entry(previous, expected_algorithm)?;
+        let supplied = current.previous_version_hash.as_ref().ok_or_else(|| {
+            MajikSignatureError::validation(
+                format!("fileVersions[{index}].previousVersionHash is missing"),
+                Some("fileVersions.previousVersionHash"),
+            )
+        })?;
+        if !expected.equals(&MajikHash::from_json(supplied)?) {
+            return Err(MajikSignatureError::validation(
+                format!("fileVersions[{index}].previousVersionHash does not link to the previous revision"),
+                Some("fileVersions.previousVersionHash"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn hash_file_version_entry(entry: &FileVersionV2, algorithm: HashAlgorithmId) -> R<MajikHash> {
+    let canonical = canonical_file_version(entry)?;
+    let bytes = serde_json::to_vec(&canonical).map_err(|error| {
+        MajikSignatureError::serialization_with_cause("Unable to serialize file-version commitment", error)
+    })?;
+    let selected = if entry.hash_version == 1 { HashAlgorithmId::Sha256 } else { algorithm };
+    Ok(MajikHash::digest(&bytes, selected))
+}
+
+fn hash_file_version_chain(entries: &[FileVersionV2], algorithm: Option<HashAlgorithmId>) -> R<MajikHash> {
+    let canonical = entries.iter().map(canonical_file_version).collect::<R<Vec<_>>>()?;
+    let bytes = serde_json::to_vec(&canonical).map_err(|error| {
+        MajikSignatureError::serialization_with_cause("Unable to serialize file-version chain commitment", error)
+    })?;
+    let default = entries
+        .last()
+        .map(|entry| MajikHash::from_json(&entry.content_hash).map(|hash| hash.alg()))
+        .transpose()?
+        .unwrap_or(HashAlgorithmId::Sha256);
+    Ok(MajikHash::digest(&bytes, algorithm.unwrap_or(default)))
+}
+
+fn hash_allowlist(allowlist: &[ExpectedSignerV2], algorithm: HashAlgorithmId) -> R<MajikHash> {
+    let mut normalized = allowlist.iter().map(canonical_signer).collect::<R<Vec<_>>>()?;
+    normalized.sort_by(|left, right| left.signer_id.cmp(&right.signer_id));
+    let bytes = serde_json::to_vec(&normalized).map_err(|error| {
+        MajikSignatureError::serialization_with_cause("Unable to serialize policy allowlist commitment", error)
+    })?;
+    Ok(MajikHash::digest(&bytes, algorithm))
+}
+
+fn hash_policy(
+    policy: &EnvelopePolicyDataV2,
+    issuer_algorithms: &[String],
+    algorithm: HashAlgorithmId,
+) -> R<MajikHash> {
+    if policy.version != 1 {
+        return Err(MajikSignatureError::validation("Only policy version 1 can be committed", Some("policy.version")));
+    }
+    let normalized = canonical_policy(policy)?;
+    let mut algorithms = issuer_algorithms.to_vec();
+    algorithms.sort();
+    if algorithms.is_empty() || algorithms.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(MajikSignatureError::validation(
+            "Issuer algorithm set must be non-empty and unique",
+            Some("issuerAlgorithms"),
+        ));
+    }
+    SignatureHandlerRegistry::resolve(&algorithms)?;
+    if let EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } = &normalized.algorithms {
+        if algorithms.iter().any(|id| !allowed_algorithms.contains(id)) {
+            return Err(MajikSignatureError::validation(
+                "Issuer selected an algorithm outside policy.algorithms.allowedAlgorithms",
+                Some("issuerAlgorithms"),
+            ));
+        }
+    }
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PolicyCommitment<'a> {
+        policy_domain: &'static str,
+        policy: &'a EnvelopePolicyDataV2,
+        issuer_algorithms: &'a [String],
+    }
+    let bytes = serde_json::to_vec(&PolicyCommitment {
+        policy_domain: "majik-envelope-policy-v1",
+        policy: &normalized,
+        issuer_algorithms: &algorithms,
+    })
+    .map_err(|error| MajikSignatureError::serialization_with_cause("Unable to serialize policy commitment", error))?;
+    Ok(MajikHash::digest(&bytes, algorithm))
+}
+
+fn canonical_seal_hash_v1(records: &[MajikSignatureV2JSON], timestamp: &str) -> R<MajikHash> {
+    let mut signatories = records
+        .iter()
+        .map(|record| {
+            let ed_public_key = record.keys.iter().find(|key| key.id == "classic:ed25519")
+                .map(|key| key.public_key.clone()).unwrap_or_default();
+            let ml_dsa_public_key = record.keys.iter().find(|key| key.id == "pq:ml-dsa-87")
+                .map(|key| key.public_key.clone()).unwrap_or_default();
+            CanonicalSignatoryV1 {
+                signer_id: record.signer_id.clone(),
+                ed_public_key,
+                ml_dsa_public_key,
+            }
+        })
+        .collect::<Vec<_>>();
+    signatories.sort_by(|left, right| left.signer_id.cmp(&right.signer_id));
+    let body = serde_json::to_vec(&CanonicalSealV1 { ts: timestamp.to_string(), signatories })
+        .map_err(|error| MajikSignatureError::serialization_with_cause("Unable to serialize legacy seal payload", error))?;
+    let mut bytes = Vec::with_capacity(MAJIK_SEAL_DOMAIN.len() + body.len());
+    bytes.extend_from_slice(MAJIK_SEAL_DOMAIN.as_bytes());
+    bytes.extend_from_slice(&body);
+    Ok(MajikHash::digest(&bytes, HashAlgorithmId::Sha3_512))
+}
+
+fn canonical_seal_hash_v2(
+    json: &MultiSigEnvelopeV2JSON,
+    timestamp: &str,
+    sealed_by: &str,
+    algorithm: HashAlgorithmId,
+) -> R<MajikHash> {
+    let mut signatures = json.signatures.clone();
+    signatures.sort_by(|left, right| left.signer_id.cmp(&right.signer_id));
+    let legacy_allowlist = json.policy.as_ref().and_then(|policy| {
+        if let EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
+            (policy.version == 0).then_some(allowed_signers.as_slice())
+        } else {
+            None
+        }
+    });
+    let legacy_issuer = json.policy.as_ref().and_then(|policy| {
+        (policy.version == 0).then_some(policy.issuer_signer_id.as_str())
+    });
+    let version_one_policy = json.policy.as_ref().filter(|policy| policy.version == 1);
+    let body = serde_json::to_vec(&CanonicalSealV2 {
+        version: 2,
+        timestamp,
+        sealed_by,
+        alg: &json.alg,
+        signatures: &signatures,
+        allowlist: legacy_allowlist,
+        allowlist_signer_id: legacy_issuer,
+        policy: version_one_policy,
+        file_versions: json.file_versions.as_deref().unwrap_or_default(),
+    })
+    .map_err(|error| MajikSignatureError::serialization_with_cause("Unable to serialize V2 envelope seal payload", error))?;
+    let mut bytes = Vec::with_capacity("majik-seal-v2:".len() + body.len());
+    bytes.extend_from_slice(b"majik-seal-v2:");
+    bytes.extend_from_slice(&body);
+    Ok(MajikHash::digest(&bytes, algorithm))
+}
 
 /// Strictly parsed V2 envelope with owned signature records.
 #[derive(Debug, Clone, PartialEq, Eq)]
