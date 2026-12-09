@@ -24,6 +24,7 @@ fn policy_envelope(
     participant_trust: ExpectedSignerV2,
     allowed_algorithms: Vec<String>,
 ) -> MajikSignatureEnvelopeV2 {
+    let issuer_signer_id = issuer_trust.signer_id.clone();
     MajikSignatureEnvelopeV2::empty()
         .with_policy(
             EnvelopePolicyOptionsV2 {
@@ -32,12 +33,12 @@ fn policy_envelope(
                 },
                 algorithms: EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms },
             },
-            &issuer_trust.signer_id,
+            &issuer_signer_id,
         )
         .unwrap()
 }
 
-fn issuer_record(
+fn create_issuer_record(
     content: &[u8],
     issuer: &majik_key::MajikKey,
     envelope: &MajikSignatureEnvelopeV2,
@@ -72,7 +73,7 @@ fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subs
         issuer_algorithms.clone(),
     );
 
-    let issuer_record = issuer_record(content, &issuer, &envelope);
+    let issuer_record = create_issuer_record(content, &issuer, &envelope);
     let mut envelope = envelope.with_signature(&issuer_record).unwrap();
     let participant_options = SignOptionsV2 {
         algorithms: Some(participant_algorithms),
@@ -110,7 +111,7 @@ fn issuer_policy_rejects_non_allowlisted_signers_and_mismatched_key_profiles() {
         participant_trust,
         issuer_algorithms.clone(),
     );
-    let issuer_record = issuer_record(content, &issuer, &envelope);
+    let issuer_record = create_issuer_record(content, &issuer, &envelope);
     let envelope = envelope.with_signature(&issuer_record).unwrap();
 
     let outsider_record = MajikSignatureRecordV2::sign(content, &outsider, None).unwrap();
@@ -169,7 +170,7 @@ fn issuer_policy_integrity_rejects_a_tampered_signed_policy_hash() {
         participant_trust,
         issuer_algorithms,
     );
-    let record = issuer_record(content, &issuer, &envelope);
+    let record = create_issuer_record(content, &issuer, &envelope);
     let signed = envelope.with_signature(&record).unwrap();
     assert!(signed.verify_policy_integrity().valid);
 
