@@ -420,19 +420,13 @@ fn v2_signroom_rejects_reused_challenge_ids_across_participants() {
     let issuer_context = context("same-challenge-reused");
     let participant_context = context("same-challenge-reused");
 
-    let first = MajikSignatureSessionV2::sign_file(
-        content,
-        &issuer,
-        &sign_options(issuer_context.clone(), None),
-    )
-    .unwrap();
+    let first =
+        MajikSignatureSessionV2::sign_file(content, &issuer, &sign_options(issuer_context.clone(), None))
+            .unwrap();
     let second = MajikSignatureSessionV2::sign_file(
         content,
         &participant,
-        &sign_options(
-            participant_context.clone(),
-            Some(EnvelopeInputV2::Json(Box::new(first.envelope))),
-        ),
+        &sign_options(participant_context.clone(), Some(EnvelopeInputV2::Json(Box::new(first.envelope)))),
     )
     .unwrap();
 
@@ -453,16 +447,10 @@ fn v2_signroom_rejects_reused_challenge_ids_across_participants() {
         ..Default::default()
     };
 
-    let rejected = MajikSignatureSessionV2::verify_file(
-        content,
-        &EnvelopeInputV2::Mjksig(second.mjksig),
-        &options,
-    )
-    .unwrap();
+    let rejected =
+        MajikSignatureSessionV2::verify_file(content, &EnvelopeInputV2::Mjksig(second.mjksig), &options)
+            .unwrap();
     assert!(!rejected.valid);
     assert!(rejected.results.iter().all(|result| !result.valid));
-    assert!(
-        rejected.reason.as_deref().unwrap_or_default().contains("distinct one-time challenge")
-    );
+    assert!(rejected.reason.as_deref().unwrap_or_default().contains("distinct one-time challenge"));
 }
-
