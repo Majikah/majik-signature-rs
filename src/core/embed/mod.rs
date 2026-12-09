@@ -10,6 +10,8 @@ pub mod embedded_envelope_codec;
 pub mod fallback;
 /// Built-in format-specific embedding and extraction handlers.
 pub mod handlers;
+/// V1-backed Rust facade at the shared TypeScript embed namespace; V2 orchestration remains separate.
+pub mod majik_embed;
 /// Registry used to select a format handler from MIME type and file bytes.
 pub mod registry;
 /// Shared handler contracts for format-specific embedding and extraction.
