@@ -985,7 +985,7 @@ fn cbor_hash_to_json(value: &Value, field: &str) -> R<MajikHashJSON> {
     Ok(hash.to_json())
 }
 
-fn signature_json_to_cbor_value(record: &MajikSignatureV2JSON, depth: usize) -> R<Value> {
+pub(crate) fn signature_json_to_cbor_value(record: &MajikSignatureV2JSON, depth: usize) -> R<Value> {
     if depth > MAX_TSA_SIGNATURE_NESTING {
         return Err(MajikSignatureError::serialization(
             "V2 signature CBOR nesting exceeds the maximum depth",
@@ -1090,7 +1090,7 @@ fn signature_json_to_cbor_value(record: &MajikSignatureV2JSON, depth: usize) -> 
     Ok(Value::Map(fields.into_iter().map(|(k, v)| (Value::Text(k.to_string()), v)).collect()))
 }
 
-fn signature_cbor_value_to_json(value: &Value, depth: usize) -> R<MajikSignatureV2JSON> {
+pub(crate) fn signature_cbor_value_to_json(value: &Value, depth: usize) -> R<MajikSignatureV2JSON> {
     if depth > MAX_TSA_SIGNATURE_NESTING {
         return Err(MajikSignatureError::serialization(
             "V2 signature CBOR nesting exceeds the maximum depth",
