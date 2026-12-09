@@ -242,9 +242,7 @@ fn with_schema_version(
     schema_version: u8,
 ) -> crate::cli_core::io::CliOutcome<CliResult> {
     outcome.map(|mut result| {
-        result
-            .data
-            .insert("schemaVersion".to_string(), serde_json::Value::from(schema_version));
+        result.data.insert("schemaVersion".to_string(), serde_json::Value::from(schema_version));
         result
     })
 }
