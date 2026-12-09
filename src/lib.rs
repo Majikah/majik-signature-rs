@@ -18,8 +18,14 @@ pub mod experimental;
 
 /// Explicit V1/V2 signature protocol surfaces and shared operation contracts.
 pub mod protocol;
+/// Stable V2-first, version-dispatching signature facade.
+pub mod majik_signature;
 /// Developer-facing artifact inspection, migration, and manifest construction utilities.
 pub mod utils;
+
+// ── Version-neutral signature facade ─────────────────────────────────────────
+pub use crate::majik_signature::{ExpectedSignerInput, MajikSignatureRecordInput, VerificationOutput};
+pub use crate::majik_signature::MajikSignature as MajikSignatureFacade;
 
 // ── Stable utility entry point (TypeScript src/utils.ts) ──────────────────────
 pub use crate::utils::*;
