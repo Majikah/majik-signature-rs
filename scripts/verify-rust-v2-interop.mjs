@@ -21,7 +21,7 @@ function commandName(name) {
   return process.platform === "win32" ? `${name}.cmd` : name;
 }
 
-function run(name, args, cwd, env) {
+function run(name, args, cwd, env, stage = `${name} ${args[0] ?? ""}`) {
   const result = spawnSync(commandName(name), args, {
     cwd,
     env,
@@ -32,9 +32,10 @@ function run(name, args, cwd, env) {
   });
 
   if (result.error || result.status !== 0) {
-    // Do not emit stdout/stderr from crypto CLI commands into CI logs.
+    const cause = result.error?.message ?? `exit ${result.status ?? "unknown"}`;
+    const diagnostics = [result.stderr, result.stdout].filter(Boolean).join("\\n").trim().slice(-1600);
     throw new Error(
-      `${name} ${args[0] ?? ""} failed (exit ${result.status ?? "unknown"}).`,
+      `${stage} failed (${cause}).${diagnostics ? `\\n--- CLI diagnostics (last 1600 chars) ---\\n${diagnostics}` : ""}`,
     );
   }
   return result.stdout;
@@ -86,6 +87,7 @@ async function main() {
     ["--yes", "--package", tarball, "--", "mjksig", ...args],
     interopDir,
     env,
+    `TypeScript mjksig ${args[0] ?? "command"}`,
   );
 
   const detachedVerify = parseJsonOutput(
