@@ -11,8 +11,7 @@ use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::embed::EnvelopeInputV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
-    FileVersionV2Input, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2,
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, FileVersionV2Input, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2,
     TsaIdentityV2,
 };
 use majik_signature::protocol::v2::{
@@ -377,18 +376,15 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
         message: Some("Participant updated the source document".into()),
     };
 
-    let second = MajikSignatureSessionV2::sign_file(
-        revised,
-        &participant,
-        &sign_options_with_profile(
-            participant_context.clone(),
-            Some(EnvelopeInputV2::Json(Box::new(first.envelope.clone()))),
-            DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect(),
-            None,
-            Some(file_version),
-        ),
-    )
-    .unwrap();
+    let mut revised_options = sign_options_with_profile(
+        participant_context.clone(),
+        Some(EnvelopeInputV2::Json(Box::new(first.envelope.clone()))),
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect(),
+        None,
+        Some(file_version),
+    );
+    revised_options.timestamp = Some("2026-12-09T04:15:00.000Z".into());
+    let second = MajikSignatureSessionV2::sign_file(revised, &participant, &revised_options).unwrap();
 
     assert_eq!(second.envelope.file_versions.as_ref().unwrap().len(), 2);
     assert!(MajikSignatureEnvelopeV2::from_json(second.envelope.clone())
@@ -423,9 +419,11 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
     assert_eq!(verified.results.len(), 2);
 
     let mut wrong_contexts = options;
+    let mut unrelated_context = context("challenge-revision-participant");
+    unrelated_context.session_id = "unrelated-signroom-session".into();
     wrong_contexts.expected_session_contexts.insert(
         participant_trust.signer_id,
-        context("challenge-from-a-different-session"),
+        unrelated_context,
     );
     let rejected = MajikSignatureSessionV2::verify_file(
         revised,
