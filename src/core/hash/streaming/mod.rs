@@ -4,6 +4,7 @@
 //! `core::streaming` module is retained as a compatibility re-export.
 
 pub mod config;
+#[path = "sha256_stream.rs"]
 pub mod sha256;
 pub mod strategy;
 pub mod types;
