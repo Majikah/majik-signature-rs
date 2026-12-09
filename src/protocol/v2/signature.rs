@@ -20,10 +20,11 @@ use crate::core::time::now_iso;
 use crate::core::validator::CoreSignatureValidator;
 use crate::protocol::v1::types::TsaDigestScope;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaPayloadV2, MajikTsaRequestV2,
-    SignOptionsV2, SignTsaOptionsV2, SignatureEntry, SignerKeyEntry, TsaDigestV2, TsaIdentityV2,
-    TsaVerificationResultV2, VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaPayloadV2,
+    MajikTsaRequestV2, SignOptionsV2, SignTsaOptionsV2, SignatureEntry, SignerKeyEntry, TsaDigestV2,
+    TsaIdentityV2, TsaVerificationResultV2, VerificationResultV2,
 };
+use crate::protocol::v1::types::{MajikSignatureJSON, MajikTimestamp, TsaDigestScope};
 
 type R<T> = MajikSignatureResult<T>;
 
@@ -196,6 +197,200 @@ impl MajikSignatureRecordV2 {
     /// Return the sorted algorithms represented in this record.
     pub fn algorithms(&self) -> Vec<String> {
         self.data.signatures.iter().map(|entry| entry.alg.clone()).collect()
+    }
+
+    /// Return the compact V2 representation without embedded public keys.
+    ///
+    /// The complete signer key set must be resolved independently before this
+    /// value can be rehydrated or verified.
+    pub fn to_compact(&self) -> MajikSignatureCompactV2JSON {
+        MajikSignatureCompactV2JSON {
+            v: 2,
+            payload_version: self.data.payload_version,
+            signer_id: self.data.signer_id.clone(),
+            content_hash: self.data.content_hash.clone(),
+            content_type: self.data.content_type.clone(),
+            timestamp: self.data.timestamp.clone(),
+            signatures: self.data.signatures.clone(),
+            allowlist_hash: self.data.allowlist_hash.clone(),
+            valid_until: self.data.valid_until.clone(),
+            version_chain_hash: self.data.version_chain_hash.clone(),
+            session_context_hash: self.data.session_context_hash.clone(),
+            policy_hash: self.data.policy_hash.clone(),
+        }
+    }
+
+    /// Rehydrate compact signature data using a complete, independently trusted
+    /// signer key set. Public keys are never accepted from the compact payload.
+    pub fn from_compact(
+        compact: MajikSignatureCompactV2JSON,
+        expected_signer: &ExpectedSignerV2,
+    ) -> R<Self> {
+        if compact.v != 2 || compact.signer_id != expected_signer.signer_id {
+            return Err(MajikSignatureError::validation(
+                "V2 compact signature signer identity does not match the trusted key set",
+                Some("signerId"),
+            ));
+        }
+        if expected_signer.keys.is_empty() {
+            return Err(MajikSignatureError::validation(
+                "from_compact requires the signer's complete public-key set",
+                Some("keys"),
+            ));
+        }
+
+        let mut key_ids = expected_signer.keys.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>();
+        let mut signature_ids = compact.signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>();
+        key_ids.sort_unstable();
+        signature_ids.sort_unstable();
+        if key_ids.len() != signature_ids.len() || key_ids != signature_ids {
+            return Err(MajikSignatureError::validation(
+                "V2 compact signature algorithms do not match the supplied trusted key set",
+                Some("signatures"),
+            ));
+        }
+
+        Self::from_json(MajikSignatureV2JSON {
+            version: 2,
+            payload_version: compact.payload_version,
+            signer_id: compact.signer_id,
+            keys: expected_signer.keys.clone(),
+            content_hash: compact.content_hash,
+            content_type: compact.content_type,
+            timestamp: compact.timestamp,
+            signatures: compact.signatures,
+            allowlist_hash: compact.allowlist_hash,
+            valid_until: compact.valid_until,
+            version_chain_hash: compact.version_chain_hash,
+            session_context_hash: compact.session_context_hash,
+            policy_hash: compact.policy_hash,
+            tsa: None,
+        })
+    }
+
+    /// Serialize the full JSON record as canonical Base64-encoded UTF-8 JSON.
+    pub fn serialize(&self) -> R<String> {
+        let bytes = serde_json::to_vec(&self.data).map_err(|error| {
+            MajikSignatureError::serialization_with_cause("Unable to serialize V2 signature JSON", error)
+        })?;
+        Ok(B64.encode(bytes))
+    }
+
+    /// Alias for serialize(), matching the TypeScript record's string conversion.
+    pub fn to_string(&self) -> R<String> {
+        self.serialize()
+    }
+
+    /// Parse the canonical Base64 JSON representation emitted by serialize().
+    pub fn deserialize(input: &str) -> R<Self> {
+        if input.is_empty() || input.len() > crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES * 2 {
+            return Err(MajikSignatureError::serialization(
+                "Base64 signature input is empty or exceeds the configured size limit",
+            ));
+        }
+        let bytes = B64.decode(input).map_err(|error| {
+            MajikSignatureError::serialization_with_cause("Base64 signature input is malformed", error)
+        })?;
+        if B64.encode(&bytes) != input {
+            return Err(MajikSignatureError::serialization("Base64 signature input is not canonical"));
+        }
+        let json: MajikSignatureV2JSON = serde_json::from_slice(&bytes).map_err(|error| {
+            MajikSignatureError::serialization_with_cause("Decoded signature payload is not valid V2 JSON", error)
+        })?;
+        Self::from_json(json)
+    }
+
+    /// Parse a legacy V1 signature into the V2 model without re-signing it.
+    ///
+    /// The original payloadVersion is retained as 1, so verification uses the
+    /// legacy canonical signing payload rather than silently changing evidence.
+    pub fn from_legacy_json(input: &MajikSignatureJSON) -> R<Self> {
+        let legacy = crate::protocol::v1::signature::MajikSignature::from_json(input)?;
+        let _ = legacy;
+        Self::from_json(legacy_signature_to_v2(input, 0)?)
+    }
+
+    /// Verify the canonical signature commitment without possessing the original
+    /// content bytes. This verifies signer trust and signature math, but does not
+    /// establish that any particular file matches the signed content hash.
+    pub fn verify_commitment(
+        &self,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+    ) -> R<VerificationResultV2> {
+        validate_record_shape(&self.data)?;
+        let invalid = |reason: String, expired: Option<bool>| VerificationResultV2 {
+            valid: false,
+            signer_id: Some(self.data.signer_id.clone()),
+            content_hash: Some(self.data.content_hash.clone()),
+            algorithms: Some(self.algorithms()),
+            timestamp: self.data.timestamp.clone(),
+            content_type: self.data.content_type.clone(),
+            expired,
+            reason: Some(reason),
+        };
+
+        if expected_signer.signer_id != self.data.signer_id {
+            return Ok(invalid("Trusted signer fingerprint does not match signature signerId".into(), None));
+        }
+        let mut expected_keys = expected_signer.keys.clone();
+        expected_keys.sort_by(|left, right| left.id.cmp(&right.id));
+        let mut embedded_keys = self.data.keys.clone();
+        embedded_keys.sort_by(|left, right| left.id.cmp(&right.id));
+        if expected_keys != embedded_keys {
+            return Ok(invalid(
+                "Supplied trusted public keys do not exactly match the V2 signer key set".into(),
+                None,
+            ));
+        }
+
+        let payload = build_record_signing_payload_v2(&self.data);
+        for signature_entry in &self.data.signatures {
+            let info = SignatureHandlerRegistry::require(&signature_entry.alg)?;
+            let key_entry = expected_keys.iter().find(|entry| entry.id == signature_entry.alg).ok_or_else(|| {
+                MajikSignatureError::validation(
+                    format!("Trusted signer has no public key for {}", signature_entry.alg),
+                    Some("keys"),
+                )
+            })?;
+            let public_key = SignatureValidator::validate_public_key(
+                &signature_entry.alg,
+                &key_entry.public_key,
+                "keys.publicKey",
+            )?;
+            let signature = SignatureValidator::validate_signature(
+                &signature_entry.alg,
+                &signature_entry.signature,
+                "signatures.signature",
+            )?;
+            if !MajikSignatureHandler::verify(&signature_entry.alg, &payload, &signature, &public_key)? {
+                return Ok(invalid(format!("Invalid {} signature", info.name), None));
+            }
+        }
+
+        if let Some(valid_until) = self.data.valid_until.as_deref() {
+            let expiry = valid_until.parse::<Timestamp>().map_err(|error| {
+                MajikSignatureError::validation_with_cause(
+                    "validUntil must be a valid ISO 8601 timestamp",
+                    Some("validUntil"),
+                    MajikSignatureError::with_cause("Timestamp parse failed", error),
+                )
+            })?;
+            if now.unwrap_or_else(Timestamp::now) > expiry {
+                return Ok(invalid(format!("Signature expired at {valid_until}"), Some(true)));
+            }
+        }
+
+        Ok(VerificationResultV2 {
+            valid: true,
+            signer_id: Some(self.data.signer_id.clone()),
+            content_hash: Some(self.data.content_hash.clone()),
+            algorithms: Some(self.algorithms()),
+            timestamp: self.data.timestamp.clone(),
+            content_type: self.data.content_type.clone(),
+            expired: Some(false),
+            reason: None,
+        })
     }
 
     /// Build an algorithm-tagged V2 TSA request. Content scope reuses the
@@ -479,6 +674,92 @@ impl MajikSignatureRecordV2 {
             reason: None,
         })
     }
+}
+
+fn legacy_signature_to_v2(input: &MajikSignatureJSON, depth: usize) -> R<MajikSignatureV2JSON> {
+    if depth > MAX_TSA_SIGNATURE_NESTING {
+        return Err(MajikSignatureError::validation(
+            "Legacy TSA signature nesting exceeds the maximum depth",
+            Some("tsa"),
+        ));
+    }
+    let hash = MajikHash::from_legacy_base64(&input.content_hash, HashAlgorithmId::Sha256)?.to_json();
+    let allowlist_hash = input
+        .allowlist_hash
+        .as_deref()
+        .map(|value| MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256).map(|hash| hash.to_json()))
+        .transpose()?;
+    let version_chain_hash = input
+        .version_chain_hash
+        .as_deref()
+        .map(|value| MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256).map(|hash| hash.to_json()))
+        .transpose()?;
+    let session_context_hash = input
+        .session_context_hash
+        .as_deref()
+        .map(|value| MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256).map(|hash| hash.to_json()))
+        .transpose()?;
+
+    let tsa = input.tsa.as_ref().map(|timestamp| legacy_timestamp_to_v2(timestamp, depth + 1)).transpose()?;
+    let mut keys = vec![
+        SignerKeyEntry { id: "classic:ed25519".to_string(), public_key: input.signer_ed_public_key.clone() },
+        SignerKeyEntry { id: "pq:ml-dsa-87".to_string(), public_key: input.signer_ml_dsa_public_key.clone() },
+    ];
+    keys.sort_by(|left, right| left.id.cmp(&right.id));
+    let mut signatures = vec![
+        SignatureEntry { alg: "classic:ed25519".to_string(), signature: input.ed_signature.clone() },
+        SignatureEntry { alg: "pq:ml-dsa-87".to_string(), signature: input.ml_dsa_signature.clone() },
+    ];
+    signatures.sort_by(|left, right| left.alg.cmp(&right.alg));
+
+    Ok(MajikSignatureV2JSON {
+        version: 2,
+        payload_version: 1,
+        signer_id: input.signer_id.clone(),
+        keys,
+        content_hash: hash,
+        content_type: input.content_type.clone(),
+        timestamp: input.timestamp.clone(),
+        signatures,
+        allowlist_hash,
+        valid_until: input.valid_until.clone(),
+        version_chain_hash,
+        session_context_hash,
+        policy_hash: None,
+        tsa,
+    })
+}
+
+fn legacy_timestamp_to_v2(input: &MajikTimestamp, depth: usize) -> R<MajikTimestampV2> {
+    if depth > MAX_TSA_SIGNATURE_NESTING {
+        return Err(MajikSignatureError::validation(
+            "Legacy TSA signature nesting exceeds the maximum depth",
+            Some("tsa"),
+        ));
+    }
+    if input.payload.digest.algorithm != "SHA-256" {
+        return Err(MajikSignatureError::validation(
+            "Legacy TSA digest algorithm must be SHA-256",
+            Some("tsa.payload.digest.algorithm"),
+        ));
+    }
+    let hash = MajikHash::from_legacy_base64(&input.payload.digest.value, HashAlgorithmId::Sha256)?.to_json();
+    let signature = legacy_signature_to_v2(&input.signature, depth + 1)?;
+    Ok(MajikTimestampV2 {
+        version: 2,
+        payload_version: 1,
+        id: input.id.clone(),
+        payload: MajikTsaPayloadV2 {
+            digest: TsaDigestV2 { hash, scope: input.payload.digest.scope },
+            nonce: input.payload.nonce.clone(),
+            timestamp: input.payload.timestamp.clone(),
+            tsa: TsaIdentityV2 {
+                id: input.payload.tsa.id.clone(),
+                signer_fingerprint: input.payload.tsa.signer_fingerprint.clone(),
+            },
+        },
+        signature: Box::new(signature),
+    })
 }
 
 fn validate_record_shape(record: &MajikSignatureV2JSON) -> R<()> {
