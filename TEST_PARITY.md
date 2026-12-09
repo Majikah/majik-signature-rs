@@ -29,7 +29,7 @@ directions whenever possible:
 | TypeScript test area | Rust coverage | Current status |
 | --- | --- | --- |
 | `majik-signature.test.ts`, legacy `handler.test.ts` | `tests/ts_core.rs`, `tests/embed.rs`, `tests/ts_interop.rs` | V1 core behavior and historical interop covered |
-| `cbor.test.ts`, `cbor-hardening.test.ts` | `tests/cbor.rs`, `tests/fixtures/ts_cbor.json` | Shared codec, TS cbor-x fixtures, malformed input, duplicate keys, tags, trailing data and container bounds covered |
+| `core/cbor/types.ts`, `cbor.test.ts`, `cbor-hardening.test.ts` | `core/cbor/types.rs`, `tests/cbor.rs`, `tests/fixtures/ts_cbor.json` | Shared codec, TS cbor-x fixtures, malformed input, duplicate keys, tags, trailing data and container bounds covered |
 | `majik-hash.test.ts`, `majik-hash-streaming.test.ts` | `tests/protocol_v2.rs`, `tests/streaming.rs` | Hash registry and incremental hashing covered; continue adding shared fixed vectors |
 | `signature-algorithms.test.ts`, `signature-validator.test.ts` | `tests/protocol_v2.rs` and `src/core/security/untrusted_input.rs` unit tests | Registry and algorithm verification covered; expand validator rejection vectors as schemas grow |
 | `mjksmap.test.ts`, `mjksmap-hardening.test.ts` | `tests/mjksmap_hardening.rs`, `tests/embed.rs` | V1 logical manifest, CBOR container, path normalization and malformed-input hardening covered |
@@ -88,6 +88,8 @@ to JavaScript:
 - Rust ownership/type invariants around parsed JSON values; do not add JavaScript
   prototype, accessor, sparse-array, or Proxy checks that cannot exist in
   `serde_json::Value`.
+
+The `core/streaming/` Rust modules are compatibility re-exports of the canonical `core/hash/streaming/` implementation, matching the TypeScript deprecated facade. The canonical Rust SHA-256 stream implementation is in `sha256_stream.rs`; `sha256.rs` remains a compatibility module name.
 
 The Rust integration suite should keep reusing the TypeScript-generated
 fixtures in `tests/fixtures/` and should add Rust-generated fixtures for the
