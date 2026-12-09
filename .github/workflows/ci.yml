@@ -32,6 +32,20 @@ jobs:
       - run: cargo test --workspace --all-features
       - run: cargo doc --workspace --no-deps
 
+  windows-cli-path-containment:
+    name: Windows CLI path containment regression
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Reject folder output nested inside the input tree
+        run: cargo test --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
+
       # - uses: actions/setup-python@v5
       #   with:
       #     python-version: "3.11"
