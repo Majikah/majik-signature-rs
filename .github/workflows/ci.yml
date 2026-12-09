@@ -57,8 +57,8 @@ jobs:
 
     env:
       MAJIK_KEY_PASSPHRASE: interop-test-only-passphrase
-      MAJIK_TS_INTEROP_DIR: ${{ runner.temp }}/majik-ts-v2-interop
-      RUST_TS_INTEROP_OUTPUT_DIR: ${{ runner.temp }}/majik-rust-v2-interop
+      MAJIK_TS_INTEROP_DIR: .ci/majik-ts-v2-interop
+      RUST_TS_INTEROP_OUTPUT_DIR: .ci/majik-rust-v2-interop
       MAJIK_SIGNATURE_TS_REF: ecad29848c8519df636bcf9e4f23f8e31b0b0a6c
 
     steps:
