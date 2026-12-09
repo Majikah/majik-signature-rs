@@ -10,7 +10,7 @@ use crate::core::constants::{
     MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, MAX_TSA_FIELD_CHARS, MAX_TSA_SIGNATURE_NESTING,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::{bytes_to_base64, HashValidator, MajikHash, MajikHashJSON};
+use crate::core::hash::{bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON};
 use crate::core::payload::{
     build_signature_attestation_bytes_v2, build_signing_payload_v2, build_tsa_canonical_bytes_v2,
     PayloadFieldsV2,
