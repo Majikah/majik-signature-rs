@@ -5,8 +5,12 @@
 //! signature/envelope model is V1; protocol-version-specific records remain
 //! owned by their respective protocol modules.
 
+#[path = "cbor.rs"]
+mod cbor_impl;
 pub mod cbor_wire;
 pub mod codec;
+pub mod types;
 
+pub use cbor_impl::{decode_cbor, encode_cbor, CborError};
 pub use cbor_wire::{envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor};
-pub use codec::{decode_cbor, encode_cbor, CborError};
+pub use types::*;

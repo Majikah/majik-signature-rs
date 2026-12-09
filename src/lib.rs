@@ -9,6 +9,9 @@
 
 pub mod anchor;
 #[cfg(feature = "cli")]
+/// Reusable command-line entry point corresponding to TypeScript `src/cli.ts`.
+pub mod cli;
+#[cfg(feature = "cli")]
 /// Internal CLI command implementations used by the `mjksig` binary.
 pub mod cli_core;
 /// Shared, version-neutral codecs, cryptographic primitives, validators, and utilities.
@@ -18,18 +21,38 @@ pub mod experimental;
 
 /// Explicit V1/V2 signature protocol surfaces and shared operation contracts.
 pub mod protocol;
+/// Stable V2-first, version-dispatching signature facade. The module name is
+/// intentionally distinct from the crate name for integration-test imports.
+#[path = "majik_signature.rs"]
+pub mod signature_api;
+/// Developer-facing artifact inspection, migration, and manifest construction utilities.
+pub mod utils;
+
+// ── Version-neutral signature facade ─────────────────────────────────────────
+pub use crate::signature_api::MajikSignature as MajikSignatureFacade;
+pub use crate::signature_api::{ExpectedSignerInput, MajikSignatureRecordInput, VerificationOutput};
+
+// ── Stable utility entry point (TypeScript src/utils.ts) ──────────────────────
+pub use crate::utils::*;
 
 // ── Main class ──────────────────────────────────────────────────────────────
 pub use crate::protocol::v1::signature::*;
 
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;
-pub use crate::core::cbor::*;
+pub use crate::core::cbor::types::*;
+pub use crate::core::cbor::{
+    decode_cbor, encode_cbor, envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor,
+    CborError,
+};
 pub use crate::core::constants::*;
 pub use crate::core::errors::*;
 pub use crate::protocol::v1::types::*;
 
 // ── Envelope / map / embed / order ──────────────────────────────────────────
+pub use crate::core::embed::embedded_envelope_codec_v2::{
+    parse_embedded_envelope_payload_v2, serialize_embedded_cbor_payload_v2, EmbeddedEnvelopePayloadV2,
+};
 pub use crate::core::order::*;
 pub use crate::experimental::stamp::core::types::{
     ImageMimeType, ImageSignOptions, ImageSignatureStub, ImageVerificationResult, VerificationLayer,
@@ -53,7 +76,10 @@ pub use crate::core::hash::*;
 pub use crate::core::payload::build_signature_attestation_bytes;
 pub use crate::core::payload::{build_signing_payload, build_tsa_canonical_bytes, PayloadFields};
 pub use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
-pub use crate::core::session_context::{build_session_context_hash, MajikSessionSigningContext};
+pub use crate::core::session_context::{
+    build_session_context_hash, build_session_context_hash_v2, MajikSessionSigningContext,
+    MAJIK_SESSION_CONTEXT_V2_DOMAIN,
+};
 pub use crate::core::signature::{
     MajikSignatureHandler, SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator,
     DEFAULT_SIGNATURE_ALGORITHMS,
@@ -61,9 +87,9 @@ pub use crate::core::signature::{
 pub use crate::core::validator::CoreSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator;
 pub use crate::protocol::v2::{
-    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureRecordV2, MajikSignatureV2,
-    MajikSignatureV2JSON, SignOptionsV2, SignatureEntry, SignerKeyEntry, V2HashAlgorithm,
-    VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2,
+    MajikSignatureMapV2, MajikSignatureRecordV2, MajikSignatureV2, MajikSignatureV2JSON, SignOptionsV2,
+    SignatureEntry, SignerKeyEntry, V2HashAlgorithm, VerificationResultV2,
 };
 
 // ── Streaming content hashing (compatibility namespace) ─────────────────────
