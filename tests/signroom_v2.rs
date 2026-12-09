@@ -8,9 +8,7 @@ use common::new_key;
 use majik_signature::core::hash::{bytes_to_base64, hash_content};
 use majik_signature::core::session_context::MajikSessionSigningContext;
 use majik_signature::protocol::v2::embed::EnvelopeInputV2;
-use majik_signature::protocol::v2::types::{
-    SessionFileSignOptionsV2, SessionFileVerifyOptionsV2,
-};
+use majik_signature::protocol::v2::types::{SessionFileSignOptionsV2, SessionFileVerifyOptionsV2};
 use majik_signature::protocol::v2::{
     MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureSessionV2,
 };
@@ -54,12 +52,9 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     let issuer_context = context("challenge-issuer-once");
     let participant_context = context("challenge-participant-once");
 
-    let first = MajikSignatureSessionV2::sign_file(
-        content,
-        &issuer,
-        &sign_options(issuer_context.clone(), None),
-    )
-    .unwrap();
+    let first =
+        MajikSignatureSessionV2::sign_file(content, &issuer, &sign_options(issuer_context.clone(), None))
+            .unwrap();
     assert_eq!(first.envelope.version, 2);
     assert_eq!(first.envelope.signatures.len(), 1);
     assert!(!first.mjksig.is_empty());
@@ -75,9 +70,11 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     .unwrap();
     assert_eq!(second.envelope.signatures.len(), 2);
 
-    let algorithms: Vec<String> = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
     let issuer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&issuer, &algorithms).unwrap();
-    let participant_trust = MajikSignatureEmbedV2::expected_signer_from_key(&participant, &algorithms).unwrap();
+    let participant_trust =
+        MajikSignatureEmbedV2::expected_signer_from_key(&participant, &algorithms).unwrap();
     let participant_signer_id = participant_trust.signer_id.clone();
     let options = SessionFileVerifyOptionsV2 {
         expected_session_contexts: HashMap::from([
@@ -105,10 +102,9 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     assert!(verified.tsa_results.iter().all(|entry| !entry.present && entry.valid));
 
     let mut reused_challenge = options.clone();
-    reused_challenge.expected_session_contexts.insert(
-        participant_signer_id,
-        issuer_context.clone(),
-    );
+    reused_challenge
+        .expected_session_contexts
+        .insert(participant_signer_id, issuer_context.clone());
     let rejected = MajikSignatureSessionV2::verify_file(
         content,
         &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
@@ -119,12 +115,9 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     assert!(rejected.reason.as_deref().unwrap_or_default().contains("distinct one-time challenge"));
 
     let tampered = b"Immutable SignRoom V2 session document tampered";
-    let rejected_content = MajikSignatureSessionV2::verify_file(
-        tampered,
-        &EnvelopeInputV2::Mjksig(second.mjksig),
-        &options,
-    )
-    .unwrap();
+    let rejected_content =
+        MajikSignatureSessionV2::verify_file(tampered, &EnvelopeInputV2::Mjksig(second.mjksig), &options)
+            .unwrap();
     assert!(!rejected_content.valid);
     assert!(rejected_content.reason.as_deref().unwrap_or_default().contains("latest v2 FileVersion"));
 }
