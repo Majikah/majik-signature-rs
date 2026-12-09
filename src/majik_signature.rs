@@ -365,7 +365,7 @@ impl MajikSignature {
         file: &[u8],
         mime_type: Option<&str>,
         force_fallback: bool,
-    ) -> R<Option<(MajikSignatureV2JSON, String, String)>> {
+    ) -> R<Option<(MultiSigEnvelopeV2JSON, String, String)>> {
         MajikSignatureEmbedV2::extract_envelope(file, mime_type, force_fallback)
     }
 
