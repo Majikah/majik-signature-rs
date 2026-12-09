@@ -21,12 +21,12 @@ use crate::protocol::v1::types::{
     VerificationResult as VerificationResultV1,
 };
 use crate::protocol::v2::embed::{
-    EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileDetachedV2Result,
-    SignFileV2Options, SignFileV2Result, VerifyFileV2Options,
+    EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileDetachedV2Result, SignFileV2Options,
+    SignFileV2Result, VerifyFileV2Options,
 };
 use crate::protocol::v2::handler::MajikSignatureV2;
-use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::session::SessionFileSignResultV2;
+use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
     ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2,
     MajikTsaRequestV2, MultiSigEnvelopeV2JSON, SessionFileSignOptionsV2, SessionFileVerificationResultV2,
@@ -261,12 +261,8 @@ impl MajikSignature {
     ) -> R<MajikSignatureRecordInput> {
         match (compact, trusted_signer) {
             (MajikCompactSignatureInput::V1(compact), ExpectedCompactSignerInput::V1(keys)) => {
-                MajikSignatureV1Record::from_compact(
-                    &compact,
-                    &keys.ed_public_key,
-                    &keys.ml_dsa_public_key,
-                )
-                .map(MajikSignatureRecordInput::V1)
+                MajikSignatureV1Record::from_compact(&compact, &keys.ed_public_key, &keys.ml_dsa_public_key)
+                    .map(MajikSignatureRecordInput::V1)
             }
             (MajikCompactSignatureInput::V2(compact), ExpectedCompactSignerInput::V2(keys)) => {
                 MajikSignatureRecordV2::from_compact(compact, &keys).map(MajikSignatureRecordInput::V2)
@@ -295,8 +291,7 @@ impl MajikSignature {
     ) -> R<VerificationOutput> {
         match (compact, trusted_signer) {
             (MajikCompactSignatureInput::V1(compact), ExpectedCompactSignerInput::V1(keys)) => {
-                MajikSignatureV1Record::verify_compact(content, &compact, &keys)
-                    .map(VerificationOutput::V1)
+                MajikSignatureV1Record::verify_compact(content, &compact, &keys).map(VerificationOutput::V1)
             }
             (MajikCompactSignatureInput::V2(compact), ExpectedCompactSignerInput::V2(keys)) => {
                 let record = MajikSignatureRecordV2::from_compact(compact, &keys)?;
@@ -344,10 +339,7 @@ impl MajikSignature {
     }
 
     /// Extract and verify an embedded V2 envelope against the supplied trust options.
-    pub fn verify_file(
-        file: &[u8],
-        options: Option<&VerifyFileV2Options>,
-    ) -> R<FileVerificationV2> {
+    pub fn verify_file(file: &[u8], options: Option<&VerifyFileV2Options>) -> R<FileVerificationV2> {
         MajikSignatureEmbedV2::verify_file(file, options)
     }
 
