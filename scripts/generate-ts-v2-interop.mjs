@@ -16,6 +16,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -105,7 +106,10 @@ async function main() {
 
   await mkdir(outputDir, { recursive: true });
   const keyPath = join(outputDir, "majik-key.json");
+  const tsaKeyPath = join(outputDir, "majik-tsa-key.json");
   const messagePath = join(outputDir, "typescript-message.txt");
+  const sessionFilePath = join(outputDir, "typescript-session.txt");
+  const sessionSidecarPath = join(outputDir, "typescript-session.mjksig");
   const detachedPath = join(outputDir, "typescript-message.mjksig");
   const mapInputDir = join(outputDir, "typescript-map-input");
   const mapPath = join(outputDir, "typescript-folder.mjksmap");
@@ -159,6 +163,50 @@ async function main() {
   );
   const publicKeys = parseJsonOutput(publicKeysOutput, "Majik Key keys");
   assertCliSuccess(publicKeys, "Majik Key keys");
+
+  // Create a separate TSA identity with the same public Majik Key CLI.
+  const generatedTsaKeyOutput = run(
+    "npx",
+    [
+      "--yes",
+      "--package",
+      `@majikah/majik-key@${DEFAULT_KEY_CLI_VERSION}`,
+      "--",
+      "majik-key",
+      "generate",
+      "--size",
+      "12",
+      "--skip-confirm",
+      "--label",
+      "typescript-v2-interop-tsa",
+      "--output",
+      tsaKeyPath,
+      "--json",
+    ],
+    { cwd: outputDir, env, stage: "Majik Key CLI TSA generate", redactOutput: true },
+  );
+  const generatedTsaKey = parseJsonOutput(generatedTsaKeyOutput, "Majik Key TSA generate");
+  assertCliSuccess(generatedTsaKey, "Majik Key TSA generate");
+  if (!existsSync(tsaKeyPath)) {
+    throw new Error("Majik Key CLI did not write the requested encrypted TSA key file.");
+  }
+
+  const tsaPublicKeysOutput = run(
+    "npx",
+    [
+      "--yes",
+      "--package",
+      `@majikah/majik-key@${DEFAULT_KEY_CLI_VERSION}`,
+      "--",
+      "majik-key",
+      "keys",
+      tsaKeyPath,
+      "--json",
+    ],
+    { cwd: outputDir, env, stage: "Majik Key CLI TSA keys" },
+  );
+  const tsaPublicKeys = parseJsonOutput(tsaPublicKeysOutput, "Majik Key TSA keys");
+  assertCliSuccess(tsaPublicKeys, "Majik Key TSA keys");
 
   // Build and pack the exact TypeScript SDK checkout. Version 2.0.1 is the
   // source version under parity review and must not silently resolve to an
@@ -258,6 +306,14 @@ async function main() {
   const mapModuleUrl = pathToFileURL(join(tsSdkDir, "dist/protocol/v2/mjksmap.js")).href;
   const { MajikSignatureEnvelopeV2 } = await import(envelopeModuleUrl);
   const { MajikSignatureMapV2 } = await import(mapModuleUrl);
+  const signatureModuleUrl = pathToFileURL(join(tsSdkDir, "dist/majik-signature.js")).href;
+  const keyModuleUrl = pathToFileURL(
+    join(tsSdkDir, "node_modules/@majikah/majik-key/dist/index.js"),
+  ).href;
+  const hashModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/hash/index.js")).href;
+  const { MajikSignature } = await import(signatureModuleUrl);
+  const { MajikKey, KeyId } = await import(keyModuleUrl);
+  const { HASH_ALGORITHM_ID } = await import(hashModuleUrl);
 
   const envelopeBytes = new Uint8Array(await readFile(detachedPath));
   const envelope = await MajikSignatureEnvelopeV2.fromMJKSIG(envelopeBytes);
@@ -273,6 +329,72 @@ async function main() {
   if (manifest.version !== 2 || manifest.size !== 2) {
     throw new Error("TypeScript CLI did not produce the expected two-entry V2 MJKSMAP.");
   }
+
+  // Generate a SignRoom session signature and a separate TSA attestation via
+  // the TypeScript SDK 2.0.1 APIs. Both private keys originate from the Majik
+  // Key CLI and remain encrypted at rest.
+  const sessionSigningKey = MajikKey.fromJSON(await readFile(keyPath, "utf8"));
+  const sessionTsaKey = MajikKey.fromJSON(await readFile(tsaKeyPath, "utf8"));
+  await sessionSigningKey.unlock(env.MAJIK_KEY_PASSPHRASE);
+  await sessionTsaKey.unlock(env.MAJIK_KEY_PASSPHRASE);
+
+  const sessionContent = "TypeScript 2.0.1 SignRoom session fixture with TSA attestation.\\n";
+  const sessionPolicy = "immutable-typescript-v2-interop-policy";
+  const sessionContext = {
+    sessionId: "typescript-v2-interop-session",
+    challengeId: "typescript-v2-interop-challenge",
+    policyHash: createHash("sha256").update(sessionPolicy, "utf8").digest("base64"),
+  };
+  const sessionSigner = MajikSignature.expectedSignerFromKey(sessionSigningKey, [
+    KeyId.ED25519,
+    KeyId.ML_DSA_87,
+  ]);
+  const tsaSigner = MajikSignature.expectedSignerFromKey(sessionTsaKey, [
+    KeyId.ED25519,
+    KeyId.ML_DSA_87,
+  ]);
+
+  const sessionBase = await MajikSignature.signSessionFile(
+    new Blob([sessionContent], { type: "text/plain" }),
+    sessionSigningKey,
+    {
+      sessionContext,
+      algorithms: [KeyId.ED25519, KeyId.ML_DSA_87],
+      contentType: "text/plain",
+      timestamp: FIXED_TIMESTAMP,
+      mimeType: "text/plain",
+    },
+  );
+  const tsaRequest = sessionBase.signature.buildTSARequestPayload(
+    "signature",
+    HASH_ALGORITHM_ID.SHA_512,
+  );
+  const tsaToken = await MajikSignature.signTSA(
+    tsaRequest,
+    sessionTsaKey,
+    {
+      id: "tsa.majikah.solutions",
+      signerFingerprint: sessionTsaKey.fingerprint,
+    },
+    {
+      timestamp: "2026-12-09T04:05:00.000Z",
+      nonce: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      id: "typescript-v2-session-tsa-token",
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA_512,
+    },
+  );
+  const attestedSessionSignature = await sessionBase.signature.withTSA(tsaToken, tsaSigner);
+  const attestedSessionEnvelope = sessionBase.envelope.withSignature(attestedSessionSignature);
+  const sessionSidecar = attestedSessionEnvelope.toMJKSIGBytes();
+
+  const sessionExpectedContexts = {
+    [sessionSigningKey.fingerprint]: sessionContext,
+  };
+  const sessionExpectedSigners = {
+    [sessionSigningKey.fingerprint]: sessionSigner,
+  };
+  sessionSigningKey.lock();
+  sessionTsaKey.lock();
 
   const signerId = signatureJson.signerId;
   if (generatedKey.fingerprint !== signerId) {
@@ -296,6 +418,12 @@ async function main() {
     writeFile(join(outputDir, "expected-signer.json"), JSON.stringify(expectedSigner, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-cli-sign.json"), JSON.stringify(verified, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-cli-map-verify.json"), JSON.stringify(mapVerified, null, 2) + "\n"),
+    writeFile(sessionFilePath, sessionContent, "utf8"),
+    writeFile(sessionSidecarPath, sessionSidecar),
+    writeFile(join(outputDir, "typescript-session-envelope.json"), JSON.stringify(attestedSessionEnvelope.toJSON(), null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-session-contexts.json"), JSON.stringify(sessionExpectedContexts, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-session-signers.json"), JSON.stringify(sessionExpectedSigners, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-session-tsa-signer.json"), JSON.stringify(tsaSigner, null, 2) + "\n"),
     writeFile(join(outputDir, "metadata.json"), JSON.stringify({
       schemaVersion: 2,
       signatureSdk: packageJson.name,
@@ -310,6 +438,12 @@ async function main() {
       mapInputDirectory: basename(mapInputDir),
       mapFile: basename(mapPath),
       packedCli: tarballName,
+      tsaKeyFile: basename(tsaKeyPath),
+      sessionFile: basename(sessionFilePath),
+      sessionSidecar: basename(sessionSidecarPath),
+      sessionContextMap: "typescript-session-contexts.json",
+      sessionSignerMap: "typescript-session-signers.json",
+      sessionTsaSigner: "typescript-session-tsa-signer.json",
     }, null, 2) + "\n"),
   ]);
 
@@ -328,6 +462,11 @@ async function main() {
       "typescript-signature.json",
       "typescript-folder.mjksmap",
       "typescript-mjksmap.json",
+      "typescript-session.mjksig",
+      "typescript-session-envelope.json",
+      "typescript-session-contexts.json",
+      "typescript-session-signers.json",
+      "typescript-session-tsa-signer.json",
       "expected-signer.json",
     ],
     rustKeyFixture: "majik-key.json",
