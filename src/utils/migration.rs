@@ -8,7 +8,7 @@
 //! remain unchanged; no signature is re-created or re-signed.
 
 use crate::core::constants::{
-    MJKSIG_CBOR_VERSION, MJKSIG_MAGIC_LEN, MJKSMAP_CBOR_VERSION, MJKSMAP_MAGIC_LEN,
+    MJKSIG_CBOR_VERSION, MJKSMAP_CBOR_VERSION, MJKSMAP_MAGIC_LEN,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
