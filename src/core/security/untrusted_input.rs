@@ -72,18 +72,9 @@ mod tests {
         });
 
         assert!(is_plain_data_record(&value));
-        assert_eq!(
-            get_own_data_property(&value, "__proto__"),
-            Some(&json!({"polluted": true}))
-        );
-        assert_eq!(
-            get_own_data_property(&value, "constructor"),
-            Some(&json!("protocol-data"))
-        );
-        assert_eq!(
-            get_own_data_property(&value, "toString"),
-            Some(&json!("also-protocol-data"))
-        );
+        assert_eq!(get_own_data_property(&value, "__proto__"), Some(&json!({"polluted": true})));
+        assert_eq!(get_own_data_property(&value, "constructor"), Some(&json!("protocol-data")));
+        assert_eq!(get_own_data_property(&value, "toString"), Some(&json!("also-protocol-data")));
         // Unlike JavaScript prototype lookup, absent names are never inherited.
         assert_eq!(get_own_data_property(&value, "hasOwnProperty"), None);
     }
@@ -108,5 +99,4 @@ mod tests {
             "the default serde_json parser depth limit must reject excessive nesting"
         );
     }
-
 }
