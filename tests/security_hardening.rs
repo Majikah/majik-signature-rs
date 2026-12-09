@@ -34,7 +34,7 @@ fn immutable_crypto_registries_and_hashing_are_safe_under_parallel_reads() {
                 let hash = MajikHash::digest(b"parallel immutable registry test", HashAlgorithmId::Sha256);
                 assert_eq!(
                     hash.to_hex(),
-                    "d1c53a0f3f9b3c2c9ef3f9c8f7eab2f3"
+                    "4020a095c9c25f8a063c69cf7c67b49eb4baa6cc96236ec4a0e5dd154c53283a"
                 );
             }
         })
