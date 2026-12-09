@@ -125,7 +125,7 @@ impl MajikSignatureV2 {
         file: &[u8],
         mime_type: Option<&str>,
         force_fallback: bool,
-    ) -> MajikSignatureResult<Option<(MajikSignatureV2JSON, String, String)>> {
+    ) -> MajikSignatureResult<Option<(crate::protocol::v2::types::MultiSigEnvelopeV2JSON, String, String)>> {
         crate::protocol::v2::embed::MajikSignatureEmbedV2::extract_envelope(file, mime_type, force_fallback)
     }
 
