@@ -137,3 +137,130 @@ fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations
     let _: Option<MajikTsaRequestV2> = None;
 }
 
+#[test]
+fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically() {
+    use majik_signature::protocol::protocol_handler::{
+        ProtocolFileDetachedSignInput, ProtocolFileDetachedVerifyInput, ProtocolFileHandler,
+        ProtocolFileSignInput, ProtocolFileVerifyInput, ProtocolSealFileInput,
+        ProtocolSealFileOptionsV1, ProtocolSealFileOptionsV2, ProtocolSignTsaInput,
+    };
+    use majik_signature::protocol::v1::envelope::EnvelopeInput as EnvelopeInputV1;
+    use majik_signature::protocol::v1::handler::MajikSignatureV1;
+    use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::embed::EnvelopeInputV2;
+    use majik_signature::protocol::v2::handler::MajikSignatureV2;
+    use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+    use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
+
+    fn verify_generic<H: ProtocolFileHandler>(
+        handler: &H,
+        file: &[u8],
+        signer: &H::Signer,
+        options: Option<&H::FileVerifyOptions>,
+    ) -> majik_signature::core::errors::MajikSignatureResult<H::FileVerification> {
+        ProtocolFileHandler::verify_file(handler, ProtocolFileVerifyInput { file, signer, options })
+    }
+
+    let key = new_key("generic-protocol-file-handler");
+    let file = b"generic protocol file handler API";
+
+    let v1 = MajikSignatureV1;
+    let v1_signed = ProtocolFileHandler::sign_file(
+        &v1,
+        ProtocolFileSignInput { file, key: &key, options: None },
+    )
+    .unwrap();
+    let v1_trust = v1.public_keys_from_majik_key(&key).unwrap();
+    let v1_verified = verify_generic(&v1, &v1_signed.blob, &v1_trust, None).unwrap();
+    assert!(v1_verified.iter().all(|result| result.valid));
+
+    let v1_detached = ProtocolFileHandler::sign_file_detached(
+        &v1,
+        ProtocolFileDetachedSignInput { file, key: &key, options: None },
+    )
+    .unwrap();
+    let v1_detached_verified = ProtocolFileHandler::verify_file_detached(
+        &v1,
+        ProtocolFileDetachedVerifyInput {
+            file: &v1_detached.blob,
+            envelope: EnvelopeInputV1::Envelope(Box::new(v1_detached.envelope.clone())),
+            signer: &v1_trust,
+            options: None,
+        },
+    )
+    .unwrap();
+    assert!(v1_detached_verified.iter().all(|result| result.valid));
+
+    let v1_sealed = ProtocolFileHandler::seal_file(
+        &v1,
+        ProtocolSealFileInput {
+            file: &v1_signed.blob,
+            sealer: &key,
+            options: Some(&ProtocolSealFileOptionsV1::default()),
+        },
+    )
+    .unwrap();
+    assert!(!v1_sealed.blob.is_empty());
+
+    let v2 = MajikSignatureV2;
+    let v2_trust = v2.expected_signer_from_key(&key).unwrap();
+    let v2_signed = ProtocolFileHandler::sign_file(
+        &v2,
+        ProtocolFileSignInput { file, key: &key, options: None },
+    )
+    .unwrap();
+    let v2_verified = verify_generic(&v2, &v2_signed.blob, &v2_trust, None).unwrap();
+    assert!(v2_verified.valid, "{:?}", v2_verified.reason);
+
+    let v2_detached = ProtocolFileHandler::sign_file_detached(
+        &v2,
+        ProtocolFileDetachedSignInput { file, key: &key, options: None },
+    )
+    .unwrap();
+    let v2_detached_verified = ProtocolFileHandler::verify_file_detached(
+        &v2,
+        ProtocolFileDetachedVerifyInput {
+            file: &v2_detached.blob,
+            envelope: EnvelopeInputV2::Mjksig(v2_detached.mjksig.clone()),
+            signer: &v2_trust,
+            options: None,
+        },
+    )
+    .unwrap();
+    assert!(v2_detached_verified.valid, "{:?}", v2_detached_verified.reason);
+
+    let v2_sealed = ProtocolFileHandler::seal_file(
+        &v2,
+        ProtocolSealFileInput {
+            file: &v2_signed.blob,
+            sealer: &v2_trust.signer_id,
+            options: Some(&ProtocolSealFileOptionsV2::default()),
+        },
+    )
+    .unwrap();
+    assert!(!v2_sealed.0.is_empty());
+
+    let tsa_key = new_key("generic-protocol-tsa");
+    let signature = MajikSignatureRecordV2::sign(file, &key, None).unwrap();
+    let request = signature.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    let identity = TsaIdentityV2 {
+        id: "generic-protocol-tsa".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+    let token = ProtocolFileHandler::sign_tsa(
+        &v2,
+        ProtocolSignTsaInput {
+            request: &request,
+            key: &tsa_key,
+            tsa: identity,
+            options: Some(&SignTsaOptionsV2 {
+                timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+                nonce: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+                ..Default::default()
+            }),
+        },
+    )
+    .unwrap();
+    assert_eq!(token.payload.tsa.id, "generic-protocol-tsa");
+}
+
