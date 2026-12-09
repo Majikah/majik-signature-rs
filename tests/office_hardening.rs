@@ -61,7 +61,7 @@ fn duplicate_office_entry_archive() -> Vec<u8> {
 fn set_entry_uncompressed_size(bytes: &mut [u8], entry_name: &[u8], size: u32) {
     let (_, central_name, name_len) = entry_name_offsets(bytes, entry_name);
     let eocd = bytes.len() - 22;
-    let central = read_u32(bytes, eocd + 16) as usize;
+    let central = read_u32(bytes, eocd + 16);
     let entry_count = read_u16(bytes, eocd + 10);
     let mut cursor = central;
     for _ in 0..entry_count {
@@ -69,7 +69,7 @@ fn set_entry_uncompressed_size(bytes: &mut [u8], entry_name: &[u8], size: u32) {
         let extra_len = read_u16(bytes, cursor + 30);
         let comment_len = read_u16(bytes, cursor + 32);
         if cursor + 46 == central_name && current_name_len == name_len {
-            let local = read_u32(bytes, cursor + 42) as usize;
+            let local = read_u32(bytes, cursor + 42);
             bytes[cursor + 24..cursor + 28].copy_from_slice(&size.to_le_bytes());
             bytes[local + 22..local + 26].copy_from_slice(&size.to_le_bytes());
             return;
