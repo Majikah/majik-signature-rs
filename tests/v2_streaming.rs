@@ -9,9 +9,7 @@ use common::new_key;
 use jiff::Timestamp;
 use majik_signature::core::hash::streaming::StreamingHashOptions;
 use majik_signature::core::hash::HashAlgorithmId;
-use majik_signature::protocol::protocol_handler::{
-    ProtocolHandler, ProtocolSignStreamInput, ProtocolVerifyStreamInput,
-};
+use majik_signature::protocol::protocol_handler::{ProtocolSignStreamInput, ProtocolVerifyStreamInput};
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
 use majik_signature::protocol::v2::handler::MajikSignatureV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
@@ -175,27 +173,31 @@ fn v2_protocol_handler_exposes_stream_sign_and_verify() {
 
     let mut sign_reader = FragmentedReader::new(content, &[2, 1, 9, 4]);
     let mut sign_streaming = StreamingHashOptions::default();
-    let record = handler
-        .sign_stream(ProtocolSignStreamInput {
+    let record = majik_signature::ProtocolHandler::sign_stream(
+        &handler,
+        ProtocolSignStreamInput {
             reader: &mut sign_reader,
             key: &key,
             options: Some(&options),
             streaming: &mut sign_streaming,
-        })
-        .unwrap();
+        },
+    )
+    .unwrap();
 
     let trusted = expected_signer(&key);
     let mut verify_reader = FragmentedReader::new(content, &[1, 3, 5, 8]);
     let mut verify_streaming = StreamingHashOptions::default();
-    let verified = handler
-        .verify_stream(ProtocolVerifyStreamInput {
+    let verified = majik_signature::ProtocolHandler::verify_stream(
+        &handler,
+        ProtocolVerifyStreamInput {
             reader: &mut verify_reader,
             signature: &record,
             signer: &trusted,
             now: None,
             streaming: &mut verify_streaming,
-        })
-        .unwrap();
+        },
+    )
+    .unwrap();
     assert!(verified.valid, "{:?}", verified.reason);
 }
 
