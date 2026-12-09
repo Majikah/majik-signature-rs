@@ -16,6 +16,7 @@ use crate::anchor::types::MajikChainAnchor;
 use crate::core::embed::canonical::{
     assert_canonical, no_signature_reason, prepare_detached_bytes, CanonicalResult, DetachedPrepareOptions,
 };
+use crate::core::embed::embedded_envelope_codec::{parse_embedded_envelope, serialize_embedded_envelope};
 use crate::core::embed::fallback::FallbackHandler;
 use crate::core::embed::handlers::*;
 use crate::core::embed::registry::FormatHandlerRegistry;
@@ -31,7 +32,6 @@ use crate::core::streaming::{
     StreamingHashOptions, StreamingHashProgress,
 };
 use crate::core::time::now_iso;
-use crate::core::embed::embedded_envelope_codec::{parse_embedded_envelope, serialize_embedded_envelope};
 use crate::protocol::v1::envelope::{EnvelopeInput, MajikSignatureEnvelope};
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::signature::MajikSignature;

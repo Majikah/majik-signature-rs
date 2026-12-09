@@ -55,6 +55,9 @@ pub use crate::core::errors::*;
 pub use crate::protocol::v1::types::*;
 
 // ── Envelope / map / embed / order ──────────────────────────────────────────
+pub use crate::core::embed::embedded_envelope_codec::{
+    parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
+};
 pub use crate::core::embed::embedded_envelope_codec_v2::{
     parse_embedded_envelope_payload_v2, serialize_embedded_cbor_payload_v2, EmbeddedEnvelopePayloadV2,
 };
@@ -64,9 +67,6 @@ pub use crate::experimental::stamp::core::types::{
 };
 pub use crate::experimental::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
 pub use crate::protocol::v1::embed::*;
-pub use crate::core::embed::embedded_envelope_codec::{
-    parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
-};
 pub use crate::protocol::v1::envelope::*;
 pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 
