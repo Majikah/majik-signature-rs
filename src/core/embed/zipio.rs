@@ -25,6 +25,8 @@ use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
 /// Upper bound for the total uncompressed size of an archive we are willing to process.
 pub const MAX_UNZIPPED_BYTES: u64 = 512 * 1024 * 1024;
+/// Maximum number of ZIP directory entries accepted by archive helpers.
+pub const MAX_ZIP_ENTRIES: usize = 10_000;
 
 /// An ordered `name → bytes` map (a JS object with string keys, in insertion order).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -83,52 +85,107 @@ fn decode_name(raw: &[u8]) -> String {
     }
 }
 
+fn checked_total_size(current: u64, added: u64, limit: u64) -> MajikSignatureResult<u64> {
+    let total = current.checked_add(added)
+        .ok_or_else(|| MajikSignatureError::new("ZIP uncompressed size overflow"))?;
+    if total > limit {
+        return Err(MajikSignatureError::new("Archive expansion exceeds the configured limit"));
+    }
+    Ok(total)
+}
+
+fn read_declared_entry<Rd: Read>(reader: &mut Rd, declared_size: u64) -> MajikSignatureResult<Vec<u8>> {
+    if declared_size > MAX_UNZIPPED_BYTES {
+        return Err(MajikSignatureError::new("ZIP entry exceeds the uncompressed-size limit"));
+    }
+    let capacity = usize::try_from(declared_size)
+        .map_err(|_| MajikSignatureError::new("ZIP entry size exceeds platform address space"))?;
+    let mut data = Vec::new();
+    data.try_reserve_exact(capacity)
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry memory: {error}")))?;
+
+    // Read at most one byte beyond the declared size so a lying size cannot
+    // make decompression allocate beyond the trusted preflight amount.
+    let read_limit = declared_size.checked_add(1)
+        .ok_or_else(|| MajikSignatureError::new("ZIP entry length overflow"))?;
+    let mut limited = reader.take(read_limit);
+    let mut chunk = [0u8; 64 * 1024];
+    loop {
+        let count = limited.read(&mut chunk).map_err(zip_err)?;
+        if count == 0 { break; }
+        let next = data.len().checked_add(count)
+            .ok_or_else(|| MajikSignatureError::new("ZIP entry length overflow"))?;
+        if next > capacity {
+            return Err(MajikSignatureError::new("ZIP entry expands beyond its declared size"));
+        }
+        data.try_reserve(count)
+            .map_err(|error| MajikSignatureError::new(format!("Unable to grow ZIP entry buffer: {error}")))?;
+        data.extend_from_slice(&chunk[..count]);
+    }
+    if data.len() != capacity {
+        return Err(MajikSignatureError::new("ZIP entry is shorter than its declared size"));
+    }
+    Ok(data)
+}
+
 /// Entry names, in central-directory order, without decompressing anything.
 pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
     let archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
-    let mut out = Vec::with_capacity(archive.len());
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(archive.len())
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry names: {error}")))?;
     let mut archive = archive;
     for i in 0..archive.len() {
-        let f = archive.by_index_raw(i).map_err(zip_err)?;
-        out.push(decode_name(f.name_raw()));
+        let file = archive.by_index_raw(i).map_err(zip_err)?;
+        out.push(decode_name(file.name_raw()));
     }
     Ok(out)
 }
 
-/// Read selected entries (`want(name, uncompressed_size)`), in archive order.
+/// Read selected entries in archive order. Both selected total size and each
+/// actual decompression are bounded, even if ZIP metadata is inconsistent.
 pub fn unzip_filtered(
     bytes: &[u8],
     mut want: impl FnMut(&str, u64) -> bool,
 ) -> MajikSignatureResult<ZipEntries> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
+    }
     let mut out = ZipEntries::new();
+    out.entries.try_reserve(archive.len())
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry collection: {error}")))?;
+    let mut selected_total = 0u64;
+
     for i in 0..archive.len() {
         let (name, size) = {
-            let f = archive.by_index_raw(i).map_err(zip_err)?;
-            (decode_name(f.name_raw()), f.size())
+            let file = archive.by_index_raw(i).map_err(zip_err)?;
+            (decode_name(file.name_raw()), file.size())
         };
-        if !want(&name, size) {
-            continue;
-        }
-        let mut f = archive.by_index(i).map_err(zip_err)?;
-        let mut data = Vec::with_capacity(size.min(1 << 24) as usize);
-        f.read_to_end(&mut data).map_err(zip_err)?;
+        if !want(&name, size) { continue; }
+        selected_total = checked_total_size(selected_total, size, MAX_UNZIPPED_BYTES)?;
+        let mut file = archive.by_index(i).map_err(zip_err)?;
+        let data = read_declared_entry(&mut file, size)?;
         out.set(name, data);
     }
     Ok(out)
 }
 
-/// Read every entry, refusing archives whose declared total exceeds [`MAX_UNZIPPED_BYTES`].
+/// Read every entry, refusing archives whose declared total exceeds the limit.
 pub fn unzip_bounded(bytes: &[u8]) -> MajikSignatureResult<ZipEntries> {
-    let mut total: u64 = 0;
-    // The size check must happen before any entry is inflated.
+    let mut total = 0u64;
+    // Validate count and aggregate expansion before inflating the first entry.
     {
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
+        if archive.len() > MAX_ZIP_ENTRIES {
+            return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
+        }
         for i in 0..archive.len() {
-            total += archive.by_index_raw(i).map_err(zip_err)?.size();
-            if total > MAX_UNZIPPED_BYTES {
-                return Err(MajikSignatureError::new("Archive too large to process"));
-            }
+            let size = archive.by_index_raw(i).map_err(zip_err)?.size();
+            total = checked_total_size(total, size, MAX_UNZIPPED_BYTES)?;
         }
     }
     unzip_filtered(bytes, |_, _| true)
@@ -150,11 +207,56 @@ fn u32le(out: &mut Vec<u8>, v: u32) {
 
 /// `fflate.zipSync(toZippable(files), { level: 0 })` with the canonical mtime.
 pub fn zip_stored(files: &ZipEntries) -> MajikSignatureResult<Vec<u8>> {
+    if files.len() > MAX_ZIP_ENTRIES || files.len() > u16::MAX as usize {
+        return Err(MajikSignatureError::new("ZIP archive contains too many entries"));
+    }
+    let mut total_uncompressed = 0u64;
+    let mut local_capacity = 0u64;
+    let mut central_capacity = 0u64;
+    for (name, data) in files.iter() {
+        let name_len = u64::try_from(name.len())
+            .map_err(|_| MajikSignatureError::new("ZIP entry name length overflow"))?;
+        if name_len > u16::MAX as u64 {
+            return Err(MajikSignatureError::new("ZIP entry name too long"));
+        }
+        let data_len = u64::try_from(data.len())
+            .map_err(|_| MajikSignatureError::new("ZIP entry size overflow"))?;
+        total_uncompressed = checked_total_size(total_uncompressed, data_len, MAX_UNZIPPED_BYTES)?;
+        let local_entry = 30u64.checked_add(name_len).and_then(|n| n.checked_add(data_len))
+            .ok_or_else(|| MajikSignatureError::new("ZIP local directory size overflow"))?;
+        let central_entry = 46u64.checked_add(name_len)
+            .ok_or_else(|| MajikSignatureError::new("ZIP central directory size overflow"))?;
+        local_capacity = local_capacity.checked_add(local_entry)
+            .ok_or_else(|| MajikSignatureError::new("ZIP local directory size overflow"))?;
+        central_capacity = central_capacity.checked_add(central_entry)
+            .ok_or_else(|| MajikSignatureError::new("ZIP central directory size overflow"))?;
+    }
+    let total_archive_size = local_capacity.checked_add(central_capacity).and_then(|n| n.checked_add(22))
+        .ok_or_else(|| MajikSignatureError::new("ZIP archive size overflow"))?;
+    if local_capacity > u32::MAX as u64 || central_capacity > u32::MAX as u64
+        || total_archive_size > u32::MAX as u64 {
+        return Err(MajikSignatureError::new("ZIP archive exceeds the supported ZIP32 size"));
+    }
+    let local_capacity = usize::try_from(local_capacity)
+        .map_err(|_| MajikSignatureError::new("ZIP local directory exceeds platform address space"))?;
+    let central_capacity = usize::try_from(central_capacity)
+        .map_err(|_| MajikSignatureError::new("ZIP central directory exceeds platform address space"))?;
     let (dos_time, dos_date) = dos_time_date();
     let mut local = Vec::new();
+    local.try_reserve_exact(local_capacity)
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP local directory: {error}")))?;
     let mut central = Vec::new();
+    central.try_reserve_exact(central_capacity)
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP central directory: {error}")))?;
 
     for (name, data) in files.iter() {
+        let name_bytes = name.as_bytes();
+        let name_len = u16::try_from(name_bytes.len())
+            .map_err(|_| MajikSignatureError::new("ZIP entry name too long"))?;
+        let offset = u32::try_from(local.len())
+            .map_err(|_| MajikSignatureError::new("ZIP local directory offset overflow"))?;
+        let len = u32::try_from(data.len())
+            .map_err(|_| MajikSignatureError::new("ZIP entry length exceeds ZIP32"))?;
         let name_bytes = name.as_bytes();
         if name_bytes.len() > 65535 {
             return Err(MajikSignatureError::new("ZIP entry name too long"));
@@ -163,8 +265,6 @@ pub fn zip_stored(files: &ZipEntries) -> MajikSignatureResult<Vec<u8>> {
         let utf16_len = name.encode_utf16().count();
         let flags_hi: u8 = if name_bytes.len() != utf16_len { 8 } else { 0 };
         let crc = crc32(data);
-        let offset = local.len() as u32;
-        let len = data.len() as u32;
 
         // local file header
         u32le(&mut local, 0x0403_4b50);
@@ -177,7 +277,7 @@ pub fn zip_stored(files: &ZipEntries) -> MajikSignatureResult<Vec<u8>> {
         u32le(&mut local, crc);
         u32le(&mut local, len); // compressed size
         u32le(&mut local, len); // uncompressed size
-        u16le(&mut local, name_bytes.len() as u16);
+        u16le(&mut local, name_len);
         u16le(&mut local, 0); // extra length
         local.extend_from_slice(name_bytes);
         local.extend_from_slice(data);
@@ -195,7 +295,7 @@ pub fn zip_stored(files: &ZipEntries) -> MajikSignatureResult<Vec<u8>> {
         u32le(&mut central, crc);
         u32le(&mut central, len);
         u32le(&mut central, len);
-        u16le(&mut central, name_bytes.len() as u16);
+        u16le(&mut central, name_len);
         u16le(&mut central, 0); // extra length
         u16le(&mut central, 0); // comment length
         u16le(&mut central, 0); // disk number start
@@ -206,15 +306,22 @@ pub fn zip_stored(files: &ZipEntries) -> MajikSignatureResult<Vec<u8>> {
     }
 
     let mut out = local;
-    let cd_offset = out.len() as u32;
-    let cd_size = central.len() as u32;
+    let cd_offset = u32::try_from(out.len())
+        .map_err(|_| MajikSignatureError::new("ZIP central directory offset overflow"))?;
+    let cd_size = u32::try_from(central.len())
+        .map_err(|_| MajikSignatureError::new("ZIP central directory size overflow"))?;
+    out.try_reserve_exact(central_capacity.checked_add(22)
+        .ok_or_else(|| MajikSignatureError::new("ZIP output capacity overflow"))?)
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP output: {error}")))?;
     out.extend_from_slice(&central);
     // end of central directory
     u32le(&mut out, 0x0605_4b50);
     u16le(&mut out, 0); // disk
     u16le(&mut out, 0); // disk with CD
-    u16le(&mut out, files.len() as u16);
-    u16le(&mut out, files.len() as u16);
+    let entry_count = u16::try_from(files.len())
+        .map_err(|_| MajikSignatureError::new("ZIP entry count exceeds ZIP32"))?;
+    u16le(&mut out, entry_count);
+    u16le(&mut out, entry_count);
     u32le(&mut out, cd_size);
     u32le(&mut out, cd_offset);
     u16le(&mut out, 0); // comment length
