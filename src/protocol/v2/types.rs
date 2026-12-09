@@ -161,7 +161,6 @@ impl ExpectedSignerV2 {
 /// Supported hash choices for V2 signing.
 pub type V2HashAlgorithm = HashAlgorithmId;
 
-
 // ─── V2 envelope policy / envelope contracts ────────────────────────────────
 
 /// Who may append a signer to a V2 envelope.
