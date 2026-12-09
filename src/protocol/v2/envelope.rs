@@ -22,7 +22,7 @@ use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
     ChainAnchorV2, EnvelopeAlgorithmRuleV2, EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopeSealV2,
     EnvelopeSignerRuleV2, ExpectedSignerV2, FileVersionV2, FileVersionV2Input, IntegrityResultV2,
-    MultiSigEnvelopeV2JSON, PolicyIntegrityV2, VerificationResultV2,
+    MajikSignatureV2JSON, MultiSigEnvelopeV2JSON, PolicyIntegrityV2, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
