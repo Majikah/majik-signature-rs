@@ -145,7 +145,6 @@ fn read_declared_entry<Rd: Read>(reader: &mut Rd, declared_size: u64) -> MajikSi
     Ok(data)
 }
 
-/// Entry names, in central-directory order, without decompressing anything.
 fn zip_u16(bytes: &[u8], offset: usize) -> MajikSignatureResult<u16> {
     let end = offset.checked_add(2).ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
     let value = bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
@@ -374,6 +373,7 @@ fn validate_zip_structure(bytes: &[u8]) -> MajikSignatureResult<()> {
     Ok(())
 }
 
+/// Entry names, in central-directory order, without decompressing anything.
 pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
     validate_zip_input_len(bytes.len())?;
     validate_zip_structure(bytes)?;
