@@ -429,7 +429,7 @@ impl MajikSignatureEmbedV2 {
                     .unwrap_or(EnvelopeSignerRuleV2::Open),
                 algorithms: EnvelopeAlgorithmRuleV2::Issuer,
             });
-            envelope = envelope.with_policy(policy, &key.fingerprint())?;
+            envelope = envelope.with_policy(policy, key.fingerprint())?;
         } else if options.policy.is_some()
             || options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty())
         {
@@ -564,7 +564,7 @@ impl MajikSignatureEmbedV2 {
                     .unwrap_or(EnvelopeSignerRuleV2::Open),
                 algorithms: EnvelopeAlgorithmRuleV2::Issuer,
             });
-            envelope = envelope.with_policy(policy, &key.fingerprint().to_string())?;
+            envelope = envelope.with_policy(policy, key.fingerprint())?;
         } else if options.policy.is_some()
             || options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty())
         {
