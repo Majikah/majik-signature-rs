@@ -146,8 +146,247 @@ fn read_declared_entry<Rd: Read>(reader: &mut Rd, declared_size: u64) -> MajikSi
 }
 
 /// Entry names, in central-directory order, without decompressing anything.
+fn zip_u16(bytes: &[u8], offset: usize) -> MajikSignatureResult<u16> {
+    let end = offset
+        .checked_add(2)
+        .ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
+    let value = bytes
+        .get(offset..end)
+        .ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
+    Ok(u16::from_le_bytes([value[0], value[1]]))
+}
+
+fn zip_u32(bytes: &[u8], offset: usize) -> MajikSignatureResult<u32> {
+    let end = offset
+        .checked_add(4)
+        .ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
+    let value = bytes
+        .get(offset..end)
+        .ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
+    Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
+}
+
+fn zip_range(bytes: &[u8], offset: usize, length: usize) -> MajikSignatureResult<&[u8]> {
+    let end = offset
+        .checked_add(length)
+        .ok_or_else(|| MajikSignatureError::new("ZIP record range overflow"))?;
+    bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP record is truncated"))
+}
+
+/// Cross-check ZIP32 central-directory records against local file headers before
+/// entry names are exposed or compressed data is inflated.
+///
+/// ZIP64 is intentionally rejected: configured input and expansion limits are
+/// below ZIP32 limits, and accepting unparsed ZIP64 descriptors would make the
+/// structural checks incomplete.
+fn validate_zip_structure(bytes: &[u8]) -> MajikSignatureResult<()> {
+    if bytes.len() < 22 {
+        return Err(MajikSignatureError::new("ZIP end-of-central-directory record is missing"));
+    }
+
+    let first_candidate = bytes.len().saturating_sub(22 + u16::MAX as usize);
+    let last_candidate = bytes.len() - 22;
+    let mut eocd_offset = None;
+    for offset in (first_candidate..=last_candidate).rev() {
+        if zip_range(bytes, offset, 4).ok() == Some(&b"PK\x05\x06"[..]) {
+            let comment_len = zip_u16(bytes, offset + 20)? as usize;
+            if offset.checked_add(22).and_then(|end| end.checked_add(comment_len)) == Some(bytes.len()) {
+                eocd_offset = Some(offset);
+                break;
+            }
+        }
+    }
+    let eocd = eocd_offset.ok_or_else(|| {
+        MajikSignatureError::new("ZIP end-of-central-directory record is malformed or has trailing bytes")
+    })?;
+
+    let disk_number = zip_u16(bytes, eocd + 4)?;
+    let central_disk = zip_u16(bytes, eocd + 6)?;
+    let entries_on_disk = zip_u16(bytes, eocd + 8)?;
+    let entry_count = zip_u16(bytes, eocd + 10)?;
+    let central_size = zip_u32(bytes, eocd + 12)?;
+    let central_offset = zip_u32(bytes, eocd + 16)?;
+
+    if disk_number != 0 || central_disk != 0 || entries_on_disk != entry_count {
+        return Err(MajikSignatureError::new("Multi-disk ZIP archives are not supported"));
+    }
+    if entry_count == u16::MAX || central_size == u32::MAX || central_offset == u32::MAX {
+        return Err(MajikSignatureError::new("ZIP64 archives are not supported"));
+    }
+    if entry_count as usize > MAX_ZIP_ENTRIES {
+        return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
+    }
+
+    let central_start = central_offset as usize;
+    let central_end = central_start
+        .checked_add(central_size as usize)
+        .ok_or_else(|| MajikSignatureError::new("ZIP central-directory range overflow"))?;
+    if central_end != eocd {
+        return Err(MajikSignatureError::new(
+            "ZIP central directory does not end immediately before the end record",
+        ));
+    }
+
+    let mut seen_names = HashSet::new();
+    seen_names.try_reserve(entry_count as usize).map_err(|error| {
+        MajikSignatureError::new(format!("Unable to reserve ZIP name index: {error}"))
+    })?;
+    let mut local_ranges: Vec<(usize, usize)> = Vec::new();
+    local_ranges.try_reserve_exact(entry_count as usize).map_err(|error| {
+        MajikSignatureError::new(format!("Unable to reserve ZIP local-record ranges: {error}"))
+    })?;
+
+    let mut cursor = central_start;
+    for _ in 0..entry_count {
+        if zip_range(bytes, cursor, 4)? != b"PK\x01\x02" {
+            return Err(MajikSignatureError::new("ZIP central-directory entry signature is invalid"));
+        }
+        let flags = zip_u16(bytes, cursor + 8)?;
+        let method = zip_u16(bytes, cursor + 10)?;
+        let crc = zip_u32(bytes, cursor + 16)?;
+        let compressed_size = zip_u32(bytes, cursor + 20)?;
+        let uncompressed_size = zip_u32(bytes, cursor + 24)?;
+        let name_len = zip_u16(bytes, cursor + 28)? as usize;
+        let extra_len = zip_u16(bytes, cursor + 30)? as usize;
+        let comment_len = zip_u16(bytes, cursor + 32)? as usize;
+        let disk_start = zip_u16(bytes, cursor + 34)?;
+        let local_offset = zip_u32(bytes, cursor + 42)?;
+
+        if disk_start != 0 {
+            return Err(MajikSignatureError::new("ZIP entries spanning multiple disks are not supported"));
+        }
+        if compressed_size == u32::MAX
+            || uncompressed_size == u32::MAX
+            || local_offset == u32::MAX
+        {
+            return Err(MajikSignatureError::new("ZIP64 entries are not supported"));
+        }
+        if name_len == 0 {
+            return Err(MajikSignatureError::new("ZIP entry name cannot be empty"));
+        }
+
+        let name_offset = cursor
+            .checked_add(46)
+            .ok_or_else(|| MajikSignatureError::new("ZIP central-directory offset overflow"))?;
+        let name = zip_range(bytes, name_offset, name_len)?;
+        if !seen_names.insert(name.to_vec()) {
+            return Err(MajikSignatureError::new(format!(
+                "ZIP archive contains duplicate entry name: {}",
+                decode_name(name)
+            )));
+        }
+
+        let next_central = name_offset
+            .checked_add(name_len)
+            .and_then(|value| value.checked_add(extra_len))
+            .and_then(|value| value.checked_add(comment_len))
+            .ok_or_else(|| MajikSignatureError::new("ZIP central-directory record overflow"))?;
+        if next_central > central_end {
+            return Err(MajikSignatureError::new("ZIP central-directory record exceeds its declared range"));
+        }
+
+        let local = local_offset as usize;
+        if local >= central_start || zip_range(bytes, local, 4)? != b"PK\x03\x04" {
+            return Err(MajikSignatureError::new("ZIP local-file header offset or signature is invalid"));
+        }
+        let local_flags = zip_u16(bytes, local + 6)?;
+        let local_method = zip_u16(bytes, local + 8)?;
+        let local_crc = zip_u32(bytes, local + 14)?;
+        let local_compressed_size = zip_u32(bytes, local + 18)?;
+        let local_uncompressed_size = zip_u32(bytes, local + 22)?;
+        let local_name_len = zip_u16(bytes, local + 26)? as usize;
+        let local_extra_len = zip_u16(bytes, local + 28)? as usize;
+        let local_name_offset = local
+            .checked_add(30)
+            .ok_or_else(|| MajikSignatureError::new("ZIP local-header offset overflow"))?;
+        let local_name = zip_range(bytes, local_name_offset, local_name_len)?;
+
+        if local_name != name {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file name does not match its central-directory name",
+            ));
+        }
+        if local_flags != flags || local_method != method {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file flags or compression method do not match the central directory",
+            ));
+        }
+
+        let has_data_descriptor = flags & 0x0008 != 0;
+        if !has_data_descriptor
+            && (local_crc != crc
+                || local_compressed_size != compressed_size
+                || local_uncompressed_size != uncompressed_size)
+        {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file CRC or sizes do not match the central directory",
+            ));
+        }
+        if has_data_descriptor
+            && ((local_crc != 0 && local_crc != crc)
+                || (local_compressed_size != 0 && local_compressed_size != compressed_size)
+                || (local_uncompressed_size != 0 && local_uncompressed_size != uncompressed_size))
+        {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file descriptor placeholders do not match central sizes",
+            ));
+        }
+
+        let data_start = local_name_offset
+            .checked_add(local_name_len)
+            .and_then(|value| value.checked_add(local_extra_len))
+            .ok_or_else(|| MajikSignatureError::new("ZIP local-file data offset overflow"))?;
+        let data_end = data_start
+            .checked_add(compressed_size as usize)
+            .ok_or_else(|| MajikSignatureError::new("ZIP compressed-data range overflow"))?;
+        if data_end > central_start {
+            return Err(MajikSignatureError::new("ZIP compressed data overlaps the central directory"));
+        }
+
+        let record_end = if has_data_descriptor {
+            let mut descriptor = data_end;
+            if zip_range(bytes, descriptor, 4).ok() == Some(&0x0807_4b50u32.to_le_bytes()[..]) {
+                descriptor = descriptor
+                    .checked_add(4)
+                    .ok_or_else(|| MajikSignatureError::new("ZIP descriptor offset overflow"))?;
+            }
+            let descriptor_crc = zip_u32(bytes, descriptor)?;
+            let descriptor_compressed = zip_u32(bytes, descriptor + 4)?;
+            let descriptor_uncompressed = zip_u32(bytes, descriptor + 8)?;
+            if descriptor_crc != crc
+                || descriptor_compressed != compressed_size
+                || descriptor_uncompressed != uncompressed_size
+            {
+                return Err(MajikSignatureError::new("ZIP data descriptor does not match central sizes"));
+            }
+            descriptor
+                .checked_add(12)
+                .ok_or_else(|| MajikSignatureError::new("ZIP descriptor range overflow"))?
+        } else {
+            data_end
+        };
+        if record_end > central_start {
+            return Err(MajikSignatureError::new("ZIP local record overlaps the central directory"));
+        }
+        local_ranges.push((local, record_end));
+        cursor = next_central;
+    }
+
+    if cursor != central_end {
+        return Err(MajikSignatureError::new("ZIP central-directory size does not match its entries"));
+    }
+    local_ranges.sort_unstable_by_key(|range| range.0);
+    for pair in local_ranges.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(MajikSignatureError::new("ZIP local-file records overlap or reuse a local-header offset"));
+        }
+    }
+    Ok(())
+}
+
 pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
     validate_zip_input_len(bytes.len())?;
+    validate_zip_structure(bytes)?;
     let archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
@@ -180,6 +419,7 @@ pub fn unzip_filtered(
     mut want: impl FnMut(&str, u64) -> bool,
 ) -> MajikSignatureResult<ZipEntries> {
     validate_zip_input_len(bytes.len())?;
+    validate_zip_structure(bytes)?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
@@ -218,6 +458,7 @@ pub fn unzip_filtered(
 /// Read every entry, refusing archives whose declared total exceeds the limit.
 pub fn unzip_bounded(bytes: &[u8]) -> MajikSignatureResult<ZipEntries> {
     validate_zip_input_len(bytes.len())?;
+    validate_zip_structure(bytes)?;
     let mut total = 0u64;
     // Validate count and aggregate expansion before inflating the first entry.
     {
