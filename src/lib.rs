@@ -37,13 +37,12 @@ pub use crate::signature_api::{ExpectedSignerInput, MajikSignatureRecordInput, V
 
 // ── Stable utility entry point (TypeScript src/utils.ts) ──────────────────────
 pub use crate::utils::{
-    create_majik_signature_map_entry_v2, create_majik_signature_map_v2,
-    create_mjks_map_entry_v1, create_mjks_map_entry_v2, create_mjks_map_v1, create_mjks_map_v2,
-    inspect_majik_artifact, inspect_majik_artifact_json, migrate_envelope_v1_to_v2,
-    migrate_mjksig_v1_to_v2, migrate_mjksmap_json_v1_to_v2, migrate_mjksmap_v1_to_v2,
-    migrate_signature_v1_to_v2, normalize_signature_v2, reencode_mjksig_to_cbor,
-    reencode_mjksmap_to_cbor, ContainerReencodeResult, MajikArtifactEncoding,
-    MajikArtifactInspection, MajikArtifactKind, MajikArtifactValidation,
+    create_majik_signature_map_entry_v2, create_majik_signature_map_v2, create_mjks_map_entry_v1,
+    create_mjks_map_entry_v2, create_mjks_map_v1, create_mjks_map_v2, inspect_majik_artifact,
+    inspect_majik_artifact_json, migrate_envelope_v1_to_v2, migrate_mjksig_v1_to_v2,
+    migrate_mjksmap_json_v1_to_v2, migrate_mjksmap_v1_to_v2, migrate_signature_v1_to_v2,
+    normalize_signature_v2, reencode_mjksig_to_cbor, reencode_mjksmap_to_cbor, ContainerReencodeResult,
+    MajikArtifactEncoding, MajikArtifactInspection, MajikArtifactKind, MajikArtifactValidation,
 };
 
 // ── Main class ──────────────────────────────────────────────────────────────
@@ -105,13 +104,12 @@ pub use crate::core::validator::CoreSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator as MajikSignatureValidatorV1;
 pub use crate::protocol::v2::{
     EnvelopeInputV2, ExpectedSignerV2, FileSignatureVerificationV2, FileVerificationV2,
-    MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2,
-    MajikSignatureMapV2, MajikSignatureRecordV2, MajikSignatureSessionV2, MajikSignatureV2,
-    MajikSignatureV2JSON, MjksMapEntryV2, MjksMapV2FindResult, MjksMapV2HashPayload,
-    MjksMapV2Input, MjksMapV2JSON, SessionFileSignResultV2, SessionVerificationResultV2,
-    SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result, SignOptionsV2, SignatureEntry,
-    SignerKeyEntry, V2HashAlgorithm, VerificationKeySourceV2, VerificationResultV2,
-    VerifyFileV2Options,
+    MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2,
+    MajikSignatureRecordV2, MajikSignatureSessionV2, MajikSignatureV2, MajikSignatureV2JSON, MjksMapEntryV2,
+    MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input, MjksMapV2JSON, SessionFileSignResultV2,
+    SessionVerificationResultV2, SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result,
+    SignOptionsV2, SignatureEntry, SignerKeyEntry, V2HashAlgorithm, VerificationKeySourceV2,
+    VerificationResultV2, VerifyFileV2Options,
 };
 
 // ── Streaming content hashing (compatibility namespace) ─────────────────────

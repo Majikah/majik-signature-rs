@@ -5,20 +5,20 @@
 //! reads only the fixed-size container header; optional validation delegates
 //! to the existing versioned readers. Neither mode establishes signer trust.
 
-use crate::core::errors::MajikSignatureError;
 use crate::core::constants::{
     MAX_ENVELOPE_BYTES, MAX_MJKSMAP_BYTES, MJKSIG_CBOR_VERSION, MJKSIG_HEADER_LEN, MJKSIG_JSON_VERSION,
     MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSIG_SUPPORTED_VERSIONS, MJKSMAP_CBOR_VERSION, MJKSMAP_HEADER_LEN,
     MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS,
 };
+use crate::core::errors::MajikSignatureError;
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::signature::MajikSignature as MajikSignatureRecordV1;
 use crate::protocol::v1::types::{MajikSignatureJSON, MjksMapJSON, MultiSigEnvelope};
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
-use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::mjksmap::MjksMapV2Input;
+use crate::protocol::v2::signature::MajikSignatureRecordV2;
 
 /// Detected artifact category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
