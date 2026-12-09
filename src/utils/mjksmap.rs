@@ -175,7 +175,7 @@ pub fn create_mjks_map_entry_v2_from_reader<Reader: std::io::Read>(
     mut reader: Reader,
     envelope: &MajikSignatureEnvelopeV2,
     mime_type: Option<&str>,
-    mut options: Option<&mut StreamingHashOptions<'_>>,
+    options: Option<&mut StreamingHashOptions<'_>>,
 ) -> R<MjksMapEntryV2> {
     if let Some(mime) = mime_type {
         MajikSignatureValidatorV2::validate_content_type(Some(mime))?;
@@ -199,7 +199,7 @@ pub fn create_mjks_map_entry_v2_from_reader<Reader: std::io::Read>(
     }
 
     let mut defaults = StreamingHashOptions::default();
-    let options = options.as_deref_mut().unwrap_or(&mut defaults);
+    let options = options.unwrap_or(&mut defaults);
     if !validate_chunk_size(options.chunk_size) {
         return Err(MajikSignatureError::validation(
             "chunkSize must be within the supported streaming hash range",
