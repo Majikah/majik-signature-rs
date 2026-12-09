@@ -16,6 +16,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -113,6 +114,7 @@ async function main() {
   const detachedPath = join(outputDir, "typescript-message.mjksig");
   const embeddedMessagePath = join(outputDir, "typescript-embedded-source.txt");
   const embeddedSignedPath = join(outputDir, "typescript-embedded-signed.txt");
+  const formatFixtureDir = join(outputDir, "typescript-format-fixtures");
   const mapInputDir = join(outputDir, "typescript-map-input");
   const mapPath = join(outputDir, "typescript-folder.mjksmap");
 
@@ -214,6 +216,8 @@ async function main() {
   // source version under parity review and must not silently resolve to an
   // older published npm dist-tag.
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
+  const requireFromTsSdk = createRequire(packagePath);
+  const { zipSync, strToU8 } = requireFromTsSdk("fflate");
   run("npm", ["run", "build"], { cwd: tsSdkDir, env, stage: "TypeScript SDK build" });
   const packedOutput = run(
     "npm",
@@ -304,6 +308,88 @@ async function main() {
   ]);
   const embeddedVerified = parseJsonOutput(embeddedVerifyOutput, "mjksig embedded verify");
   assertCliSuccess(embeddedVerified, "mjksig embedded verify");
+
+  // Exercise the actual format-specific handlers, not only the universal text
+  // fallback. These small fixtures are structurally valid and deterministic.
+  await mkdir(formatFixtureDir, { recursive: true });
+  const pdfSourcePath = join(formatFixtureDir, "sample.pdf");
+  const pngSourcePath = join(formatFixtureDir, "sample.png");
+  const officeSourcePath = join(formatFixtureDir, "sample.docx");
+  await writeFile(
+    pdfSourcePath,
+    "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n",
+    "utf8",
+  );
+  await writeFile(
+    pngSourcePath,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
+  const officePackage = zipSync({
+    "[Content_Types].xml": strToU8(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    ),
+    "_rels/.rels": strToU8(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    ),
+    "word/document.xml": strToU8(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>TypeScript 2.0.1 Office interop sample.</w:t></w:r></w:p></w:body></w:document>',
+    ),
+  }, { level: 0 });
+  await writeFile(officeSourcePath, officePackage);
+
+  const formatFixtures = [
+    {
+      name: "pdf",
+      sourcePath: pdfSourcePath,
+      signedPath: join(outputDir, "typescript-embedded-pdf.pdf"),
+      mimeType: "application/pdf",
+    },
+    {
+      name: "png",
+      sourcePath: pngSourcePath,
+      signedPath: join(outputDir, "typescript-embedded-png.png"),
+      mimeType: "image/png",
+    },
+    {
+      name: "office",
+      sourcePath: officeSourcePath,
+      signedPath: join(outputDir, "typescript-embedded-office.docx"),
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    },
+  ];
+
+  for (const fixture of formatFixtures) {
+    const formatSignOutput = runMjksig([
+      "sign",
+      fixture.sourcePath,
+      "--key",
+      keyPath,
+      "--output",
+      fixture.signedPath,
+      "--timestamp",
+      FIXED_TIMESTAMP,
+      "--content-type",
+      fixture.mimeType,
+      "--hash-algorithm",
+      "hash:sha3-512",
+      "--json",
+    ]);
+    const formatSign = parseJsonOutput(formatSignOutput, `mjksig ${fixture.name} embedded sign`);
+    assertCliSuccess(formatSign, `mjksig ${fixture.name} embedded sign`);
+
+    const formatVerifyOutput = runMjksig([
+      "verify",
+      fixture.signedPath,
+      "--key",
+      keyPath,
+      "--json",
+    ]);
+    const formatVerify = parseJsonOutput(formatVerifyOutput, `mjksig ${fixture.name} embedded verify`);
+    assertCliSuccess(formatVerify, `mjksig ${fixture.name} embedded verify`);
+  }
 
   await mkdir(mapInputDir, { recursive: true });
   await writeFile(join(mapInputDir, "alpha.txt"), "TypeScript MJKSMAP entry alpha.\n", "utf8");
@@ -473,6 +559,8 @@ async function main() {
       messageFile: basename(messagePath),
       detachedEnvelope: basename(detachedPath),
       embeddedFile: basename(embeddedSignedPath),
+      embeddedFormatFiles: formatFixtures.map((fixture) => basename(fixture.signedPath)),
+      formatFixtureDirectory: basename(formatFixtureDir),
       mapInputDirectory: basename(mapInputDir),
       mapFile: basename(mapPath),
       packedCli: tarballName,
@@ -497,6 +585,9 @@ async function main() {
     typescriptArtifacts: [
       "typescript-message.mjksig",
       "typescript-embedded-signed.txt",
+      "typescript-embedded-pdf.pdf",
+      "typescript-embedded-png.png",
+      "typescript-embedded-office.docx",
       "typescript-envelope.json",
       "typescript-signature.json",
       "typescript-folder.mjksmap",
