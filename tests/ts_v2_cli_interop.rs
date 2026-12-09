@@ -389,7 +389,6 @@ fn typescript_sdk_accepts_rust_generated_v2_signroom_session_and_tsa_attestation
     .unwrap();
 }
 
-
 #[test]
 fn rust_verifies_typescript_cli_v2_embedded_file_and_rejects_tampering() {
     let Some(directory) = fixture_dir() else {
@@ -424,12 +423,8 @@ fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
     fs::create_dir_all(&output).unwrap();
     let mut key = load_typescript_key(&directory);
     let content = b"Rust 2.0.0 embedded V2 artifact for the TypeScript CLI.\\n";
-    let signed = MajikSignatureEmbedV2::sign_file(
-        content,
-        &key,
-        Some(&rust_sign_options()),
-    )
-    .expect("Rust must create a V2 embedded file using the TypeScript-generated Majik Key");
+    let signed = MajikSignatureEmbedV2::sign_file(content, &key, Some(&rust_sign_options()))
+        .expect("Rust must create a V2 embedded file using the TypeScript-generated Majik Key");
     key.lock();
 
     fs::write(output.join("rust-generated-embedded.txt"), signed.blob).unwrap();
