@@ -23,12 +23,13 @@ use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashJSON};
 use crate::core::signature::{SignatureHandlerRegistry, SignatureValidator};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v2::signature::{
-    signature_cbor_value_to_json, signature_json_to_cbor_value, MajikSignatureRecordV2,
+    signature_cbor_value_to_json, MajikSignatureRecordV2,
 };
 use crate::protocol::v2::types::{
     ChainAnchorV2, EnvelopeAlgorithmRuleV2, EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopeSealV2,
     EnvelopeSignerRuleV2, ExpectedSignerV2, FileVersionV2, FileVersionV2Input, IntegrityResultV2,
-    MajikSignatureV2JSON, MultiSigEnvelopeV2JSON, PolicyIntegrityV2, VerificationResultV2,
+    MajikSignatureV2JSON, MultiSigEnvelopeV2JSON, PolicyIntegrityV2, SignerKeyEntry,
+    VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;

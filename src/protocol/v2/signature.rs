@@ -653,7 +653,7 @@ impl MajikSignatureRecordV2 {
             return Ok(invalid(Some("Content digest does not match the signed contentHash".into()), None));
         }
 
-        let payload = build_record_signing_payload_v2(&self.data);
+        let payload = build_record_signing_payload(&self.data)?;
         for signature_entry in &self.data.signatures {
             let info = SignatureHandlerRegistry::require(&signature_entry.alg)?;
             let key_entry =
@@ -729,7 +729,11 @@ fn legacy_signature_to_v2(input: &MajikSignatureJSON, depth: usize) -> R<MajikSi
         .map(|value| MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256).map(|hash| hash.to_json()))
         .transpose()?;
 
-    let tsa = input.tsa.as_ref().map(|timestamp| legacy_timestamp_to_v2(timestamp, depth + 1)).transpose()?;
+    let tsa = input
+        .tsa
+        .as_ref()
+        .map(|timestamp| legacy_timestamp_to_v2(timestamp, depth + 1).map(Box::new))
+        .transpose()?;
     let mut keys = vec![
         SignerKeyEntry { id: "classic:ed25519".to_string(), public_key: input.signer_ed_public_key.clone() },
         SignerKeyEntry { id: "pq:ml-dsa-87".to_string(), public_key: input.signer_ml_dsa_public_key.clone() },
