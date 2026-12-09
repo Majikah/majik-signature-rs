@@ -43,6 +43,7 @@ fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations
     use majik_signature::protocol::v1::handler::MajikSignatureV1;
     use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
     use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v1::types::TsaDigestScope;
     use majik_signature::protocol::v2::embed::{EnvelopeInputV2, VerifyFileV2Options};
     use majik_signature::protocol::v2::handler::MajikSignatureV2;
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
@@ -258,10 +259,8 @@ fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically(
 
 #[test]
 fn root_facade_migrates_and_rehydrates_compact_v1_and_v2_records() {
-    use majik_signature::{
-        ExpectedCompactSignerInput, MajikCompactSignatureInput,
-    };
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+    use majik_signature::{ExpectedCompactSignerInput, MajikCompactSignatureInput};
 
     let key = new_key("root-facade-compact-parity");
     let content = b"root facade compact migration and verification";
@@ -270,11 +269,17 @@ fn root_facade_migrates_and_rehydrates_compact_v1_and_v2_records() {
     let v1_trust = MajikSignatureV1Record::public_keys_from_majik_key(&key).unwrap();
     let migrated = MajikSignature::migrate_v1_to_v2(&v1).unwrap();
     assert_eq!(migrated.to_json().payload_version, 1);
-    assert!(migrated.verify(
-        content,
-        &ExpectedSignerV2::from_majik_key(&key, &["classic:ed25519".into(), "pq:ml-dsa-87".into()]).unwrap(),
-        None,
-    ).unwrap().valid);
+    assert!(
+        migrated
+            .verify(
+                content,
+                &ExpectedSignerV2::from_majik_key(&key, &["classic:ed25519".into(), "pq:ml-dsa-87".into()])
+                    .unwrap(),
+                None,
+            )
+            .unwrap()
+            .valid
+    );
 
     let compact_v1 = v1.to_compact();
     let restored_v1 = MajikSignature::from_compact(
@@ -293,11 +298,8 @@ fn root_facade_migrates_and_rehydrates_compact_v1_and_v2_records() {
     assert!(matches!(verified_v1, VerificationOutput::V1(result) if result.valid));
 
     let v2 = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
-    let v2_trust = ExpectedSignerV2::from_majik_key(
-        &key,
-        &["classic:ed25519".into(), "pq:ml-dsa-87".into()],
-    )
-    .unwrap();
+    let v2_trust =
+        ExpectedSignerV2::from_majik_key(&key, &["classic:ed25519".into(), "pq:ml-dsa-87".into()]).unwrap();
     let compact_v2 = v2.to_compact();
     let restored_v2 = MajikSignature::from_compact(
         MajikCompactSignatureInput::V2(compact_v2.clone()),
@@ -316,11 +318,12 @@ fn root_facade_migrates_and_rehydrates_compact_v1_and_v2_records() {
 
     assert!(MajikSignature::from_compact(
         MajikCompactSignatureInput::V1(v1.to_compact()),
-        ExpectedCompactSignerInput::V2(ExpectedSignerV2::from_majik_key(
-            &key,
-            &["classic:ed25519".into(), "pq:ml-dsa-87".into()],
-        ).unwrap()),
-    ).is_err());
+        ExpectedCompactSignerInput::V2(
+            ExpectedSignerV2::from_majik_key(&key, &["classic:ed25519".into(), "pq:ml-dsa-87".into(),])
+                .unwrap()
+        ),
+    )
+    .is_err());
 }
 
 #[test]
@@ -332,10 +335,9 @@ fn root_facade_exposes_v2_file_seal_tsa_and_signroom_workflows() {
     use majik_signature::protocol::v2::embed::{EnvelopeInputV2, VerifyFileV2Options};
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
     use majik_signature::protocol::v2::types::{
-        MajikTsaRequestV2, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2,
-        SignTsaOptionsV2, TsaIdentityV2,
+        MajikTsaRequestV2, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2,
+        TsaIdentityV2,
     };
-    use majik_signature::protocol::v1::types::TsaDigestScope;
 
     let key = new_key("root-facade-v2-workflows");
     let content = b"root facade V2 file and SignRoom parity";
@@ -350,9 +352,9 @@ fn root_facade_exposes_v2_file_seal_tsa_and_signroom_workflows() {
 
     let detached = MajikSignature::sign_file_detached(content, &key, None).unwrap();
     let sidecar = EnvelopeInputV2::Mjksig(detached.mjksig.clone());
-    assert!(MajikSignature::verify_file_detached(&detached.blob, &sidecar, Some(&verify_options))
-        .unwrap()
-        .valid);
+    assert!(
+        MajikSignature::verify_file_detached(&detached.blob, &sidecar, Some(&verify_options)).unwrap().valid
+    );
 
     let extracted = MajikSignature::extract_envelope(&embedded.blob, Some("text/plain"), false)
         .unwrap()
@@ -377,10 +379,7 @@ fn root_facade_exposes_v2_file_seal_tsa_and_signroom_workflows() {
     let token = MajikSignature::sign_tsa(
         &request,
         &tsa_key,
-        TsaIdentityV2 {
-            id: "root-facade-tsa".into(),
-            signer_fingerprint: tsa_key.fingerprint().to_string(),
-        },
+        TsaIdentityV2 { id: "root-facade-tsa".into(), signer_fingerprint: tsa_key.fingerprint().to_string() },
         Some(&SignTsaOptionsV2 {
             timestamp: Some("2026-12-10T00:00:00.000Z".into()),
             nonce: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
@@ -419,12 +418,11 @@ fn root_facade_exposes_v2_file_seal_tsa_and_signroom_workflows() {
         ..SessionFileVerifyOptionsV2::default()
     };
     let session_envelope = EnvelopeInputV2::Mjksig(session_signed.mjksig);
-    assert!(MajikSignature::verify_session_file(
-        &session_signed.blob,
-        &session_envelope,
-        &session_verify,
-    ).unwrap().valid);
+    assert!(
+        MajikSignature::verify_session_file(&session_signed.blob, &session_envelope, &session_verify,)
+            .unwrap()
+            .valid
+    );
 
     let _: Option<MajikTsaRequestV2> = None;
 }
-
