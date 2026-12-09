@@ -177,8 +177,10 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
     if a.bundle && !a.map && cosign.is_none() {
         usage_fail("--bundle requires --map or --cosign.");
     }
-    if a.tsa_token.is_some() && !a.detached && cosign.is_none() {
-        usage_fail("--tsa-token requires --detached or --cosign.");
+    if a.tsa_token.is_some() && !a.detached && !(a.v1 && cosign.is_some()) {
+        usage_fail(
+            "--tsa-token requires single-file --detached signing for v2; legacy v1 cosign may still use it with --v1.",
+        );
     }
     if !a.allow_key.is_empty() && cosign.is_some() {
         usage_fail("--allow-key cannot be used with --cosign.");
@@ -245,6 +247,12 @@ pub fn run() {
             finish(run_sign(&o), json)
         }
         Cmd::Verify(a) => {
+            if a.map.is_some() && a.detached.is_some() {
+                usage_fail("--map and --detached cannot be combined.");
+            }
+            if a.strict && a.order.is_empty() {
+                usage_fail("--strict requires --order.");
+            }
             let o = VerifyCliOptions {
                 schema_version: selected_schema_version(a.v1, a.v2),
                 input: a.input,
@@ -259,6 +267,9 @@ pub fn run() {
             finish(run_verify(&o), json)
         }
         Cmd::Seal(a) => {
+            if a.v1 && a.hash_algorithm.is_some() {
+                usage_fail("--hash-algorithm requires the v2 protocol.");
+            }
             let hash_algorithm = a.hash_algorithm.as_deref().map(|value| {
                 crate::core::hash::HashAlgorithmId::parse(value)
                     .unwrap_or_else(|error| usage_fail(&error.to_string()))
