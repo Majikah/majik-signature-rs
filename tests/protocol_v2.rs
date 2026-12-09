@@ -187,3 +187,108 @@ fn v2_tsa_supports_content_and_signature_scope_with_explicit_trust() {
     let tampered_result = tampered.verify_tsa(Some(&tsa_trust)).unwrap();
     assert!(!tampered_result.valid);
 }
+
+
+#[test]
+fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
+    use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
+    use majik_signature::protocol::v2::types::{ChainAnchorV2, FileVersionV2Input};
+
+    let key = create_key();
+    let signer_id = key.fingerprint().to_string();
+    let content = b"V2 envelope revision and seal test";
+    let record = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    let envelope = MajikSignatureEnvelopeV2::empty().with_signature(&record).unwrap();
+
+    let first = envelope
+        .with_file_version(FileVersionV2Input {
+            version: 1,
+            timestamp: "2026-12-09T00:00:00.000Z".into(),
+            content_hash: MajikHash::digest(b"revision one", HashAlgorithmId::Sha256).to_json(),
+            previous_version_hash: None,
+            created_by: Some(signer_id.clone()),
+            message: Some("initial revision".into()),
+        })
+        .unwrap();
+    let first_entry = first.to_json().file_versions.unwrap()[0].clone();
+    let first_link = MajikSignatureEnvelopeV2::hash_file_version_entry(
+        &first_entry,
+        Some(HashAlgorithmId::Sha3_512),
+    )
+    .unwrap();
+
+    let second = first
+        .with_file_version(FileVersionV2Input {
+            version: 2,
+            timestamp: "2026-12-09T00:01:00.000Z".into(),
+            content_hash: MajikHash::digest(b"revision two", HashAlgorithmId::Sha256).to_json(),
+            previous_version_hash: Some(first_link.to_json()),
+            created_by: Some(signer_id.clone()),
+            message: Some("updated revision".into()),
+        })
+        .unwrap();
+    assert!(second.verify_version_chain_integrity().valid);
+
+    let sealed = second
+        .with_seal(
+            &signer_id,
+            "2026-12-09T00:02:00.000Z",
+            Some(HashAlgorithmId::Sha3_512),
+        )
+        .unwrap();
+    assert!(sealed.verify_seal().valid);
+
+    let seal = sealed.to_json().seal.unwrap();
+    let anchored = sealed
+        .with_chain_anchor(ChainAnchorV2 {
+            version: 2,
+            id: "anchor-test-1".into(),
+            chain: "solana".into(),
+            network: "devnet".into(),
+            digest: seal.hash.clone(),
+            memo: format!("majik-notary-v-1:{}", seal.hash.hash),
+            tx_signature: "test-transaction-signature".into(),
+            slot: None,
+            block_time: None,
+            confirmed_at: None,
+            status: MajikChainAnchorStatus::Pending,
+        })
+        .unwrap();
+    assert_eq!(anchored.to_json().chain_anchors.unwrap().len(), 1);
+
+    let mut tampered_json = sealed.to_json();
+    tampered_json.seal.as_mut().unwrap().hash.hash = "00".repeat(64);
+    let tampered = MajikSignatureEnvelopeV2::from_json(tampered_json).unwrap();
+    assert!(!tampered.verify_seal().valid);
+}
+
+#[test]
+fn v2_envelope_rejects_a_broken_revision_link() {
+    use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
+    use majik_signature::protocol::v2::types::FileVersionV2Input;
+
+    let key = create_key();
+    let signer_id = key.fingerprint().to_string();
+    let empty = MajikSignatureEnvelopeV2::empty();
+    let first = empty
+        .with_file_version(FileVersionV2Input {
+            version: 1,
+            timestamp: "2026-12-09T00:00:00.000Z".into(),
+            content_hash: MajikHash::digest(b"one", HashAlgorithmId::Sha256).to_json(),
+            previous_version_hash: None,
+            created_by: Some(signer_id.clone()),
+            message: None,
+        })
+        .unwrap();
+    let error = first
+        .with_file_version(FileVersionV2Input {
+            version: 2,
+            timestamp: "2026-12-09T00:01:00.000Z".into(),
+            content_hash: MajikHash::digest(b"two", HashAlgorithmId::Sha256).to_json(),
+            previous_version_hash: Some(MajikHash::digest(b"not the previous record", HashAlgorithmId::Sha256).to_json()),
+            created_by: Some(signer_id),
+            message: None,
+        })
+        .unwrap_err();
+    assert!(error.to_string().contains("does not link"));
+}
