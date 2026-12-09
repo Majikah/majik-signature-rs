@@ -180,14 +180,13 @@ mod v2_tests {
     #[test]
     fn retains_typescript_canonical_field_order_and_domain() {
         let value = context();
-        let canonical = serde_json::json!({
-            "v": 2,
-            "sessionId": value.session_id,
-            "challengeId": value.challenge_id,
-            "policyHash": value.policy_hash
-        });
+        // Match JavaScript JSON.stringify property insertion order exactly.
+        let canonical = format!(
+            r#"{{"v":2,"sessionId":"{}","challengeId":"{}","policyHash":"{}"}}"#,
+            value.session_id, value.challenge_id, value.policy_hash
+        );
         let mut bytes = MAJIK_SESSION_CONTEXT_V2_DOMAIN.as_bytes().to_vec();
-        bytes.extend_from_slice(&serde_json::to_vec(&canonical).unwrap());
+        bytes.extend_from_slice(canonical.as_bytes());
         let expected = MajikHash::digest(&bytes, HashAlgorithmId::Sha256);
         assert!(expected.equals(&build_session_context_hash_v2(&value, None).unwrap()));
     }
