@@ -12,10 +12,8 @@ use crate::core::constants::{
     MAX_TSA_SIGNATURE_NESTING,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::streaming::StreamingHashOptions;
-use crate::core::hash::{
-    bytes_to_base64, hash_reader_with_algorithm, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON,
-};
+use crate::core::hash::streaming::{hash_reader_with_algorithm, StreamingHashOptions};
+use crate::core::hash::{bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON};
 use crate::core::payload::{
     build_signature_attestation_bytes_v2, build_signing_payload, build_signing_payload_v2,
     build_tsa_canonical_bytes_v2, PayloadFields, PayloadFieldsV2,
