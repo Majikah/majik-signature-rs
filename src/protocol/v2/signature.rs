@@ -665,6 +665,54 @@ impl MajikSignatureRecordV2 {
         validate_record_shape(&self.data)
     }
 
+    /// Verify reader content without materializing the complete input.
+    pub fn verify_reader<Rd: Read>(
+        &self,
+        reader: &mut Rd,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+    ) -> R<VerificationResultV2> {
+        let mut streaming = StreamingHashOptions::default();
+        self.verify_reader_with_options(reader, expected_signer, now, &mut streaming)
+    }
+
+    /// Configurable bounded-memory verification with limits, cancellation, and progress.
+    pub fn verify_reader_with_options<Rd: Read + ?Sized>(
+        &self,
+        reader: &mut Rd,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<VerificationResultV2> {
+        validate_record_shape(&self.data)?;
+        let expected_hash = MajikHash::from_json(&self.data.content_hash)?;
+        let streamed = hash_reader_with_algorithm(reader, expected_hash.alg(), streaming)?;
+        if !expected_hash.equals(&streamed.hash) {
+            return Ok(VerificationResultV2 {
+                valid: false,
+                signer_id: Some(self.data.signer_id.clone()),
+                content_hash: Some(self.data.content_hash.clone()),
+                algorithms: Some(self.algorithms()),
+                timestamp: self.data.timestamp.clone(),
+                content_type: self.data.content_type.clone(),
+                expired: None,
+                reason: Some("Streamed content hash does not match".into()),
+            });
+        }
+        self.verify_commitment(expected_signer, now)
+    }
+
+    /// Alias for the protocol handler's streaming-verify operation.
+    pub fn verify_stream<Rd: Read + ?Sized>(
+        &self,
+        reader: &mut Rd,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<VerificationResultV2> {
+        self.verify_reader_with_options(reader, expected_signer, now, streaming)
+    }
+
     /// Verify content and every signature using a separately supplied trusted signer.
     pub fn verify(
         &self,
