@@ -469,3 +469,35 @@ fn streams_a_virtual_ten_gib_file_with_bounded_memory() {
     assert_eq!(result.bytes_processed, total_bytes);
     assert_eq!(result.digest, expected);
 }
+
+
+struct InterruptOnceReader<R> {
+    inner: R,
+    interrupted: bool,
+}
+
+impl<R> InterruptOnceReader<R> {
+    fn new(inner: R) -> Self {
+        Self { inner, interrupted: false }
+    }
+}
+
+impl<R: Read> Read for InterruptOnceReader<R> {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        if !self.interrupted {
+            self.interrupted = true;
+            return Err(io::Error::from(io::ErrorKind::Interrupted));
+        }
+        self.inner.read(output)
+    }
+}
+
+#[test]
+fn streaming_hash_retries_interrupted_reads_without_changing_the_digest() {
+    let content = b"interrupted reader retries preserve exact input bytes";
+    let mut reader = InterruptOnceReader::new(io::Cursor::new(content));
+    let mut options = StreamingHashOptions::default();
+    let result = hash_reader(&mut reader, &mut options).unwrap();
+    assert_eq!(result.digest, hash_content(content));
+    assert_eq!(result.bytes_processed, content.len() as u64);
+}
