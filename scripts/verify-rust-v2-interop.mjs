@@ -116,6 +116,18 @@ async function main() {
   );
   assertSuccess(mapVerify, "TypeScript verification of Rust MJKSMAP");
 
+  const embeddedVerify = parseJsonOutput(
+    runMjksig([
+      "verify",
+      join(rustOutputDir, "rust-generated-embedded.txt"),
+      "--key",
+      keyFile,
+      "--json",
+    ]),
+    "TypeScript verification of Rust embedded V2 file",
+  );
+  assertSuccess(embeddedVerify, "TypeScript verification of Rust embedded V2 file");
+
   const { MajikSignatureSessionV2 } = await import(pathToFileURL(sessionModulePath).href);
   const rustSessionContent = new Uint8Array(
     await readFile(join(rustOutputDir, "rust-generated-session.txt")),
@@ -159,6 +171,7 @@ async function main() {
   await Promise.all([
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksig.json"), JSON.stringify(detachedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksmap.json"), JSON.stringify(mapVerify, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-signroom.json"), JSON.stringify(sessionVerification, null, 2) + "\n"),
   ]);
 
@@ -171,6 +184,7 @@ async function main() {
     checks: [
       "TypeScript CLI verified Rust-generated V2 detached .mjksig with the same trusted Majik Key.",
       "TypeScript CLI verified Rust-generated V2 .mjksmap with the same trusted Majik Key.",
+      "TypeScript CLI verified the Rust-generated V2 embedded file.",
       "TypeScript SDK verified Rust-generated V2 SignRoom session and trusted signature-scoped TSA attestation.",
     ],
   }, null, 2) + "\n");
