@@ -88,7 +88,7 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
             (issuer_trust.signer_id.clone(), issuer_trust),
             (participant_trust.signer_id.clone(), participant_trust),
         ]),
-        mime_type: Some("application/pdf".into()),
+        mime_type: Some("text/plain".into()),
         ..Default::default()
     };
 
@@ -129,6 +129,3 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     assert!(rejected_content.reason.as_deref().unwrap_or_default().contains("latest v2 FileVersion"));
 }
 
-fn participant_trust_id(signer_id: &str) -> String {
-    signer_id.to_string()
-}
