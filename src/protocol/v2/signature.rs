@@ -7,7 +7,8 @@ use zeroize::Zeroizing;
 
 use crate::core::cbor::{decode_cbor, encode_cbor};
 use crate::core::constants::{
-    MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, MAX_TSA_FIELD_CHARS, MAX_TSA_SIGNATURE_NESTING,
+    MAX_ENVELOPE_BYTES, MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_SIGNER_ID_CHARS, MAX_TSA_FIELD_CHARS,
+    MAX_TSA_SIGNATURE_NESTING,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON};
@@ -283,7 +284,7 @@ impl MajikSignatureRecordV2 {
 
     /// Parse the canonical Base64 JSON representation emitted by serialize().
     pub fn deserialize(input: &str) -> R<Self> {
-        if input.is_empty() || input.len() > crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES * 2 {
+        if input.is_empty() || input.len() > MAX_ENVELOPE_BYTES * 2 {
             return Err(MajikSignatureError::serialization(
                 "Base64 signature input is empty or exceeds the configured size limit",
             ));
