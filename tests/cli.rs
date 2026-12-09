@@ -96,14 +96,8 @@ fn cli_usage_validation_matches_typescript_2_0_1() {
     assert_eq!(code, 2, "--strict without --order must be a usage error: {stderr}");
     assert!(stderr.contains("--strict requires --order"));
 
-    let (code, _, stderr) = mjksig(&[
-        "verify",
-        "missing.txt",
-        "--map",
-        "signatures.mjksmap",
-        "--detached",
-        "missing.txt.mjksig",
-    ]);
+    let (code, _, stderr) =
+        mjksig(&["verify", "missing.txt", "--map", "signatures.mjksmap", "--detached", "missing.txt.mjksig"]);
     assert_eq!(code, 2, "--map + --detached must be a usage error: {stderr}");
     assert!(stderr.contains("--map and --detached cannot be combined"));
 
