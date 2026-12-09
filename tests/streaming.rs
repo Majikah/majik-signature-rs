@@ -470,7 +470,6 @@ fn streams_a_virtual_ten_gib_file_with_bounded_memory() {
     assert_eq!(result.digest, expected);
 }
 
-
 struct InterruptOnceReader<R> {
     inner: R,
     interrupted: bool,
