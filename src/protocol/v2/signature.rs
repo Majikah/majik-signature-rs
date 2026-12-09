@@ -3,6 +3,7 @@ use base64::Engine as _;
 use ciborium::value::Value;
 use jiff::Timestamp;
 use majik_key::{KeyId, MajikKey};
+use std::io::Read;
 use zeroize::Zeroizing;
 
 use crate::core::cbor::{decode_cbor, encode_cbor};
@@ -11,7 +12,10 @@ use crate::core::constants::{
     MAX_TSA_SIGNATURE_NESTING,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::{bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON};
+use crate::core::hash::{
+    bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON,
+    hash_reader_with_algorithm, StreamingHashOptions,
+};
 use crate::core::payload::{
     build_signature_attestation_bytes_v2, build_signing_payload, build_signing_payload_v2,
     build_tsa_canonical_bytes_v2, PayloadFields, PayloadFieldsV2,
@@ -102,92 +106,137 @@ impl MajikSignatureRecordV2 {
     /// The default profile is Ed25519 + ML-DSA-87. Private key material is
     /// obtained from the unlocked MajikKey and held in zeroizing buffers.
     pub fn sign(content: &[u8], key: &MajikKey, options: Option<&SignOptionsV2>) -> R<Self> {
-        if key.is_locked() {
-            return Err(MajikSignatureError::key("MajikKey is locked. Call unlock() before signing."));
-        }
         let defaults = SignOptionsV2::default();
         let options = options.unwrap_or(&defaults);
-        let algorithms = options.algorithms.clone().unwrap_or_else(|| {
-            crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
-        });
-        let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
-
         let hash_algorithm = options.hash_algorithm.unwrap_or_default();
-        let content_hash = MajikHash::digest(content, hash_algorithm).to_json();
-        let timestamp = options.timestamp.clone().unwrap_or_else(now_iso);
-        CoreSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
-        CoreSignatureValidator::validate_content_type(options.content_type.as_deref())?;
-        CoreSignatureValidator::validate_valid_until(options.valid_until.as_deref())?;
+        Self::sign_digest(MajikHash::digest(content, hash_algorithm), key, Some(options))
+    }
 
-        let signer_id = key.fingerprint().to_string();
-        if signer_id.is_empty() || signer_id.len() > MAX_SIGNER_ID_CHARS {
-            return Err(MajikSignatureError::validation(
-                "MajikKey fingerprint is outside the supported length",
-                Some("signerId"),
-            ));
-        }
+    /// Sign a reader without materializing its complete content.
+    pub fn sign_reader<Rd: Read>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+    ) -> R<Self> {
+        let mut streaming = StreamingHashOptions::default();
+        Self::sign_reader_with_options(reader, key, options, &mut streaming)
+    }
 
-        let mut keys = Vec::with_capacity(algorithms.len());
-        for algorithm in &algorithms {
-            let key_id = resolve_key_id(algorithm)?;
-            let public_key = key.get_public_key(key_id).map_err(|error| {
-                MajikSignatureError::key_with_cause(
-                    format!("Failed to read public key for {algorithm}"),
-                    error,
-                )
-            })?;
-            let info = SignatureHandlerRegistry::require(algorithm)?;
-            if public_key.len() != info.public_key_bytes {
-                return Err(MajikSignatureError::key(format!(
-                    "Public key for {algorithm} must contain exactly {} bytes",
-                    info.public_key_bytes
-                )));
+    /// Configurable bounded-memory signing with limits, cancellation, and progress.
+    pub fn sign_reader_with_options<Rd: Read + ?Sized>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<Self> {
+        let defaults = SignOptionsV2::default();
+        let options = options.unwrap_or(&defaults);
+        let algorithm = options.hash_algorithm.unwrap_or_default();
+        let result = hash_reader_with_algorithm(reader, algorithm, streaming)?;
+        Self::sign_digest(result.hash, key, Some(options))
+    }
+
+    /// Alias for the protocol handler's streaming-sign operation.
+    pub fn sign_stream<Rd: Read + ?Sized>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<Self> {
+        Self::sign_reader_with_options(reader, key, options, streaming)
+    }
+
+    fn sign_digest(
+        content_hash: MajikHash,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+    ) -> R<Self> {
+            if key.is_locked() {
+                return Err(MajikSignatureError::key("MajikKey is locked. Call unlock() before signing."));
             }
-            keys.push(SignerKeyEntry { id: algorithm.clone(), public_key: bytes_to_base64(&public_key) });
-        }
-        keys.sort_by(|left, right| left.id.cmp(&right.id));
-
-        let mut unsigned = MajikSignatureV2JSON {
-            version: 2,
-            payload_version: 2,
-            signer_id,
-            keys,
-            content_hash,
-            content_type: options.content_type.clone(),
-            timestamp,
-            signatures: Vec::new(),
-            allowlist_hash: options.allowlist_hash.as_ref().map(MajikHash::to_json),
-            valid_until: options.valid_until.clone(),
-            version_chain_hash: options.version_chain_hash.as_ref().map(MajikHash::to_json),
-            session_context_hash: options.session_context_hash.as_ref().map(MajikHash::to_json),
-            policy_hash: options.policy_hash.as_ref().map(MajikHash::to_json),
-            tsa: None,
-        };
-
-        let payload = build_record_signing_payload(&unsigned)?;
-        let mut signatures = Vec::with_capacity(algorithms.len());
-        for algorithm in &algorithms {
-            let key_id = resolve_key_id(algorithm)?;
-            // get_private_key returns an owned Vec; wipe the temporary buffer
-            // even when validation or signing exits early.
-            let private_key = Zeroizing::new(key.get_private_key(key_id).map_err(|error| {
-                MajikSignatureError::key_with_cause(
-                    format!("Failed to read private key for {algorithm}"),
-                    error,
-                )
-            })?);
-            let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key[..])?;
-            let info = SignatureHandlerRegistry::get(algorithm).expect("resolved handler exists");
-            if signature.len() != info.signature_bytes {
-                return Err(MajikSignatureError::new(format!(
-                    "SignatureHandler {algorithm} returned an invalid signature length"
-                )));
+            let defaults = SignOptionsV2::default();
+            let options = options.unwrap_or(&defaults);
+            let algorithms = options.algorithms.clone().unwrap_or_else(|| {
+                crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
+            });
+            let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
+    
+            let content_hash = content_hash.to_json();
+            let timestamp = options.timestamp.clone().unwrap_or_else(now_iso);
+            CoreSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
+            CoreSignatureValidator::validate_content_type(options.content_type.as_deref())?;
+            CoreSignatureValidator::validate_valid_until(options.valid_until.as_deref())?;
+    
+            let signer_id = key.fingerprint().to_string();
+            if signer_id.is_empty() || signer_id.len() > MAX_SIGNER_ID_CHARS {
+                return Err(MajikSignatureError::validation(
+                    "MajikKey fingerprint is outside the supported length",
+                    Some("signerId"),
+                ));
             }
-            signatures.push(SignatureEntry { alg: algorithm.clone(), signature: B64.encode(signature) });
-        }
-        signatures.sort_by(|left, right| left.alg.cmp(&right.alg));
-        unsigned.signatures = signatures;
-        Ok(Self { data: unsigned })
+    
+            let mut keys = Vec::with_capacity(algorithms.len());
+            for algorithm in &algorithms {
+                let key_id = resolve_key_id(algorithm)?;
+                let public_key = key.get_public_key(key_id).map_err(|error| {
+                    MajikSignatureError::key_with_cause(
+                        format!("Failed to read public key for {algorithm}"),
+                        error,
+                    )
+                })?;
+                let info = SignatureHandlerRegistry::require(algorithm)?;
+                if public_key.len() != info.public_key_bytes {
+                    return Err(MajikSignatureError::key(format!(
+                        "Public key for {algorithm} must contain exactly {} bytes",
+                        info.public_key_bytes
+                    )));
+                }
+                keys.push(SignerKeyEntry { id: algorithm.clone(), public_key: bytes_to_base64(&public_key) });
+            }
+            keys.sort_by(|left, right| left.id.cmp(&right.id));
+    
+            let mut unsigned = MajikSignatureV2JSON {
+                version: 2,
+                payload_version: 2,
+                signer_id,
+                keys,
+                content_hash,
+                content_type: options.content_type.clone(),
+                timestamp,
+                signatures: Vec::new(),
+                allowlist_hash: options.allowlist_hash.as_ref().map(MajikHash::to_json),
+                valid_until: options.valid_until.clone(),
+                version_chain_hash: options.version_chain_hash.as_ref().map(MajikHash::to_json),
+                session_context_hash: options.session_context_hash.as_ref().map(MajikHash::to_json),
+                policy_hash: options.policy_hash.as_ref().map(MajikHash::to_json),
+                tsa: None,
+            };
+    
+            let payload = build_record_signing_payload(&unsigned)?;
+            let mut signatures = Vec::with_capacity(algorithms.len());
+            for algorithm in &algorithms {
+                let key_id = resolve_key_id(algorithm)?;
+                // get_private_key returns an owned Vec; wipe the temporary buffer
+                // even when validation or signing exits early.
+                let private_key = Zeroizing::new(key.get_private_key(key_id).map_err(|error| {
+                    MajikSignatureError::key_with_cause(
+                        format!("Failed to read private key for {algorithm}"),
+                        error,
+                    )
+                })?);
+                let signature = MajikSignatureHandler::sign(algorithm, &payload, &private_key[..])?;
+                let info = SignatureHandlerRegistry::get(algorithm).expect("resolved handler exists");
+                if signature.len() != info.signature_bytes {
+                    return Err(MajikSignatureError::new(format!(
+                        "SignatureHandler {algorithm} returned an invalid signature length"
+                    )));
+                }
+                signatures.push(SignatureEntry { alg: algorithm.clone(), signature: B64.encode(signature) });
+            }
+            signatures.sort_by(|left, right| left.alg.cmp(&right.alg));
+            unsigned.signatures = signatures;
+            Ok(Self { data: unsigned })
+    
     }
 
     /// Strictly parse a V2 JSON record. Parsing validates structure, not signer trust.
