@@ -1062,6 +1062,127 @@ impl MajikSignatureEnvelopeV2 {
         Self::from_json(value)
     }
 
+    /// Migrate a validated legacy V1 envelope into the V2 logical model.
+    ///
+    /// Signature values are retained as payloadVersion 1 records. This keeps
+    /// their original canonical signing bytes and verification semantics intact.
+    /// No signer is asked to re-sign existing evidence.
+    pub fn from_legacy_json(input: &crate::protocol::v1::types::MultiSigEnvelope) -> R<Self> {
+        let legacy = MajikSignatureEnvelope::from_json(input)?.to_json();
+
+        let records = legacy.signatures.iter()
+            .map(MajikSignatureRecordV2::from_legacy_json)
+            .collect::<R<Vec<_>>>()?;
+        let signatures = records.iter().map(MajikSignatureRecordV2::to_json).collect::<Vec<_>>();
+
+        let mut algorithm_set = HashSet::new();
+        for record in &signatures {
+            for signature in &record.signatures {
+                algorithm_set.insert(signature.alg.clone());
+            }
+        }
+        let mut algorithms = algorithm_set.into_iter().collect::<Vec<_>>();
+        algorithms.sort();
+
+        let policy = match (legacy.allowlist.as_ref(), legacy.allowlist_signer_id.as_deref()) {
+            (Some(allowlist), Some(issuer_signer_id)) => {
+                let allowed_signers = allowlist.iter().map(|signer| {
+                    let mut keys = vec![
+                        crate::protocol::v2::types::SignerKeyEntry {
+                            id: "classic:ed25519".to_string(),
+                            public_key: signer.ed_public_key.clone(),
+                        },
+                        crate::protocol::v2::types::SignerKeyEntry {
+                            id: "pq:ml-dsa-87".to_string(),
+                            public_key: signer.ml_dsa_public_key.clone(),
+                        },
+                    ];
+                    keys.sort_by(|left, right| left.id.cmp(&right.id));
+                    ExpectedSignerV2 { signer_id: signer.signer_id.clone(), keys }
+                }).collect::<Vec<_>>();
+                Some(EnvelopePolicyDataV2 {
+                    version: 0,
+                    issuer_signer_id: issuer_signer_id.to_string(),
+                    signers: EnvelopeSignerRuleV2::Allowlist { allowed_signers },
+                    algorithms: EnvelopeAlgorithmRuleV2::Open,
+                })
+            }
+            (None, None) => None,
+            _ => return Err(MajikSignatureError::validation(
+                "Legacy allowlist and allowlistSignerId must be supplied together",
+                Some("allowlist"),
+            )),
+        };
+
+        let seal = match (
+            legacy.seal_hash.as_deref(),
+            legacy.seal_timestamp.as_deref(),
+            legacy.sealed_by.as_deref(),
+        ) {
+            (Some(hash), Some(timestamp), Some(sealed_by)) => Some(EnvelopeSealV2 {
+                hash: MajikHash::from_legacy_hex(hash, HashAlgorithmId::Sha3_512)?.to_json(),
+                timestamp: timestamp.to_string(),
+                sealed_by: sealed_by.to_string(),
+                payload_version: 1,
+            }),
+            (None, None, None) => None,
+            _ => return Err(MajikSignatureError::validation(
+                "Legacy envelope contains incomplete seal metadata",
+                Some("seal"),
+            )),
+        };
+
+        let chain_anchors = legacy.chain_anchors.as_ref().map(|anchors| {
+            anchors.iter().map(|anchor| {
+                Ok(ChainAnchorV2 {
+                    version: 2,
+                    id: anchor.id.clone(),
+                    chain: anchor.payload.chain.clone(),
+                    network: anchor.payload.network.clone(),
+                    digest: MajikHash::from_legacy_hex(
+                        &anchor.payload.digest.value,
+                        HashAlgorithmId::Sha3_512,
+                    )?.to_json(),
+                    memo: anchor.memo.clone(),
+                    tx_signature: anchor.tx_signature.clone(),
+                    slot: anchor.slot,
+                    block_time: anchor.block_time,
+                    confirmed_at: anchor.confirmed_at.clone(),
+                    status: anchor.status,
+                })
+            }).collect::<R<Vec<_>>>()
+        }).transpose()?;
+
+        let file_versions = legacy.file_versions.as_ref().map(|versions| {
+            versions.iter().map(|entry| {
+                Ok(FileVersionV2 {
+                    hash_version: 1,
+                    version: u64::from(entry.version),
+                    timestamp: entry.timestamp.clone(),
+                    content_hash: MajikHash::from_legacy_base64(
+                        &entry.content_hash,
+                        HashAlgorithmId::Sha256,
+                    )?.to_json(),
+                    previous_version_hash: entry.previous_version_hash.as_deref().map(|value| {
+                        MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256).map(|hash| hash.to_json())
+                    }).transpose()?,
+                    created_by: entry.created_by.clone(),
+                    message: entry.message.clone(),
+                })
+            }).collect::<R<Vec<_>>>()
+        }).transpose()?;
+
+        Self::from_json(MultiSigEnvelopeV2JSON {
+            version: 2,
+            alg: algorithms,
+            policy,
+            signatures,
+            seal,
+            chain_anchors,
+            file_versions,
+        })
+    }
+
     /// Return a detached JSON snapshot of the envelope.
     pub fn to_json(&self) -> MultiSigEnvelopeV2JSON {
         self.json.clone()
