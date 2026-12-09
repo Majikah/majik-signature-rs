@@ -9,9 +9,10 @@ use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::types::{MajikSignatureJSON, MjksMapJSON, MultiSigEnvelope};
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
-use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
+use crate::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapV2Input};
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
-use crate::protocol::v2::types::MajikSignatureV2JSON;
+use crate::protocol::v2::types::{MajikSignatureV2JSON, MultiSigEnvelopeV2JSON};
+use super::inspection::{inspect_majik_artifact, inspect_majik_artifact_json, MajikArtifactKind};
 
 type R<T> = MajikSignatureResult<T>;
 
@@ -26,6 +27,175 @@ pub struct ContainerReencodeResult {
     pub target_container_version: u8,
     /// Logical envelope/manifest schema version; remains 1.
     pub logical_schema_version: u8,
+}
+
+/// Typed or serialized input accepted by the version-normalizing migration entry point.
+///
+/// JSON inputs are structurally validated before dispatch. Binary inputs must be
+/// supported MJKSIG or MJKSMAP containers. Migration never verifies signer trust.
+pub enum MigrationInput<'a> {
+    /// A parsed JSON object or array-shaped value.
+    Json(&'a serde_json::Value),
+    /// UTF-8 JSON text representing a signature, envelope, or MJKSMAP.
+    JsonText(&'a str),
+    /// An MJKSIG or MJKSMAP binary container.
+    Binary(&'a [u8]),
+    /// A typed V1 signature record.
+    SignatureV1(&'a MajikSignatureJSON),
+    /// A typed V2 signature record.
+    SignatureV2(MajikSignatureV2JSON),
+    /// A typed V1 multi-signature envelope.
+    EnvelopeV1(&'a MultiSigEnvelope),
+    /// A typed V2 multi-signature envelope.
+    EnvelopeV2(MultiSigEnvelopeV2JSON),
+    /// A typed V1 MJKSMAP manifest.
+    MjksmapV1(&'a MjksMapJSON),
+    /// A typed V2 MJKSMAP manifest.
+    MjksmapV2(MjksMapV2Input),
+}
+
+/// Discriminated latest-schema result, matching the TypeScript `migrateToLatest` output.
+#[derive(Debug, Clone)]
+pub enum MigratedMajikArtifact {
+    /// A normalized V2 signature record. The original payload version is preserved.
+    Signature { value: MajikSignatureRecordV2 },
+    /// A normalized V2 logical envelope, without creating a file container.
+    Envelope { value: MajikSignatureEnvelopeV2 },
+    /// A normalized envelope and its current binary .mjksig container.
+    Mjksig { value: MajikSignatureEnvelopeV2, bytes: Vec<u8> },
+    /// A normalized V2 manifest; bytes are present only for binary-container input.
+    Mjksmap { value: MajikSignatureMapV2, bytes: Option<Vec<u8>> },
+}
+
+
+/// Normalize a supported artifact into its latest logical schema.
+///
+/// V1 records retain their original payloadVersion and signature bytes. Binary
+/// containers are always rewritten to the current CBOR representation. This is
+/// a parser/migration operation only: it does not establish signer, TSA, or
+/// chain-anchor trust.
+pub fn migrate_to_latest(input: MigrationInput<'_>) -> R<MigratedMajikArtifact> {
+    match input {
+        MigrationInput::Json(value) => migrate_to_latest_json(value),
+        MigrationInput::JsonText(text) => {
+            let value: serde_json::Value = serde_json::from_str(text).map_err(|error| {
+                MajikSignatureError::serialization_with_cause(
+                    "migrate_to_latest expects valid JSON text",
+                    error,
+                )
+            })?;
+            migrate_to_latest_json(&value)
+        }
+        MigrationInput::Binary(bytes) => migrate_to_latest_bytes(bytes),
+        MigrationInput::SignatureV1(value) => {
+            migrate_signature_v1_to_v2(value).map(|value| MigratedMajikArtifact::Signature { value })
+        }
+        MigrationInput::SignatureV2(value) => {
+            normalize_signature_v2(value).map(|value| MigratedMajikArtifact::Signature { value })
+        }
+        MigrationInput::EnvelopeV1(value) => {
+            migrate_envelope_v1_to_v2(value).map(|value| MigratedMajikArtifact::Envelope { value })
+        }
+        MigrationInput::EnvelopeV2(value) => {
+            MajikSignatureEnvelopeV2::from_json(value)
+                .map(|value| MigratedMajikArtifact::Envelope { value })
+        }
+        MigrationInput::MjksmapV1(value) => {
+            migrate_mjksmap_json_v1_to_v2(value).map(|value| {
+                MigratedMajikArtifact::Mjksmap { value, bytes: None }
+            })
+        }
+        MigrationInput::MjksmapV2(value) => {
+            MajikSignatureMapV2::from_json(value).map(|value| {
+                MigratedMajikArtifact::Mjksmap { value, bytes: None }
+            })
+        }
+    }
+}
+
+/// Normalize JSON object input using the same signature/envelope/map discrimination
+/// rules as the TypeScript utility.
+pub fn migrate_to_latest_json(input: &serde_json::Value) -> R<MigratedMajikArtifact> {
+    let inspection = inspect_majik_artifact_json(input, true);
+    if !inspection.supported {
+        return Err(MajikSignatureError::serialization(
+            inspection.error.unwrap_or_else(|| "Unsupported Majik Signature JSON artifact".into()),
+        ));
+    }
+    match (inspection.kind, inspection.schema_version) {
+        (MajikArtifactKind::Signature, Some(1)) => {
+            let value: MajikSignatureJSON = serde_json::from_value(input.clone()).map_err(|error| {
+                MajikSignatureError::serialization_with_cause("Invalid V1 signature JSON", error)
+            })?;
+            migrate_signature_v1_to_v2(&value).map(|value| MigratedMajikArtifact::Signature { value })
+        }
+        (MajikArtifactKind::Signature, Some(2)) => {
+            let value: MajikSignatureV2JSON = serde_json::from_value(input.clone()).map_err(|error| {
+                MajikSignatureError::serialization_with_cause("Invalid V2 signature JSON", error)
+            })?;
+            normalize_signature_v2(value).map(|value| MigratedMajikArtifact::Signature { value })
+        }
+        (MajikArtifactKind::Envelope, Some(1)) => {
+            let value: MultiSigEnvelope = serde_json::from_value(input.clone()).map_err(|error| {
+                MajikSignatureError::serialization_with_cause("Invalid V1 envelope JSON", error)
+            })?;
+            migrate_envelope_v1_to_v2(&value).map(|value| MigratedMajikArtifact::Envelope { value })
+        }
+        (MajikArtifactKind::Envelope, Some(2)) => {
+            let value: MultiSigEnvelopeV2JSON = serde_json::from_value(input.clone()).map_err(|error| {
+                MajikSignatureError::serialization_with_cause("Invalid V2 envelope JSON", error)
+            })?;
+            MajikSignatureEnvelopeV2::from_json(value)
+                .map(|value| MigratedMajikArtifact::Envelope { value })
+        }
+        (MajikArtifactKind::Mjksmap, Some(1)) => {
+            let value: MjksMapJSON = serde_json::from_value(input.clone()).map_err(|error| {
+                MajikSignatureError::serialization_with_cause("Invalid V1 MJKSMAP JSON", error)
+            })?;
+            migrate_mjksmap_json_v1_to_v2(&value)
+                .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None })
+        }
+        (MajikArtifactKind::Mjksmap, Some(2)) => {
+            let value: MjksMapV2Input = serde_json::from_value(input.clone()).map_err(|error| {
+                MajikSignatureError::serialization_with_cause("Invalid V2 MJKSMAP JSON", error)
+            })?;
+            MajikSignatureMapV2::from_json(value)
+                .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None })
+        }
+        _ => Err(MajikSignatureError::serialization(
+            "Unrecognized Majik Signature artifact; expected a signature, envelope, .mjksig, or MJKSMAP",
+        )),
+    }
+}
+
+/// Normalize a supported .mjksig or .mjksmap binary container and emit current bytes.
+pub fn migrate_to_latest_bytes(input: &[u8]) -> R<MigratedMajikArtifact> {
+    let inspection = inspect_majik_artifact(input, true);
+    if !inspection.supported {
+        return Err(MajikSignatureError::serialization(
+            inspection.error.unwrap_or_else(|| "Unsupported Majik Signature binary container".into()),
+        ));
+    }
+    match (inspection.kind, inspection.schema_version) {
+        (MajikArtifactKind::Mjksig, Some(_)) => {
+            let value = MajikSignatureEnvelopeV2::from_mjksig(input)?;
+            let bytes = value.to_mjksig_bytes()?;
+            Ok(MigratedMajikArtifact::Mjksig { value, bytes })
+        }
+        (MajikArtifactKind::Mjksmap, Some(1)) => {
+            let bytes = migrate_mjksmap_v1_to_v2(input)?;
+            let value = MajikSignatureMapV2::from_mjksmap(&bytes)?;
+            Ok(MigratedMajikArtifact::Mjksmap { value, bytes: Some(bytes) })
+        }
+        (MajikArtifactKind::Mjksmap, Some(2)) => {
+            let value = MajikSignatureMapV2::from_mjksmap(input)?;
+            let bytes = value.to_mjksmap_bytes()?;
+            Ok(MigratedMajikArtifact::Mjksmap { value, bytes: Some(bytes) })
+        }
+        _ => Err(MajikSignatureError::serialization(
+            "Unsupported Majik Signature binary artifact",
+        )),
+    }
 }
 
 /// Re-encode a V1 logical MJKSIG envelope using the current CBOR container.
