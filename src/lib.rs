@@ -101,7 +101,9 @@ pub use crate::core::signature::{
     DEFAULT_SIGNATURE_ALGORITHMS,
 };
 pub use crate::core::validator::CoreSignatureValidator;
+pub use crate::protocol::v1::validator::MajikSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator as MajikSignatureValidatorV1;
+pub use crate::protocol::v2::validator::MajikSignatureValidator as MajikSignatureValidatorV2;
 pub use crate::protocol::v2::{
     EnvelopeInputV2, ExpectedSignerV2, FileSignatureVerificationV2, FileVerificationV2,
     MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2,
