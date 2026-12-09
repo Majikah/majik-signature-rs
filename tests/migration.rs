@@ -55,14 +55,20 @@ fn migration_preserves_v1_signature_payload_and_verification() {
     assert_eq!(migrated_json.payload_version, 1);
     assert_eq!(migrated_json.signer_id, legacy_json.signer_id);
     assert_eq!(migrated_json.timestamp, legacy_json.timestamp);
+    let migrated_ed25519 = migrated_json
+        .signatures
+        .iter()
+        .find(|entry| entry.alg == "classic:ed25519")
+        .expect("migrated V1 record must retain its Ed25519 signature");
     assert_eq!(
-        migrated_json.signatures[0].signature,
+        migrated_ed25519.signature,
         legacy_json.ed_signature,
         "migration must preserve the original Ed25519 signature bytes",
     );
+    assert_eq!(migrated_json.content_hash.alg, "hash:sha-256");
     assert_eq!(
         migrated_json.content_hash.hash,
-        bytes_to_base64(&hash_content(content)),
+        hex::encode(hash_content(content)),
         "migration must normalize, not replace, the original SHA-256 digest",
     );
 
@@ -170,8 +176,8 @@ fn legacy_json_container_reencoding_preserves_logical_v1_models() {
     assert_eq!(reencoded_map.bytes[MJKSMAP_MAGIC_LEN], 2);
     assert_eq!(MajikSignatureMapV1::from_mjksmap(&reencoded_map.bytes).unwrap().to_json(), map.to_json());
 
-    assert_eq!(reencoded_signature.bytes.len() > MJKSIG_HEADER_LEN, true);
-    assert_eq!(reencoded_map.bytes.len() > MJKSMAP_HEADER_LEN, true);
+    assert!(reencoded_signature.bytes.len() > MJKSIG_HEADER_LEN);
+    assert!(reencoded_map.bytes.len() > MJKSMAP_HEADER_LEN);
 }
 
 #[test]
