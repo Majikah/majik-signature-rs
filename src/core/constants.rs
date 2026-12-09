@@ -13,6 +13,8 @@ pub const MAJIK_SIGNATURE_DOMAIN: &str = "majik-signature-v1:";
 
 /// Domain separator for TSA digests over unsigned signer records.
 pub const MAJIK_SIGNATURE_ATTESTATION_DOMAIN: &str = "majik-signature-attestation-v1:";
+/// Domain separator for V2 signature-record TSA attestations.
+pub const MAJIK_SIGNATURE_ATTESTATION_V2_DOMAIN: &str = "majik-signature-attestation-v2:";
 
 /// Domain separator for canonical SignRoom session-context commitments.
 pub const MAJIK_SESSION_CONTEXT_DOMAIN: &str = "majik-signature-session-context-v1:";
@@ -66,6 +68,8 @@ pub const SEAL_HASH_HEX_LEN: usize = 128;
 pub const MAJIK_TIMESTAMP_VERSION: u8 = 1;
 /// Domain separator for canonical trusted timestamp authority signatures.
 pub const MAJIK_TSA_DOMAIN: &str = "majikah-tsa-v-1:";
+/// Domain separator for algorithm-agile V2 TSA-signed payloads.
+pub const MAJIK_TSA_V2_DOMAIN: &str = "majikah-tsa-v2:";
 
 /// Logical version used by the Majik Notary memo format.
 pub const MAJIK_NOTARY_VERSION: u8 = 1;
