@@ -208,4 +208,3 @@ fn folder_output_cannot_be_nested_inside_the_input_tree() {
     assert!(diagnostic.contains("cannot be inside input directory"), "{diagnostic}");
     assert!(!output_dir.exists(), "rejected nested output directory must not be created");
 }
-
