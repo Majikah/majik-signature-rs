@@ -41,11 +41,10 @@ pub use crate::utils::{
     create_majik_signature_map_v2, create_mjks_map_entry_v1, create_mjks_map_entry_v2,
     create_mjks_map_entry_v2_from_reader, create_mjks_map_v1, create_mjks_map_v2, inspect_majik_artifact,
     inspect_majik_artifact_json, migrate_envelope_v1_to_v2, migrate_mjksig_v1_to_v2,
-    migrate_mjksmap_json_v1_to_v2, migrate_mjksmap_v1_to_v2, migrate_signature_v1_to_v2,
-    migrate_to_latest, migrate_to_latest_bytes, migrate_to_latest_json, normalize_signature_v2,
-    reencode_mjksig_to_cbor, reencode_mjksmap_to_cbor, ContainerReencodeResult, MigratedMajikArtifact,
-    MigrationInput, MajikArtifactEncoding, MajikArtifactInspection, MajikArtifactKind,
-    MajikArtifactValidation,
+    migrate_mjksmap_json_v1_to_v2, migrate_mjksmap_v1_to_v2, migrate_signature_v1_to_v2, migrate_to_latest,
+    migrate_to_latest_bytes, migrate_to_latest_json, normalize_signature_v2, reencode_mjksig_to_cbor,
+    reencode_mjksmap_to_cbor, ContainerReencodeResult, MajikArtifactEncoding, MajikArtifactInspection,
+    MajikArtifactKind, MajikArtifactValidation, MigratedMajikArtifact, MigrationInput,
 };
 
 // ── Main class ──────────────────────────────────────────────────────────────
@@ -86,13 +85,12 @@ pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 
 // ── Protocol contracts ─────────────────────────────────────────────────────
 pub use crate::protocol::{
-    EnvelopeHandler, ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput,
-    ProtocolFileDetachedSignInput, ProtocolFileDetachedVerifyInput, ProtocolFileInput, ProtocolFileSignInput,
-    ProtocolFileVerifyInput, ProtocolFileHandler, ProtocolHandler, ProtocolPublicKeysInput,
-    ProtocolSealFileInput, ProtocolSealFileOptionsV1, ProtocolSealFileOptionsV2, ProtocolSignInput,
-    ProtocolSignSessionFileInput, ProtocolSignStreamInput, ProtocolSignTsaInput, ProtocolSignTsaOptionsV1,
-    ProtocolVerifyInput, ProtocolVerifySessionFileInput, ProtocolVerifyStreamInput, ProtocolVersion,
-    SignatureProtocolVersion,
+    EnvelopeHandler, ProtocolExpectedSignerInput, ProtocolFileDetachedSignInput,
+    ProtocolFileDetachedVerifyInput, ProtocolFileHandler, ProtocolFileInput, ProtocolFileSignInput,
+    ProtocolFileVerifyInput, ProtocolHandler, ProtocolPublicKeysInput, ProtocolSealFileInput,
+    ProtocolSealFileOptionsV1, ProtocolSealFileOptionsV2, ProtocolSignInput, ProtocolSignSessionFileInput,
+    ProtocolSignStreamInput, ProtocolSignTsaInput, ProtocolSignTsaOptionsV1, ProtocolVerifyInput,
+    ProtocolVerifySessionFileInput, ProtocolVerifyStreamInput, ProtocolVersion, SignatureProtocolVersion,
 };
 
 // ── Low-level utilities (opt-in) ────────────────────────────────────────────
