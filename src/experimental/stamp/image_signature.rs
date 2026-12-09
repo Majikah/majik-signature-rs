@@ -424,9 +424,10 @@ impl MajikImageSignature {
 }
 
 fn ed25519_sign_with_key(key: &MajikKey, payload: &[u8]) -> Result<([u8; 64], Vec<u8>), MajikSignatureError> {
-    let secret = key
-        .get_private_key(KeyId::Ed25519)
-        .map_err(|e| MajikSignatureError::key_with_cause("Failed to read Ed25519 secret key", e))?;
+    let secret = Zeroizing::new(
+        key.get_private_key(KeyId::Ed25519)
+            .map_err(|e| MajikSignatureError::key_with_cause("Failed to read Ed25519 secret key", e))?,
+    );
     crate::protocol::v1::validator::MajikSignatureValidator::validate_ed_secret_key(&secret)?;
     let public = key
         .get_public_key(KeyId::Ed25519)
