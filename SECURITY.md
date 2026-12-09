@@ -95,9 +95,10 @@ an attacker-writable directory. Applications handling such directories need
 platform-specific descriptor-relative and no-follow operations, and should
 treat filesystem containment as an application responsibility.
 
-ZIP helpers cap the number of entries and aggregate uncompressed bytes,
-validate declared sizes before inflation, stop actual reads at the declared
-size plus one byte, and check ZIP32 arithmetic before writing. These controls
+ZIP helpers cap compressed input/output at 576 MiB, the number of entries at
+10,000, and aggregate uncompressed bytes at 512 MiB. They validate declared
+sizes before inflation, stop actual reads at the declared size plus one byte,
+and check ZIP32 arithmetic before writing. These controls
 apply to the Rust helpers that use them; they do not impose a process-wide
 memory or CPU quota on arbitrary application code.
 
