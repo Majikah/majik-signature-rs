@@ -259,12 +259,16 @@ impl MajikSignature {
             ));
         }
 
-        let ed_secret = key
-            .get_private_key(KeyId::Ed25519)
-            .map_err(|e| MajikSignatureError::key_with_cause("Failed to read Ed25519 secret key", e))?;
-        let ml_dsa_secret = key
-            .get_private_key(KeyId::MlDsa87)
-            .map_err(|e| MajikSignatureError::key_with_cause("Failed to read ML-DSA-87 secret key", e))?;
+        // MajikKey returns owned Vec buffers. Wrap them immediately so all
+        // early-return paths wipe these temporary secret copies on drop.
+        let ed_secret = Zeroizing::new(
+            key.get_private_key(KeyId::Ed25519)
+                .map_err(|e| MajikSignatureError::key_with_cause("Failed to read Ed25519 secret key", e))?,
+        );
+        let ml_dsa_secret = Zeroizing::new(
+            key.get_private_key(KeyId::MlDsa87)
+                .map_err(|e| MajikSignatureError::key_with_cause("Failed to read ML-DSA-87 secret key", e))?,
+        );
         MajikSignatureValidator::validate_ed_secret_key(&ed_secret)?;
         MajikSignatureValidator::validate_ml_dsa_secret_key(&ml_dsa_secret)?;
 
@@ -299,7 +303,7 @@ impl MajikSignature {
 
         let ml_dsa_sig_bytes = {
             let mut sk_bytes = Zeroizing::new([0u8; ML_DSA_87_SECRET_KEY_LEN]);
-            sk_bytes.copy_from_slice(&ml_dsa_secret);
+            sk_bytes.copy_from_slice(&ml_dsa_secret[..]);
             let sk =
                 ml_dsa_87::PrivateKey::try_from_bytes(*sk_bytes).map_err(|e| MajikSignatureError::Key {
                     message: format!("Invalid ML-DSA-87 secret key: {e}"),
