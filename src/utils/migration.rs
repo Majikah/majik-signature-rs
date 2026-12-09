@@ -67,7 +67,6 @@ pub fn reencode_mjksmap_to_cbor(input: &[u8]) -> R<ContainerReencodeResult> {
     })
 }
 
-
 /// Normalize a V1 signature record into the V2 model without re-signing it.
 ///
 /// The migrated record retains `payloadVersion: 1`, the original signature
@@ -118,7 +117,6 @@ mod tests {
         bytes.extend_from_slice(payload);
         bytes
     }
-
 
     #[test]
     fn migrates_empty_v1_mjksig_to_a_v2_logical_envelope() {

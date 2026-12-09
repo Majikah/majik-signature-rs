@@ -106,7 +106,6 @@ mod tests {
     }
 }
 
-
 /// Hash content and construct a validated manifest entry for a V2 envelope.
 ///
 /// The content digest algorithm is inferred from the first signer record, and
@@ -146,10 +145,7 @@ pub fn create_mjks_map_entry_v2(
         ));
     }
     let size = u64::try_from(content.len()).map_err(|_| {
-        MajikSignatureError::validation(
-            "Content length cannot be represented as u64",
-            Some("size"),
-        )
+        MajikSignatureError::validation("Content length cannot be represented as u64", Some("size"))
     })?;
     let entry = MjksMapEntryV2 {
         path: path.to_string(),
@@ -191,13 +187,8 @@ mod v2_tests {
     #[test]
     fn rejects_v2_entry_creation_without_a_signature() {
         let envelope = MajikSignatureEnvelopeV2::empty().unwrap();
-        let error = create_mjks_map_entry_v2(
-            "docs/readme.txt",
-            b"content",
-            &envelope,
-            Some("text/plain"),
-        )
-        .unwrap_err();
+        let error = create_mjks_map_entry_v2("docs/readme.txt", b"content", &envelope, Some("text/plain"))
+            .unwrap_err();
         assert!(error.to_string().contains("requires an envelope with signatures"));
     }
 

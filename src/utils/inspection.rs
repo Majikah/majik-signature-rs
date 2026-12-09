@@ -257,23 +257,19 @@ pub fn inspect_majik_artifact(input: &[u8], validate_payload: bool) -> MajikArti
     let validation = match kind {
         MajikArtifactKind::Mjksig => match MajikSignatureEnvelope::from_mjksig(input) {
             Ok(_) => Ok(1),
-            Err(v1_error) => MajikSignatureEnvelopeV2::from_mjksig(input)
-                .map(|_| 2)
-                .map_err(|v2_error| {
-                    MajikSignatureError::serialization(format!(
-                        "V1 parse failed: {v1_error}; V2 parse failed: {v2_error}"
-                    ))
-                }),
+            Err(v1_error) => MajikSignatureEnvelopeV2::from_mjksig(input).map(|_| 2).map_err(|v2_error| {
+                MajikSignatureError::serialization(format!(
+                    "V1 parse failed: {v1_error}; V2 parse failed: {v2_error}"
+                ))
+            }),
         },
         MajikArtifactKind::Mjksmap => match MajikSignatureMap::from_mjksmap(input) {
             Ok(_) => Ok(1),
-            Err(v1_error) => MajikSignatureMapV2::from_mjksmap(input)
-                .map(|_| 2)
-                .map_err(|v2_error| {
-                    MajikSignatureError::serialization(format!(
-                        "V1 parse failed: {v1_error}; V2 parse failed: {v2_error}"
-                    ))
-                }),
+            Err(v1_error) => MajikSignatureMapV2::from_mjksmap(input).map(|_| 2).map_err(|v2_error| {
+                MajikSignatureError::serialization(format!(
+                    "V1 parse failed: {v1_error}; V2 parse failed: {v2_error}"
+                ))
+            }),
         },
         _ => unreachable!("non-container kinds returned above"),
     };
@@ -292,13 +288,12 @@ pub fn inspect_majik_artifact(input: &[u8], validate_payload: bool) -> MajikArti
     result
 }
 
-
 fn classify_json_model(value: &serde_json::Value) -> (MajikArtifactKind, Option<u8>) {
     let Some(object) = value.as_object() else {
         return (MajikArtifactKind::Unknown, None);
     };
-    let version = object.get("version").and_then(serde_json::Value::as_u64)
-        .and_then(|value| u8::try_from(value).ok());
+    let version =
+        object.get("version").and_then(serde_json::Value::as_u64).and_then(|value| u8::try_from(value).ok());
     if object.get("createdAt").and_then(serde_json::Value::as_str).is_some()
         && object.get("entries").and_then(serde_json::Value::as_array).is_some()
     {
@@ -353,35 +348,31 @@ pub fn inspect_majik_artifact_json(
     let validation = match (kind, schema_version) {
         (MajikArtifactKind::Signature, Some(1)) => {
             serde_json::from_value::<MajikSignatureJSON>(input.clone())
-                .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V1 signature JSON", error))
+                .map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V1 signature JSON", error)
+                })
                 .and_then(|json| MajikSignatureRecordV1::from_json(&json).map(|_| ()))
         }
-        (MajikArtifactKind::Signature, Some(2)) => {
-            serde_json::from_value::<crate::protocol::v2::types::MajikSignatureV2JSON>(input.clone())
-                .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 signature JSON", error))
-                .and_then(|json| MajikSignatureRecordV2::from_json(json).map(|_| ()))
-        }
-        (MajikArtifactKind::Envelope, Some(1)) => {
-            serde_json::from_value::<MultiSigEnvelope>(input.clone())
-                .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V1 envelope JSON", error))
-                .and_then(|json| MajikSignatureEnvelope::from_json(&json).map(|_| ()))
-        }
-        (MajikArtifactKind::Envelope, Some(2)) => {
-            serde_json::from_value::<crate::protocol::v2::types::MultiSigEnvelopeV2JSON>(input.clone())
-                .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 envelope JSON", error))
-                .and_then(|json| MajikSignatureEnvelopeV2::from_json(json).map(|_| ()))
-        }
-        (MajikArtifactKind::Mjksmap, Some(1)) => {
-            serde_json::from_value::<MjksMapJSON>(input.clone())
-                .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V1 MJKSMAP JSON", error))
-                .and_then(|json| MajikSignatureMap::from_json(&json).map(|_| ()))
-        }
-        (MajikArtifactKind::Mjksmap, Some(2)) => {
-            serde_json::from_value::<MjksMapV2Input>(input.clone())
-                .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 MJKSMAP JSON", error))
-                .and_then(MajikSignatureMapV2::from_json)
-                .map(|_| ())
-        }
+        (MajikArtifactKind::Signature, Some(2)) => serde_json::from_value::<
+            crate::protocol::v2::types::MajikSignatureV2JSON,
+        >(input.clone())
+        .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 signature JSON", error))
+        .and_then(|json| MajikSignatureRecordV2::from_json(json).map(|_| ())),
+        (MajikArtifactKind::Envelope, Some(1)) => serde_json::from_value::<MultiSigEnvelope>(input.clone())
+            .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V1 envelope JSON", error))
+            .and_then(|json| MajikSignatureEnvelope::from_json(&json).map(|_| ())),
+        (MajikArtifactKind::Envelope, Some(2)) => serde_json::from_value::<
+            crate::protocol::v2::types::MultiSigEnvelopeV2JSON,
+        >(input.clone())
+        .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 envelope JSON", error))
+        .and_then(|json| MajikSignatureEnvelopeV2::from_json(json).map(|_| ())),
+        (MajikArtifactKind::Mjksmap, Some(1)) => serde_json::from_value::<MjksMapJSON>(input.clone())
+            .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V1 MJKSMAP JSON", error))
+            .and_then(|json| MajikSignatureMap::from_json(&json).map(|_| ())),
+        (MajikArtifactKind::Mjksmap, Some(2)) => serde_json::from_value::<MjksMapV2Input>(input.clone())
+            .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 MJKSMAP JSON", error))
+            .and_then(MajikSignatureMapV2::from_json)
+            .map(|_| ()),
         _ => Err(MajikSignatureError::serialization("Unsupported Majik Signature JSON model")),
     };
 
@@ -401,7 +392,6 @@ pub fn inspect_majik_artifact_json(
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn validates_v2_container_schemas() {
