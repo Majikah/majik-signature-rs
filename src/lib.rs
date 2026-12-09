@@ -7,6 +7,8 @@
 //! implementation, while using Rust-native ownership, synchronous reader APIs,
 //! and Rust-specific modules for streaming, format handling, and secret cleanup.
 
+#![forbid(unsafe_code)]
+
 pub mod anchor;
 #[cfg(feature = "cli")]
 /// Reusable command-line entry point corresponding to TypeScript `src/cli.ts`.
