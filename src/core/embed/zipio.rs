@@ -189,8 +189,9 @@ pub fn unzip_filtered(
         MajikSignatureError::new(format!("Unable to reserve ZIP entry collection: {error}"))
     })?;
     let mut seen = HashSet::new();
-    seen.try_reserve(archive.len())
-        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}")))?;
+    seen.try_reserve(archive.len()).map_err(|error| {
+        MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}"))
+    })?;
     let mut selected_total = 0u64;
 
     for i in 0..archive.len() {
