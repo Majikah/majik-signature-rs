@@ -1,8 +1,8 @@
 //! Files produced by the TypeScript library (`@majikah/majik-signature` 0.10.0) must verify here.
 
 use base64::Engine as _;
-use majik_signature::*;
 use majik_signature::protocol::v1::signature::MajikSignature;
+use majik_signature::*;
 
 fn load() -> serde_json::Value {
     serde_json::from_str(include_str!("fixtures/ts_files.json")).unwrap()
