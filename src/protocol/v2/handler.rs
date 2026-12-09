@@ -138,7 +138,8 @@ impl MajikSignatureV2 {
         mime_type: Option<&str>,
         force_fallback: bool,
         hash_algorithm: Option<crate::core::hash::HashAlgorithmId>,
-    ) -> MajikSignatureResult<(Vec<u8>, crate::protocol::v2::types::MultiSigEnvelopeV2JSON, String, String)> {
+    ) -> MajikSignatureResult<(Vec<u8>, crate::protocol::v2::types::MultiSigEnvelopeV2JSON, String, String)>
+    {
         crate::protocol::v2::embed::MajikSignatureEmbedV2::seal_file(
             file,
             sealed_by,
