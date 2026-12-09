@@ -162,7 +162,8 @@ fn detached_v2_signing_verification_tamper_and_overwrite_contract() {
     assert_eq!(code, 1, "existing sidecar must not be silently overwritten: {stdout} {stderr}");
     assert!(stdout.contains("already exists") || stderr.contains("already exists"));
 
-    let (code, stdout, stderr) = mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--overwrite", "--json"]);
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input, "-k", &key, "--v2", "--detached", "--overwrite", "--json"]);
     assert_eq!(code, 0, "explicit overwrite failed: {stdout} {stderr}");
 
     let mut tampered = original.to_vec();
