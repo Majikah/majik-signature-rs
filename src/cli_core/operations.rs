@@ -87,13 +87,38 @@ fn assert_kind(kind: PathKind, expected: PathKind) -> CliOutcome<()> {
     Ok(())
 }
 
+/// Canonicalize a path even when its final directory has not been created yet.
+///
+/// Canonicalizing only the existing input while leaving a missing output path
+/// lexical can make equivalent Windows paths incomparable (for example,
+/// `\\?\\C:\\...` versus `C:\\...`). Resolve the nearest existing ancestor
+/// first, then append the missing path components to that canonical location.
+fn canonicalize_with_missing_tail(path: &Path) -> CliOutcome<PathBuf> {
+    let mut ancestor = path;
+    let mut missing_components = Vec::new();
+
+    while !ancestor.exists() {
+        let component = ancestor.file_name().ok_or_else(|| {
+            err(format!("Unable to resolve output path for containment checking: \"{}\"", path.display()))
+        })?;
+        missing_components.push(component.to_os_string());
+        ancestor = ancestor.parent().ok_or_else(|| {
+            err(format!("Unable to resolve output path for containment checking: \"{}\"", path.display()))
+        })?;
+    }
+
+    let mut resolved = std::fs::canonicalize(ancestor)
+        .map_err(|error| err(format!("Unable to resolve path \"{}\": {error}", path.display())))?;
+    for component in missing_components.iter().rev() {
+        resolved.push(component);
+    }
+    Ok(resolved)
+}
+
 pub(super) fn assert_not_inside_input(input_dir: &Path, output_dir: &Path) -> CliOutcome<()> {
-    let input = std::fs::canonicalize(input_dir).unwrap_or_else(|_| input_dir.to_path_buf());
-    let output = if output_dir.exists() {
-        std::fs::canonicalize(output_dir).unwrap_or_else(|_| output_dir.to_path_buf())
-    } else {
-        output_dir.to_path_buf()
-    };
+    let input = canonicalize_with_missing_tail(input_dir)?;
+    let output = canonicalize_with_missing_tail(output_dir)?;
+
     if let Ok(rel) = output.strip_prefix(&input) {
         if !rel.as_os_str().is_empty() {
             return Err(err(format!(
