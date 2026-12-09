@@ -10,6 +10,6 @@ pub mod cbor_wire;
 pub mod codec;
 pub mod types;
 
-pub use cbor_wire::{envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor};
 pub use cbor::{decode_cbor, encode_cbor, CborError};
+pub use cbor_wire::{envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor};
 pub use types::*;
