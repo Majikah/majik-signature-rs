@@ -40,8 +40,8 @@ pub use crate::utils::*;
 
 // ── Main class ──────────────────────────────────────────────────────────────
 pub use crate::protocol::v1::handler::MajikSignatureV1;
-pub use crate::protocol::v1::signature::{KeyOrPublicKeys, MajikSignatureRecordV1, SignatureLike};
 pub use crate::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
+pub use crate::protocol::v1::signature::{KeyOrPublicKeys, MajikSignatureRecordV1, SignatureLike};
 
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;

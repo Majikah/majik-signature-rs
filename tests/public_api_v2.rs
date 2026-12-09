@@ -3,9 +3,7 @@
 mod common;
 
 use common::new_key;
-use majik_signature::{
-    ExpectedSignerInput, MajikSignature, MajikSignatureRecordInput, VerificationOutput,
-};
+use majik_signature::{ExpectedSignerInput, MajikSignature, MajikSignatureRecordInput, VerificationOutput};
 
 #[test]
 fn crate_root_majik_signature_defaults_to_v2_and_verifies_by_declared_version() {
@@ -31,8 +29,7 @@ fn crate_root_facade_rejects_cross_version_trust_inputs() {
     let signature = MajikSignature::sign(b"version dispatch", &key, None).unwrap();
     let record = MajikSignatureRecordInput::V2(signature);
     let v1_trust = ExpectedSignerInput::V1(
-        majik_signature::protocol::v1::signature::MajikSignature::public_keys_from_majik_key(&key)
-            .unwrap(),
+        majik_signature::protocol::v1::signature::MajikSignature::public_keys_from_majik_key(&key).unwrap(),
     );
     assert!(MajikSignature::verify(b"version dispatch", &record, &v1_trust, None).is_err());
 }

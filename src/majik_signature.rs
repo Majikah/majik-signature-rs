@@ -175,10 +175,7 @@ impl MajikSignature {
     /// Parse a versioned signature JSON string without guessing its protocol.
     pub fn from_json_str(input: &str) -> R<MajikSignatureRecordInput> {
         let value: Value = serde_json::from_str(input).map_err(|error| {
-            MajikSignatureError::serialization_with_cause(
-                "Signature payload is not valid JSON",
-                error,
-            )
+            MajikSignatureError::serialization_with_cause("Signature payload is not valid JSON", error)
         })?;
         Self::from_json_value(&value)
     }
