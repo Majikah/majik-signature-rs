@@ -387,7 +387,7 @@ pub struct MajikTimestampV2 {
 // ─── V2 SignRoom session workflow contracts ───────────────────────────────────
 
 /// Options for producing a V2 session-bound signature over content bytes.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SessionFileSignOptionsV2 {
     pub session_context: MajikSessionSigningContext,
     pub algorithms: Option<Vec<String>>,
