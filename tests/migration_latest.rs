@@ -9,8 +9,7 @@ use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
 use majik_signature::utils::{
-    migrate_to_latest, migrate_to_latest_bytes, migrate_to_latest_json, MigratedMajikArtifact,
-    MigrationInput,
+    migrate_to_latest, migrate_to_latest_bytes, migrate_to_latest_json, MigratedMajikArtifact, MigrationInput,
 };
 
 #[test]
@@ -27,13 +26,12 @@ fn migrates_typed_and_json_v1_signature_records_without_resigning() {
     };
     assert_eq!(typed_record.to_json().version, 2);
     assert_eq!(typed_record.to_json().payload_version, 1);
-    assert!(typed_record
-        .verify(content, &majik_signature::protocol::v2::types::ExpectedSignerV2::from_majik_key(
-            &key,
-            &["classic:ed25519".into(), "pq:ml-dsa-87".into()],
-        ).unwrap(), None)
-        .unwrap()
-        .valid);
+    let trusted = majik_signature::protocol::v2::types::ExpectedSignerV2::from_majik_key(
+        &key,
+        &["classic:ed25519".into(), "pq:ml-dsa-87".into()],
+    )
+    .unwrap();
+    assert!(typed_record.verify(content, &trusted, None).unwrap().valid);
 
     let json = serde_json::to_value(&legacy_json).unwrap();
     let migrated_json = migrate_to_latest_json(&json).unwrap();
@@ -99,10 +97,7 @@ fn migrates_v1_binary_containers_and_reencodes_v2_binary_containers() {
         }
         other => panic!("unexpected MJKSIG migration result: {other:?}"),
     };
-    assert_eq!(
-        MajikSignatureEnvelopeV2::from_mjksig(&migrated_bytes).unwrap().to_json().version,
-        2
-    );
+    assert_eq!(MajikSignatureEnvelopeV2::from_mjksig(&migrated_bytes).unwrap().to_json().version, 2);
 
     let v1_map = MajikSignatureMapV1::empty();
     let v1_mjksmap = v1_map.to_mjksmap_bytes();
