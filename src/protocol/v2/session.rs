@@ -156,9 +156,13 @@ mod tests {
 
     #[test]
     fn rejects_untrusted_direct_session_hash_override() {
-        let mut options = SignOptionsV2::default();
-        options.session_context_hash =
-            Some(MajikHash::digest(b"not-derived-from-context", HashAlgorithmId::Sha256));
+        let options = SignOptionsV2 {
+            session_context_hash: Some(MajikHash::digest(
+                b"not-derived-from-context",
+                HashAlgorithmId::Sha256,
+            )),
+            ..Default::default()
+        };
         let error = bind_session_context(&context(), Some(&options)).unwrap_err();
         assert!(error.to_string().contains("must not be supplied directly"));
     }
