@@ -45,11 +45,10 @@ fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations
     use majik_signature::protocol::v2::embed::{EnvelopeInputV2, VerifyFileV2Options};
     use majik_signature::protocol::v2::handler::MajikSignatureV2;
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
-    use majik_signature::protocol::v2::types::{
-        MajikTsaRequestV2, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2,
-        TsaIdentityV2,
-    };
     use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::types::{
+        SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
+    };
 
     let key = new_key("versioned-handler-file-api");
     let file = b"versioned handlers expose complete file workflows";
@@ -133,16 +132,14 @@ fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations
         v2.verify_session_file(&session_signed.blob, &session_envelope, &session_verify_options).unwrap();
     assert!(session_verified.valid, "{:?}", session_verified.reason);
 
-    // Keep the V2 TSA request shape in the public API type surface too.
-    let _: Option<MajikTsaRequestV2> = None;
 }
 
 #[test]
 fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically() {
     use majik_signature::protocol::protocol_handler::{
         ProtocolFileDetachedSignInput, ProtocolFileDetachedVerifyInput, ProtocolFileHandler,
-        ProtocolFileSignInput, ProtocolFileVerifyInput, ProtocolSealFileInput,
-        ProtocolSealFileOptionsV1, ProtocolSealFileOptionsV2, ProtocolSignTsaInput,
+        ProtocolFileSignInput, ProtocolFileVerifyInput, ProtocolSealFileInput, ProtocolSealFileOptionsV1,
+        ProtocolSealFileOptionsV2, ProtocolSignTsaInput,
     };
     use majik_signature::protocol::v1::envelope::EnvelopeInput as EnvelopeInputV1;
     use majik_signature::protocol::v1::handler::MajikSignatureV1;
@@ -165,11 +162,9 @@ fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically(
     let file = b"generic protocol file handler API";
 
     let v1 = MajikSignatureV1;
-    let v1_signed = ProtocolFileHandler::sign_file(
-        &v1,
-        ProtocolFileSignInput { file, key: &key, options: None },
-    )
-    .unwrap();
+    let v1_signed =
+        ProtocolFileHandler::sign_file(&v1, ProtocolFileSignInput { file, key: &key, options: None })
+            .unwrap();
     let v1_trust = v1.public_keys_from_majik_key(&key).unwrap();
     let v1_verified = verify_generic(&v1, &v1_signed.blob, &v1_trust, None).unwrap();
     assert!(v1_verified.iter().all(|result| result.valid));
@@ -204,11 +199,9 @@ fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically(
 
     let v2 = MajikSignatureV2;
     let v2_trust = v2.expected_signer_from_key(&key).unwrap();
-    let v2_signed = ProtocolFileHandler::sign_file(
-        &v2,
-        ProtocolFileSignInput { file, key: &key, options: None },
-    )
-    .unwrap();
+    let v2_signed =
+        ProtocolFileHandler::sign_file(&v2, ProtocolFileSignInput { file, key: &key, options: None })
+            .unwrap();
     let v2_verified = verify_generic(&v2, &v2_signed.blob, &v2_trust, None).unwrap();
     assert!(v2_verified.valid, "{:?}", v2_verified.reason);
 
@@ -263,4 +256,3 @@ fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically(
     .unwrap();
     assert_eq!(token.payload.tsa.id, "generic-protocol-tsa");
 }
-
