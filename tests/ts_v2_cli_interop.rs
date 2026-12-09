@@ -468,18 +468,8 @@ fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
     fs::write(output.join("rust-generated-embedded.txt"), signed_text.blob).unwrap();
 
     let format_fixtures = [
-        (
-            "pdf",
-            "sample.pdf",
-            "rust-generated-embedded-pdf.pdf",
-            "application/pdf",
-        ),
-        (
-            "png",
-            "sample.png",
-            "rust-generated-embedded-png.png",
-            "image/png",
-        ),
+        ("pdf", "sample.pdf", "rust-generated-embedded-pdf.pdf", "application/pdf"),
+        ("png", "sample.png", "rust-generated-embedded-png.png", "image/png"),
         (
             "office",
             "sample.docx",
