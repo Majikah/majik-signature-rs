@@ -88,7 +88,7 @@ mod tests {
             Some("text/plain"),
         )
         .unwrap_err();
-        assert!(error.to_string().contains("contentType must be a non-empty string"));
+        assert!(error.to_string().contains("requires an envelope with signatures"));
     }
 
     #[test]
@@ -100,6 +100,6 @@ mod tests {
             Some("  "),
         )
         .unwrap_err();
-        assert!(error.to_string().contains("requires an envelope with signatures"));
+        assert!(error.to_string().contains("contentType must be a non-empty string"));
     }
 }
