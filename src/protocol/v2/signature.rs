@@ -13,8 +13,8 @@ use crate::core::constants::{
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON};
 use crate::core::payload::{
-    build_signature_attestation_bytes_v2, build_signing_payload_v2, build_tsa_canonical_bytes_v2,
-    PayloadFieldsV2,
+    build_signature_attestation_bytes_v2, build_signing_payload, build_signing_payload_v2,
+    build_tsa_canonical_bytes_v2, PayloadFields, PayloadFieldsV2,
 };
 use crate::core::signature::{MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator};
 use crate::core::time::now_iso;
@@ -39,10 +39,37 @@ fn resolve_key_id(algorithm: &str) -> R<KeyId> {
     })
 }
 
-/// Build canonical V2 payload bytes through the shared core payload module.
-fn build_record_signing_payload_v2(record: &MajikSignatureV2JSON) -> Vec<u8> {
+/// Build the exact canonical payload for either a native V2 record or a
+/// migrated legacy V1 record. Migration changes the container model only.
+fn build_record_signing_payload(record: &MajikSignatureV2JSON) -> R<Vec<u8>> {
+    if record.payload_version == 1 {
+        let content_hash = MajikHash::from_json(&record.content_hash)?.to_base64();
+        let allowlist_hash = record.allowlist_hash.as_ref()
+            .map(MajikHash::from_json)
+            .transpose()?
+            .map(|hash| hash.to_base64());
+        let version_chain_hash = record.version_chain_hash.as_ref()
+            .map(MajikHash::from_json)
+            .transpose()?
+            .map(|hash| hash.to_base64());
+        let session_context_hash = record.session_context_hash.as_ref()
+            .map(MajikHash::from_json)
+            .transpose()?
+            .map(|hash| hash.to_base64());
+        return Ok(build_signing_payload(&PayloadFields {
+            signer_id: &record.signer_id,
+            timestamp: &record.timestamp,
+            content_hash: &content_hash,
+            content_type: record.content_type.as_deref(),
+            allowlist_hash: allowlist_hash.as_deref(),
+            valid_until: record.valid_until.as_deref(),
+            version_chain_hash: version_chain_hash.as_deref(),
+            session_context_hash: session_context_hash.as_deref(),
+        }));
+    }
+
     let algorithms = record.keys.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>();
-    build_signing_payload_v2(&PayloadFieldsV2 {
+    Ok(build_signing_payload_v2(&PayloadFieldsV2 {
         signer_id: &record.signer_id,
         algorithms: &algorithms,
         keys: &record.keys,
@@ -54,7 +81,7 @@ fn build_record_signing_payload_v2(record: &MajikSignatureV2JSON) -> Vec<u8> {
         valid_until: record.valid_until.as_deref(),
         version_chain_hash: record.version_chain_hash.as_ref(),
         session_context_hash: record.session_context_hash.as_ref(),
-    })
+    }))
 }
 
 /// Immutable V2 signature record.
@@ -131,7 +158,7 @@ impl MajikSignatureRecordV2 {
             tsa: None,
         };
 
-        let payload = build_record_signing_payload_v2(&unsigned);
+        let payload = build_record_signing_payload(&unsigned)?;
         let mut signatures = Vec::with_capacity(algorithms.len());
         for algorithm in &algorithms {
             let key_id = resolve_key_id(algorithm)?;
@@ -345,7 +372,7 @@ impl MajikSignatureRecordV2 {
             ));
         }
 
-        let payload = build_record_signing_payload_v2(&self.data);
+        let payload = build_record_signing_payload(&self.data)?;
         for signature_entry in &self.data.signatures {
             let info = SignatureHandlerRegistry::require(&signature_entry.alg)?;
             let key_entry = expected_keys.iter().find(|entry| entry.id == signature_entry.alg).ok_or_else(|| {
@@ -595,12 +622,6 @@ impl MajikSignatureRecordV2 {
         };
 
         validate_record_shape(&self.data)?;
-        if self.data.payload_version != 2 {
-            return Ok(invalid(
-                Some("This V2 Rust verifier currently verifies payloadVersion 2 records only".into()),
-                None,
-            ));
-        }
         if expected_signer.signer_id != self.data.signer_id {
             return Ok(invalid(
                 Some("Trusted signer fingerprint does not match signature signerId".into()),
