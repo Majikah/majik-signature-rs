@@ -1,9 +1,9 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
+use ciborium::value::Value;
 use jiff::Timestamp;
 use majik_key::{KeyId, MajikKey};
 use zeroize::Zeroizing;
-use ciborium::value::Value;
 
 use crate::core::cbor::{decode_cbor, encode_cbor};
 use crate::core::constants::{
