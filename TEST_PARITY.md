@@ -28,7 +28,7 @@ Rust test filename alone does not count as parity.
 | --- | --- | --- |
 | cbor.test.ts | tests/cbor.rs, tests/fixtures/ts_cbor.json: V1 signature/envelope CBOR conversion, native byte strings, optional fields, malformed shapes, schema validation, TypeScript fixture verification, and MJKSIG v1/v2 containers | Covered for current V1 CBOR contract; expanded V2 envelope CBOR remains open |
 | cbor-hardening.test.ts | tests/cbor.rs, src/core/cbor/cbor.rs: malformed/truncated CBOR, duplicate/non-text keys, tags, trailing items, container framing, payload lengths, byte-slice offset parity | Covered for Rust slice semantics; JS ArrayBuffer/view edge cases are not literal Rust APIs |
-| envelope-handler.test.ts | src/protocol envelope/protocol handlers, tests/protocol_v2.rs | Partial: version dispatch and algorithm selection exist; issuer policy and all TS fallback/compatibility cases need explicit parity vectors |
+| envelope-handler.test.ts | src/protocol/envelope_handler.rs, src/protocol/protocol_handler.rs, tests/protocol_v2.rs | Partial: version dispatch and algorithm selection exist; issuer policy and all TS fallback/compatibility cases need explicit parity vectors |
 | fix/fix_0_4_1.test.ts | tests/embed.rs, tests/ts_interop.rs, format handlers | Partial: byte-exact format round trips exist; regression-specific newline, BOM, trailing marker, and legacy append cases are not all individually asserted |
 | fix/text-handler.test.ts | src/core/embed/handlers/text.rs, tests/embed.rs | Partial: text embed/extract/strip is exercised; malformed marker, whitespace, BOM, invalid UTF-8, U+FFFD, and fuzz matrix needs parity tests |
 | handler.test.ts | tests/embed.rs, tests/ts_interop.rs | Partial: representative embedded/detached integrity cases exist; the full deterministic mutation matrix is not yet mirrored |
@@ -73,9 +73,10 @@ Rust test filename alone does not count as parity.
   also limits file count, visited entries, and nesting depth.
 - CLI output uses same-directory staging. No-overwrite is an atomic
   persist_noclobber operation; overwrite stages and syncs before persist.
-- ZIP helpers bound entry count and total declared expansion, cap actual entry
-  reads at declared size plus one byte, check integer/ZIP32 conversions, and
-  use fallible reservations for large output buffers.
+- ZIP helpers cap compressed input/output at 576 MiB, uncompressed expansion at
+  512 MiB, and entry count at 10,000; actual entry reads stop at declared size
+  plus one byte, ZIP32 conversions are checked, and large buffers use fallible
+  reservations.
 - Tests cover parser panic resistance over a deterministic adversarial corpus,
   concurrent immutable registry/hash use, concurrent output contention,
   symlink refusal, ZIP size accounting, and interrupted readers.
