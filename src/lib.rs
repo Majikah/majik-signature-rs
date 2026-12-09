@@ -64,7 +64,7 @@ pub use crate::experimental::stamp::core::types::{
 };
 pub use crate::experimental::stamp::{ImageSignatureError, MajikImageSignature, StampResult};
 pub use crate::protocol::v1::embed::*;
-pub use crate::protocol::v1::embedded_envelope_codec::{
+pub use crate::core::embed::embedded_envelope_codec::{
     parse_embedded_envelope, serialize_embedded_envelope, EMBEDDED_CBOR_PREFIX,
 };
 pub use crate::protocol::v1::envelope::*;
