@@ -228,9 +228,19 @@ impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV2
 
     fn verify_file(
         &self,
-        input: crate::protocol::protocol_handler::ProtocolFileInput<'_, Self::FileVerifyOptions>,
+        input: crate::protocol::protocol_handler::ProtocolFileVerifyInput<
+            '_,
+            Self::Signer,
+            Self::FileVerifyOptions,
+        >,
     ) -> MajikSignatureResult<Self::FileVerification> {
-        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file(input.file, input.options)
+        let mut options = input.options.cloned().unwrap_or_default();
+        let trusted = input.signer.clone();
+        let signers = options.expected_signers.get_or_insert_with(Vec::new);
+        if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
+            signers.push(trusted);
+        }
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file(input.file, Some(&options))
     }
 
     fn verify_file_detached(
@@ -238,13 +248,20 @@ impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV2
         input: crate::protocol::protocol_handler::ProtocolFileDetachedVerifyInput<
             '_,
             Self::FileEnvelope,
+            Self::Signer,
             Self::FileVerifyOptions,
         >,
     ) -> MajikSignatureResult<Self::FileVerification> {
+        let mut options = input.options.cloned().unwrap_or_default();
+        let trusted = input.signer.clone();
+        let signers = options.expected_signers.get_or_insert_with(Vec::new);
+        if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
+            signers.push(trusted);
+        }
         crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file_detached(
             input.file,
             &input.envelope,
-            input.options,
+            Some(&options),
         )
     }
 
