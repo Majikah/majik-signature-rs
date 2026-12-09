@@ -43,7 +43,6 @@ fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations
     use majik_signature::protocol::v1::handler::MajikSignatureV1;
     use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
     use majik_signature::protocol::v1::types::TsaDigestScope;
-    use majik_signature::protocol::v1::types::TsaDigestScope;
     use majik_signature::protocol::v2::embed::{EnvelopeInputV2, VerifyFileV2Options};
     use majik_signature::protocol::v2::handler::MajikSignatureV2;
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
@@ -259,7 +258,9 @@ fn protocol_file_handler_trait_dispatches_v1_and_v2_file_operations_generically(
 
 #[test]
 fn root_facade_migrates_and_rehydrates_compact_v1_and_v2_records() {
+    use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+    use majik_signature::protocol::v2::types::ExpectedSignerV2;
     use majik_signature::{ExpectedCompactSignerInput, MajikCompactSignatureInput};
 
     let key = new_key("root-facade-compact-parity");
