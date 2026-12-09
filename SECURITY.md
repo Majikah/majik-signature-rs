@@ -1,10 +1,10 @@
 # Security Policy
 
-This policy describes the security properties and limitations of the `majik-signature` Rust crate 1.6.0 as implemented in this repository. It covers integrity/signature verification, envelope and manifest parsing, and the boundaries between this library and the application that uses it.
+This policy describes the security properties and limitations of the `majik-signature` Rust crate 2.0.0 as implemented in this repository. It covers integrity/signature verification, envelope and manifest parsing, and the boundaries between this library and the application that uses it.
 
 ## Supported versions
 
-The `Cargo.toml` source manifest declares version **1.6.0** and requires Rust **1.88 or newer**. Only the latest published crate release is intended to receive security fixes; older releases should be upgraded. A repository source version does not, by itself, establish whether that version has been published to the package registry.
+The `Cargo.toml` source manifest declares version **2.0.0** and requires Rust **1.88 or newer**. Only the latest published crate release is intended to receive security fixes; older releases should be upgraded. A repository source version does not, by itself, establish whether that version has been published to the package registry.
 
 There is no long-term support branch or contractual patch window. Security maintenance and response are best-effort.
 
@@ -24,7 +24,7 @@ Response and remediation are best-effort. We aim to acknowledge reports within f
 
 Majik Signature provides content integrity and cryptographic signer proof. It does not encrypt content, establish the real-world identity of a signer by itself, provide key revocation, or replace application authorization.
 
-Every per-signer signature uses **Ed25519 and ML-DSA-87 (FIPS 204)** over the same canonical signing payload. Verification requires both signature checks to succeed. The signed content is represented by its SHA-256 digest; the full content is hashed before the fixed-size signing payload is constructed.
+V1 per-signer records use **Ed25519 and ML-DSA-87 (FIPS 204)** over the same canonical signing payload, and verification requires both checks to succeed. V2 signature records carry an explicit algorithm-tagged signature set; the default V2 profile is Ed25519 + ML-DSA-87, while the Rust registry also supports ML-DSA-44, ML-DSA-65, and all twelve SLH-DSA parameter sets (FIPS 205). Verification checks the algorithms declared by the record against the caller's trusted key set and does not substitute a different algorithm. The signed content is represented by a typed digest; V1 uses SHA-256, while V2 supports its registered hash algorithms.
 
 The canonical payload uses the `majik-signature-v1:` domain separator. Separate domain prefixes are used for seal (`majik-seal-v1:`), TSA (`majikah-tsa-v-1:`), signature-scoped TSA attestation (`majik-signature-attestation-v1:`), and SignRoom session-context (`majik-signature-session-context-v1:`) commitments. These prefixes and canonical field ordering are protocol data; changing them would break compatibility.
 
@@ -99,7 +99,9 @@ Review dependency updates, use lockfiles where applicable, and run the package m
 | Property | Value |
 |---|---|
 | Classical signature | Ed25519 |
-| Post-quantum signature | ML-DSA-87 (FIPS 204) |
+| V1 post-quantum signature | ML-DSA-87 (FIPS 204) |
+| V2 post-quantum signatures | ML-DSA-44 / 65 / 87 (FIPS 204); SLH-DSA parameter sets (FIPS 205) |
+| Default V2 profile | Ed25519 + ML-DSA-87 |
 | Content digest | SHA-256 |
 | Allowlist digest | SHA-256 |
 | Seal digest | SHA3-512 |

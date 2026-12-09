@@ -62,4 +62,41 @@ mod tests {
         assert!(exceeds_utf8_byte_limit("é", 1));
         assert!(!exceeds_utf8_byte_limit("é", 2));
     }
+
+    #[test]
+    fn treats_prototype_named_keys_as_ordinary_json_data() {
+        let value = json!({
+            "__proto__": {"polluted": true},
+            "constructor": "protocol-data",
+            "toString": "also-protocol-data"
+        });
+
+        assert!(is_plain_data_record(&value));
+        assert_eq!(get_own_data_property(&value, "__proto__"), Some(&json!({"polluted": true})));
+        assert_eq!(get_own_data_property(&value, "constructor"), Some(&json!("protocol-data")));
+        assert_eq!(get_own_data_property(&value, "toString"), Some(&json!("also-protocol-data")));
+        // Unlike JavaScript prototype lookup, absent names are never inherited.
+        assert_eq!(get_own_data_property(&value, "hasOwnProperty"), None);
+    }
+
+    #[test]
+    fn checks_utf8_limits_at_exact_multibyte_boundaries() {
+        let value = "aé🦀"; // 1 + 2 + 4 UTF-8 bytes.
+        assert!(!exceeds_utf8_byte_limit(value, 7));
+        assert!(exceeds_utf8_byte_limit(value, 6));
+        assert!(exceeds_utf8_byte_limit(value, 0));
+    }
+
+    #[test]
+    fn relies_on_json_parser_for_dense_array_and_nesting_invariants() {
+        let dense: Value = serde_json::from_str(r#"[null, 0, false]"#).unwrap();
+        assert!(is_dense_data_array(&dense, 3));
+        assert!(!is_dense_data_array(&dense, 2));
+
+        let deeply_nested = format!("{}0{}", "[".repeat(256), "]".repeat(256));
+        assert!(
+            serde_json::from_str::<Value>(&deeply_nested).is_err(),
+            "the default serde_json parser depth limit must reject excessive nesting"
+        );
+    }
 }

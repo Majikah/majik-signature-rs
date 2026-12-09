@@ -6,6 +6,9 @@ mod common;
 
 use ciborium::value::Value;
 use common::new_key;
+use majik_signature::core::cbor::{
+    decode_cbor, encode_cbor, envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor,
+};
 use majik_signature::*;
 
 fn fixture() -> serde_json::Value {
