@@ -4,8 +4,7 @@ mod common;
 
 use common::new_key;
 use majik_signature::protocol::v2::{
-    EnvelopeInputV2, MajikSignatureEmbedV2, SignFileV2Options, VerifyFileV2Options,
-    VerificationKeySourceV2,
+    EnvelopeInputV2, MajikSignatureEmbedV2, SignFileV2Options, VerificationKeySourceV2, VerifyFileV2Options,
 };
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
@@ -37,13 +36,9 @@ fn v2_embedded_and_detached_file_workflows_round_trip() {
     assert!(verified.results[0].verification.valid);
     assert_eq!(verified.results[0].key_source, VerificationKeySourceV2::Caller);
 
-    let extracted = MajikSignatureEmbedV2::extract_envelope(
-        &embedded.blob,
-        Some("text/plain"),
-        true,
-    )
-    .unwrap()
-    .expect("the V2 envelope should be extractable");
+    let extracted = MajikSignatureEmbedV2::extract_envelope(&embedded.blob, Some("text/plain"), true)
+        .unwrap()
+        .expect("the V2 envelope should be extractable");
     assert_eq!(extracted.0.version, 2);
     assert_eq!(extracted.0.signatures.len(), 1);
 

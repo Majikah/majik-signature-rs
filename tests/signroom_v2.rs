@@ -102,9 +102,7 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     assert!(verified.tsa_results.iter().all(|entry| !entry.present && entry.valid));
 
     let mut reused_challenge = options.clone();
-    reused_challenge
-        .expected_session_contexts
-        .insert(participant_signer_id, issuer_context.clone());
+    reused_challenge.expected_session_contexts.insert(participant_signer_id, issuer_context.clone());
     let rejected = MajikSignatureSessionV2::verify_file(
         content,
         &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
@@ -121,4 +119,3 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     assert!(!rejected_content.valid);
     assert!(rejected_content.reason.as_deref().unwrap_or_default().contains("latest v2 FileVersion"));
 }
-
