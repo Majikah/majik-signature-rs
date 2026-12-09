@@ -23,19 +23,24 @@ fn read_u32(bytes: &[u8], offset: usize) -> usize {
     u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as usize
 }
 
-fn second_entry_offsets(bytes: &[u8]) -> (usize, usize) {
+fn entry_name_offsets(bytes: &[u8], wanted_name: &[u8]) -> (usize, usize, usize) {
     let eocd = bytes.len() - 22;
     let central = read_u32(bytes, eocd + 16);
-    let first_name_len = read_u16(bytes, central + 28);
-    let first_extra_len = read_u16(bytes, central + 30);
-    let first_comment_len = read_u16(bytes, central + 32);
-    let second_central = central + 46 + first_name_len + first_extra_len + first_comment_len;
-
-    let first_local_name_len = read_u16(bytes, 26);
-    let first_local_extra_len = read_u16(bytes, 28);
-    let first_compressed_size = read_u32(bytes, 18);
-    let second_local = 30 + first_local_name_len + first_local_extra_len + first_compressed_size;
-    (second_local, second_central)
+    let entry_count = read_u16(bytes, eocd + 10);
+    let mut cursor = central;
+    for _ in 0..entry_count {
+        assert_eq!(&bytes[cursor..cursor + 4], b"PK\\x01\\x02");
+        let name_len = read_u16(bytes, cursor + 28);
+        let extra_len = read_u16(bytes, cursor + 30);
+        let comment_len = read_u16(bytes, cursor + 32);
+        let name_offset = cursor + 46;
+        if &bytes[name_offset..name_offset + name_len] == wanted_name {
+            let local = read_u32(bytes, cursor + 42);
+            return (local + 30, name_offset, name_len);
+        }
+        cursor += 46 + name_len + extra_len + comment_len;
+    }
+    panic!("ZIP fixture entry not found");
 }
 
 fn duplicate_office_entry_archive() -> Vec<u8> {
@@ -44,11 +49,12 @@ fn duplicate_office_entry_archive() -> Vec<u8> {
     entries.set("word/document.xml".into(), b"<first/>".to_vec());
     entries.set("word/documenT.xml".into(), b"<second/>".to_vec());
     let mut bytes = zip_stored(&entries).unwrap();
-    let (second_local, second_central) = second_entry_offsets(&bytes);
-    let name_len = read_u16(&bytes, 26);
-    let first_name = bytes[30..30 + name_len].to_vec();
-    bytes[second_local + 30..second_local + 30 + name_len].copy_from_slice(&first_name);
-    bytes[second_central + 46..second_central + 46 + name_len].copy_from_slice(&first_name);
+    let (first_local, _, name_len) = entry_name_offsets(&bytes, b"word/document.xml");
+    let (second_local, second_central, second_name_len) = entry_name_offsets(&bytes, b"word/documenT.xml");
+    assert_eq!(name_len, second_name_len);
+    let first_name = bytes[first_local..first_local + name_len].to_vec();
+    bytes[second_local..second_local + name_len].copy_from_slice(&first_name);
+    bytes[second_central..second_central + name_len].copy_from_slice(&first_name);
     bytes
 }
 
