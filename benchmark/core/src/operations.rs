@@ -4,9 +4,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use majik_key::MajikKey;
-use majik_signature::{
-    hash_reader, MajikSignature, MajikSignerPublicKeys, StreamingHashOptions, StreamingHashProgress,
-};
+use majik_signature::{hash_reader, MajikSignerPublicKeys, StreamingHashOptions, StreamingHashProgress};
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 use crate::metrics::ResourceSampler;
 use crate::models::{LatencySummary, OperationResult, ResourceSummary};
