@@ -25,7 +25,7 @@ use crate::protocol::v2::types::{
     MajikTsaRequestV2, SignOptionsV2, SignTsaOptionsV2, SignatureEntry, SignerKeyEntry, TsaDigestV2,
     TsaIdentityV2, TsaVerificationResultV2, VerificationResultV2,
 };
-use crate::protocol::v1::types::{MajikSignatureJSON, MajikTimestamp, TsaDigestScope};
+use crate::protocol::v1::types::{MajikSignatureJSON, MajikTimestamp};
 
 type R<T> = MajikSignatureResult<T>;
 
