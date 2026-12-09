@@ -11,7 +11,9 @@ use serde_json::Value;
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
-use crate::protocol::v1::signature::{MajikSignature as MajikSignatureV1Record, SignOptions as SignOptionsV1};
+use crate::protocol::v1::signature::{
+    MajikSignature as MajikSignatureV1Record, SignOptions as SignOptionsV1,
+};
 use crate::protocol::v1::types::{
     MajikSignatureJSON, MajikSignerPublicKeys, VerificationResult as VerificationResultV1,
 };
@@ -98,21 +100,13 @@ impl MajikSignature {
     /// This is structural parsing only. It does not establish signer trust or
     /// perform cryptographic verification.
     pub fn from_json_value(value: &Value) -> R<MajikSignatureRecordInput> {
-        let version = value
-            .as_object()
-            .and_then(|object| object.get("version"))
-            .and_then(Value::as_u64)
-            .ok_or_else(|| {
-                MajikSignatureError::validation(
-                    "Signature schema version is required",
-                    Some("version"),
-                )
-            })?;
+        let version =
+            value.as_object().and_then(|object| object.get("version")).and_then(Value::as_u64).ok_or_else(
+                || MajikSignatureError::validation("Signature schema version is required", Some("version")),
+            )?;
 
         match version {
-            1 => Ok(MajikSignatureRecordInput::V1(
-                MajikSignatureV1Record::from_json_value(value)?,
-            )),
+            1 => Ok(MajikSignatureRecordInput::V1(MajikSignatureV1Record::from_json_value(value)?)),
             2 => {
                 let json: MajikSignatureV2JSON = serde_json::from_value(value.clone()).map_err(|error| {
                     MajikSignatureError::serialization_with_cause(
@@ -141,24 +135,23 @@ impl MajikSignature {
     ) -> R<VerificationOutput> {
         match (signature, expected_signer) {
             (MajikSignatureRecordInput::V1(record), ExpectedSignerInput::V1(keys)) => {
-                MajikSignatureV1Record::verify(content, record, keys, now)
-                    .map(VerificationOutput::V1)
+                MajikSignatureV1Record::verify(content, record, keys, now).map(VerificationOutput::V1)
             }
             (MajikSignatureRecordInput::V2(record), ExpectedSignerInput::V2(keys)) => {
                 record.verify(content, keys, now).map(VerificationOutput::V2)
             }
-            (MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => Err(
-                MajikSignatureError::validation(
+            (MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => {
+                Err(MajikSignatureError::validation(
                     "V1 signature records require V1 trusted public keys",
                     Some("expectedSigner"),
-                ),
-            ),
-            (MajikSignatureRecordInput::V2(_), ExpectedSignerInput::V1(_)) => Err(
-                MajikSignatureError::validation(
+                ))
+            }
+            (MajikSignatureRecordInput::V2(_), ExpectedSignerInput::V1(_)) => {
+                Err(MajikSignatureError::validation(
                     "V2 signature records require an algorithm-tagged V2 trusted signer",
                     Some("expectedSigner"),
-                ),
-            ),
+                ))
+            }
         }
     }
 
