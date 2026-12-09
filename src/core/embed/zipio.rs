@@ -257,10 +257,6 @@ pub fn zip_stored(files: &ZipEntries) -> MajikSignatureResult<Vec<u8>> {
             .map_err(|_| MajikSignatureError::new("ZIP local directory offset overflow"))?;
         let len = u32::try_from(data.len())
             .map_err(|_| MajikSignatureError::new("ZIP entry length exceeds ZIP32"))?;
-        let name_bytes = name.as_bytes();
-        if name_bytes.len() > 65535 {
-            return Err(MajikSignatureError::new("ZIP entry name too long"));
-        }
         // fflate: `u = utf8Len != utf16Len`
         let utf16_len = name.encode_utf16().count();
         let flags_hi: u8 = if name_bytes.len() != utf16_len { 8 } else { 0 };
@@ -343,5 +339,39 @@ mod tests {
         assert_eq!(back, e);
         // Deterministic.
         assert_eq!(z, zip_stored(&back).unwrap());
+    }
+}
+
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+
+    #[test]
+    fn zip_expansion_accounting_rejects_limit_and_integer_overflow() {
+        assert_eq!(checked_total_size(7, 3, 10).unwrap(), 10);
+        assert!(checked_total_size(8, 3, 10).is_err());
+        assert!(checked_total_size(u64::MAX, 1, u64::MAX).is_err());
+    }
+
+    #[test]
+    fn entry_reader_rejects_declared_size_mismatches() {
+        let mut exact = Cursor::new(vec![1, 2, 3]);
+        assert_eq!(read_declared_entry(&mut exact, 3).unwrap(), vec![1, 2, 3]);
+
+        let mut inflated = Cursor::new(vec![1, 2, 3]);
+        assert!(read_declared_entry(&mut inflated, 2).unwrap_err().to_string().contains("beyond"));
+
+        let mut truncated = Cursor::new(vec![1, 2]);
+        assert!(read_declared_entry(&mut truncated, 3).unwrap_err().to_string().contains("shorter"));
+    }
+
+    #[test]
+    fn writer_rejects_excessive_entry_count_before_allocating_archive() {
+        let entries = (0..=MAX_ZIP_ENTRIES)
+            .map(|index| (format!("entry-{index}.bin"), Vec::new()))
+            .collect();
+        let archive = ZipEntries { entries };
+        assert!(zip_stored(&archive).unwrap_err().to_string().contains("too many entries"));
     }
 }
