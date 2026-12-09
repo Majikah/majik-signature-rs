@@ -228,6 +228,100 @@ impl ProtocolHandler for MajikSignatureV1 {
     }
 }
 
+
+/// V1 implementation of the shared file and TSA protocol contract.
+impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV1 {
+    type FileSignOptions = crate::protocol::v1::types::SignAndEmbedOptions;
+    type FileSignResult = crate::protocol::v1::types::SignAndEmbedResult;
+    type FileDetachedSignOptions = crate::protocol::v1::types::SignDetachedOptions;
+    type FileDetachedSignResult = crate::protocol::v1::types::SignDetachedResult;
+    type FileVerifyOptions = crate::protocol::v1::types::VerifyFileOptions;
+    type FileEnvelope = crate::protocol::v1::envelope::EnvelopeInput;
+    type FileVerification = Vec<VerificationResult>;
+    type Sealer = MajikKey;
+    type SealOptions = crate::protocol::protocol_handler::ProtocolSealFileOptionsV1;
+    type SealResult = crate::protocol::v1::types::SealResult;
+    type TsaRequest = crate::protocol::v1::types::MajikTsaRequest;
+    type TsaIdentity = crate::protocol::v1::types::MajikTsaIdentity;
+    type TsaOptions = crate::protocol::protocol_handler::ProtocolSignTsaOptionsV1;
+    type Timestamp = crate::protocol::v1::types::MajikTimestamp;
+
+    fn sign_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileSignInput<'_, Self::FileSignOptions>,
+    ) -> MajikSignatureResult<Self::FileSignResult> {
+        MajikSignatureV1::sign_file(self, input.file, input.key, input.options)
+    }
+
+    fn sign_file_detached(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileDetachedSignInput<
+            '_,
+            Self::FileDetachedSignOptions,
+        >,
+    ) -> MajikSignatureResult<Self::FileDetachedSignResult> {
+        MajikSignatureV1::sign_file_detached(self, input.file, input.key, input.options)
+    }
+
+    fn verify_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileInput<'_, Self::FileVerifyOptions>,
+    ) -> MajikSignatureResult<Self::FileVerification> {
+        MajikSignatureV1::verify_file(self, input.file, &input_signer_keys_placeholder(), input.options)
+    }
+
+    fn verify_file_detached(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileDetachedVerifyInput<
+            '_,
+            Self::FileEnvelope,
+            Self::FileVerifyOptions,
+        >,
+    ) -> MajikSignatureResult<Self::FileVerification> {
+        // The legacy V1 model requires caller-supplied trusted public keys.
+        // Use verify_file_detached_with_signer for this contract's trust input.
+        let _ = input;
+        Err(crate::core::errors::MajikSignatureError::validation(
+            "V1 ProtocolFileHandler verification requires explicit trusted public keys; use verify_file_detached_with_signer",
+            Some("signer"),
+        ))
+    }
+
+    fn seal_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSealFileInput<
+            '_,
+            Self::Sealer,
+            Self::SealOptions,
+        >,
+    ) -> MajikSignatureResult<Self::SealResult> {
+        let options = input.options;
+        crate::protocol::v1::embed::MajikSignatureEmbed::seal(
+            input.file,
+            input.sealer,
+            options.and_then(|value| value.mime_type.as_deref()),
+            options.and_then(|value| value.timestamp.as_deref()),
+        )
+    }
+
+    fn sign_tsa(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSignTsaInput<
+            '_,
+            Self::TsaRequest,
+            Self::TsaIdentity,
+            Self::TsaOptions,
+        >,
+    ) -> MajikSignatureResult<Self::Timestamp> {
+        MajikSignature::sign_tsa(
+            input.request,
+            input.key,
+            input.tsa,
+            input.options.and_then(|value| value.timestamp.as_deref()),
+        )
+    }
+}
+
 impl EnvelopeHandler for MajikSignatureEnvelope {
     type Signature = MajikSignatureJSON;
 
