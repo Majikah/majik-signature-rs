@@ -23,9 +23,9 @@ use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
-    FileVersionV2, FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2,
-    SignOptionsV2, SignerKeyEntry, VerificationResultV2,
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, FileVersionV2,
+    FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2, SignOptionsV2,
+    SignerKeyEntry, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -154,7 +154,10 @@ fn parse_embedded_v2(payload: &str) -> R<MajikSignatureEnvelopeV2> {
         }
         EmbeddedEnvelopePayloadV2::Cbor { logical_version: 1, value, .. } => {
             let legacy = crate::core::cbor::envelope_from_cbor(&value).map_err(|error| {
-                MajikSignatureError::serialization_with_cause("Embedded legacy V1 CBOR envelope is malformed", error)
+                MajikSignatureError::serialization_with_cause(
+                    "Embedded legacy V1 CBOR envelope is malformed",
+                    error,
+                )
             })?;
             MajikSignatureEnvelopeV2::from_legacy_json(&legacy)
         }
@@ -206,12 +209,13 @@ fn assert_policy_allows(
     match &policy.signers {
         EnvelopeSignerRuleV2::Open => {}
         EnvelopeSignerRuleV2::Allowlist { allowed_signers } => {
-            let expected = allowed_signers.iter().find(|entry| entry.signer_id == signer_id).ok_or_else(|| {
-                MajikSignatureError::validation(
-                    "Signer is not present in envelope.policy.signers.allowedSigners",
-                    Some("policy.signers"),
-                )
-            })?;
+            let expected =
+                allowed_signers.iter().find(|entry| entry.signer_id == signer_id).ok_or_else(|| {
+                    MajikSignatureError::validation(
+                        "Signer is not present in envelope.policy.signers.allowedSigners",
+                        Some("policy.signers"),
+                    )
+                })?;
             let mut expected_keys = expected.keys.clone();
             let mut actual_keys = signer_keys.to_vec();
             expected_keys.sort_by(|left, right| left.id.cmp(&right.id));
@@ -236,8 +240,11 @@ fn assert_policy_allows(
             }
         }
         EnvelopeAlgorithmRuleV2::Issuer => {
-            if let Some(issuer) = json.signatures.iter().find(|record| record.signer_id == policy.issuer_signer_id) {
-                let mut expected = issuer.signatures.iter().map(|entry| entry.alg.clone()).collect::<Vec<_>>();
+            if let Some(issuer) =
+                json.signatures.iter().find(|record| record.signer_id == policy.issuer_signer_id)
+            {
+                let mut expected =
+                    issuer.signatures.iter().map(|entry| entry.alg.clone()).collect::<Vec<_>>();
                 let mut actual = algorithms.to_vec();
                 expected.sort();
                 actual.sort();
@@ -268,7 +275,8 @@ fn build_version_entry(
 ) -> R<FileVersionV2Input> {
     let versions = envelope.to_json().file_versions.unwrap_or_default();
     let expected_version = versions.last().map(|entry| entry.version + 1).unwrap_or(1);
-    let expected_previous_hash = versions.last()
+    let expected_previous_hash = versions
+        .last()
         .map(|entry| MajikSignatureEnvelopeV2::hash_file_version_entry(entry, Some(content_hash.alg())))
         .transpose()?
         .map(|hash| hash.to_json());
@@ -392,11 +400,16 @@ impl MajikSignatureEmbedV2 {
             None => read_envelope(handler.get(), file)?,
         };
         if original_envelope.is_sealed() {
-            return Err(MajikSignatureError::validation("Cannot sign a sealed V2 envelope", Some("envelope")));
+            return Err(MajikSignatureError::validation(
+                "Cannot sign a sealed V2 envelope",
+                Some("envelope"),
+            ));
         }
         let original = handler.get().strip(file)?;
         let algorithms = selected_algorithms(options)?;
-        if options.policy.is_some() && options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty()) {
+        if options.policy.is_some()
+            && options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty())
+        {
             return Err(MajikSignatureError::validation(
                 "Use policy.signers instead of combining policy and expectedSigners",
                 Some("policy"),
@@ -406,14 +419,22 @@ impl MajikSignatureEmbedV2 {
         let mut envelope = original_envelope;
         if envelope.signatures().is_empty() && envelope.to_json().policy.is_none() {
             let policy = options.policy.clone().unwrap_or_else(|| EnvelopePolicyOptionsV2 {
-                signers: options.expected_signers.as_ref().filter(|entries| !entries.is_empty())
+                signers: options
+                    .expected_signers
+                    .as_ref()
+                    .filter(|entries| !entries.is_empty())
                     .map(|entries| EnvelopeSignerRuleV2::Allowlist { allowed_signers: entries.clone() })
                     .unwrap_or(EnvelopeSignerRuleV2::Open),
                 algorithms: EnvelopeAlgorithmRuleV2::Issuer,
             });
             envelope = envelope.with_policy(policy, &key.fingerprint().to_string())?;
-        } else if options.policy.is_some() || options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty()) {
-            return Err(MajikSignatureError::validation("Only the first signer may establish an envelope policy", Some("policy")));
+        } else if options.policy.is_some()
+            || options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty())
+        {
+            return Err(MajikSignatureError::validation(
+                "Only the first signer may establish an envelope policy",
+                Some("policy"),
+            ));
         }
 
         let expected = expected_signer_for_key(key, &algorithms)?;
@@ -422,30 +443,46 @@ impl MajikSignatureEmbedV2 {
         let policy_hash = {
             let json = envelope.to_json();
             match json.policy.as_ref() {
-                Some(policy) if policy.version == 1 && json.signatures.is_empty() => Some(
-                    MajikSignatureEnvelopeV2::hash_policy(policy, &algorithms, Some(hash_algorithm))?
-                ),
+                Some(policy) if policy.version == 1 && json.signatures.is_empty() => {
+                    Some(MajikSignatureEnvelopeV2::hash_policy(policy, &algorithms, Some(hash_algorithm))?)
+                }
                 _ => None,
             }
         };
 
         let content_hash = MajikHash::digest(&original, hash_algorithm);
-        let timestamp = options.file_version.as_ref().map(|version| version.timestamp.clone())
-            .or_else(|| options.timestamp.clone()).unwrap_or_else(now_iso);
+        let timestamp = options
+            .file_version
+            .as_ref()
+            .map(|version| version.timestamp.clone())
+            .or_else(|| options.timestamp.clone())
+            .unwrap_or_else(now_iso);
         let allowlist_hash = {
             let json = envelope.to_json();
-            json.policy.as_ref().and_then(|policy| {
-                if policy.version == 0 && policy.issuer_signer_id == expected.signer_id {
-                    if let EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
-                        Some(allowed_signers.clone())
-                    } else { None }
-                } else { None }
-            }).map(|allowlist| MajikSignatureEnvelopeV2::hash_allowlist(&allowlist, Some(hash_algorithm)))
+            json.policy
+                .as_ref()
+                .and_then(|policy| {
+                    if policy.version == 0 && policy.issuer_signer_id == expected.signer_id {
+                        if let EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
+                            Some(allowed_signers.clone())
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                })
+                .map(|allowlist| MajikSignatureEnvelopeV2::hash_allowlist(&allowlist, Some(hash_algorithm)))
                 .transpose()?
         };
 
         let version_entry = build_version_entry(
-            &envelope, &content_hash, &timestamp, key, options.file_version.as_ref(), options.message.as_deref(),
+            &envelope,
+            &content_hash,
+            &timestamp,
+            key,
+            options.file_version.as_ref(),
+            options.message.as_deref(),
         )?;
         let mut chain = envelope.to_json().file_versions.unwrap_or_default();
         chain.push(FileVersionV2 {
@@ -457,7 +494,8 @@ impl MajikSignatureEmbedV2 {
             created_by: version_entry.created_by.clone(),
             message: version_entry.message.clone(),
         });
-        let version_chain_hash = MajikSignatureEnvelopeV2::hash_file_version_chain(&chain, Some(hash_algorithm))?;
+        let version_chain_hash =
+            MajikSignatureEnvelopeV2::hash_file_version_chain(&chain, Some(hash_algorithm))?;
 
         let sign_options = SignOptionsV2 {
             algorithms: Some(algorithms),
@@ -498,11 +536,16 @@ impl MajikSignatureEmbedV2 {
             None => read_envelope(handler.get(), file)?,
         };
         if original_envelope.is_sealed() {
-            return Err(MajikSignatureError::validation("Cannot sign a sealed V2 envelope", Some("envelope")));
+            return Err(MajikSignatureError::validation(
+                "Cannot sign a sealed V2 envelope",
+                Some("envelope"),
+            ));
         }
         let original = handler.get().strip(file)?;
         let algorithms = selected_algorithms(options)?;
-        if options.policy.is_some() && options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty()) {
+        if options.policy.is_some()
+            && options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty())
+        {
             return Err(MajikSignatureError::validation(
                 "Use policy.signers instead of combining policy and expectedSigners",
                 Some("policy"),
@@ -511,14 +554,22 @@ impl MajikSignatureEmbedV2 {
         let mut envelope = original_envelope;
         if envelope.signatures().is_empty() && envelope.to_json().policy.is_none() {
             let policy = options.policy.clone().unwrap_or_else(|| EnvelopePolicyOptionsV2 {
-                signers: options.expected_signers.as_ref().filter(|entries| !entries.is_empty())
+                signers: options
+                    .expected_signers
+                    .as_ref()
+                    .filter(|entries| !entries.is_empty())
                     .map(|entries| EnvelopeSignerRuleV2::Allowlist { allowed_signers: entries.clone() })
                     .unwrap_or(EnvelopeSignerRuleV2::Open),
                 algorithms: EnvelopeAlgorithmRuleV2::Issuer,
             });
             envelope = envelope.with_policy(policy, &key.fingerprint().to_string())?;
-        } else if options.policy.is_some() || options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty()) {
-            return Err(MajikSignatureError::validation("Only the first signer may establish an envelope policy", Some("policy")));
+        } else if options.policy.is_some()
+            || options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty())
+        {
+            return Err(MajikSignatureError::validation(
+                "Only the first signer may establish an envelope policy",
+                Some("policy"),
+            ));
         }
 
         let expected = expected_signer_for_key(key, &algorithms)?;
@@ -527,28 +578,44 @@ impl MajikSignatureEmbedV2 {
         let policy_hash = {
             let json = envelope.to_json();
             match json.policy.as_ref() {
-                Some(policy) if policy.version == 1 && json.signatures.is_empty() => Some(
-                    MajikSignatureEnvelopeV2::hash_policy(policy, &algorithms, Some(hash_algorithm))?
-                ),
+                Some(policy) if policy.version == 1 && json.signatures.is_empty() => {
+                    Some(MajikSignatureEnvelopeV2::hash_policy(policy, &algorithms, Some(hash_algorithm))?)
+                }
                 _ => None,
             }
         };
         let content_hash = MajikHash::digest(&original, hash_algorithm);
-        let timestamp = options.file_version.as_ref().map(|version| version.timestamp.clone())
-            .or_else(|| options.timestamp.clone()).unwrap_or_else(now_iso);
+        let timestamp = options
+            .file_version
+            .as_ref()
+            .map(|version| version.timestamp.clone())
+            .or_else(|| options.timestamp.clone())
+            .unwrap_or_else(now_iso);
         let allowlist_hash = {
             let json = envelope.to_json();
-            json.policy.as_ref().and_then(|policy| {
-                if policy.version == 0 && policy.issuer_signer_id == expected.signer_id {
-                    if let EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
-                        Some(allowed_signers.clone())
-                    } else { None }
-                } else { None }
-            }).map(|allowlist| MajikSignatureEnvelopeV2::hash_allowlist(&allowlist, Some(hash_algorithm)))
+            json.policy
+                .as_ref()
+                .and_then(|policy| {
+                    if policy.version == 0 && policy.issuer_signer_id == expected.signer_id {
+                        if let EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
+                            Some(allowed_signers.clone())
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                })
+                .map(|allowlist| MajikSignatureEnvelopeV2::hash_allowlist(&allowlist, Some(hash_algorithm)))
                 .transpose()?
         };
         let version_entry = build_version_entry(
-            &envelope, &content_hash, &timestamp, key, options.file_version.as_ref(), options.message.as_deref(),
+            &envelope,
+            &content_hash,
+            &timestamp,
+            key,
+            options.file_version.as_ref(),
+            options.message.as_deref(),
         )?;
         let mut chain = envelope.to_json().file_versions.unwrap_or_default();
         chain.push(FileVersionV2 {
@@ -560,7 +627,8 @@ impl MajikSignatureEmbedV2 {
             created_by: version_entry.created_by.clone(),
             message: version_entry.message.clone(),
         });
-        let version_chain_hash = MajikSignatureEnvelopeV2::hash_file_version_chain(&chain, Some(hash_algorithm))?;
+        let version_chain_hash =
+            MajikSignatureEnvelopeV2::hash_file_version_chain(&chain, Some(hash_algorithm))?;
         let sign_options = SignOptionsV2 {
             algorithms: Some(algorithms),
             hash_algorithm: Some(hash_algorithm),
@@ -602,10 +670,7 @@ impl MajikSignatureEmbedV2 {
     }
 
     /// Verify every signature in an embedded file and all envelope-level integrity commitments.
-    pub fn verify_file(
-        file: &[u8],
-        options: Option<&VerifyFileV2Options>,
-    ) -> R<FileVerificationV2> {
+    pub fn verify_file(file: &[u8], options: Option<&VerifyFileV2Options>) -> R<FileVerificationV2> {
         let defaults = VerifyFileV2Options::default();
         let options = options.unwrap_or(&defaults);
         let mime_type = detect_mime_type(file, options.mime_type.as_deref());
@@ -666,7 +731,11 @@ impl MajikSignatureEmbedV2 {
         } else {
             for record in envelope.signatures() {
                 let signer = trusted.get(record.signer_id());
-                let key_source = if signer.is_some() { VerificationKeySourceV2::Caller } else { VerificationKeySourceV2::Embedded };
+                let key_source = if signer.is_some() {
+                    VerificationKeySourceV2::Caller
+                } else {
+                    VerificationKeySourceV2::Embedded
+                };
                 let fallback_signer = if let Some(signer) = signer {
                     signer.clone()
                 } else {
@@ -695,17 +764,28 @@ impl MajikSignatureEmbedV2 {
         let version_chain_integrity = envelope.verify_version_chain_integrity();
         let seal_integrity = if envelope.is_sealed() { envelope.verify_seal() } else { integrity_ok() };
         let signatures_valid = results.iter().all(|result| result.verification.valid);
-        let valid = signatures_valid && policy_integrity.valid && version_chain_integrity.valid && seal_integrity.valid;
-        let reason = if valid {
-            None
-        } else {
-            results.iter().find_map(|result| {
-                if !result.verification.valid { result.verification.reason.clone() } else { None }
-            }).or_else(|| policy_integrity.reason.clone())
-                .or_else(|| version_chain_integrity.reason.clone())
-                .or_else(|| seal_integrity.reason.clone())
-                .or_else(|| Some("V2 file verification failed".into()))
-        };
+        let valid = signatures_valid
+            && policy_integrity.valid
+            && version_chain_integrity.valid
+            && seal_integrity.valid;
+        let reason =
+            if valid {
+                None
+            } else {
+                results
+                    .iter()
+                    .find_map(|result| {
+                        if !result.verification.valid {
+                            result.verification.reason.clone()
+                        } else {
+                            None
+                        }
+                    })
+                    .or_else(|| policy_integrity.reason.clone())
+                    .or_else(|| version_chain_integrity.reason.clone())
+                    .or_else(|| seal_integrity.reason.clone())
+                    .or_else(|| Some("V2 file verification failed".into()))
+            };
         Ok(FileVerificationV2 {
             valid,
             results,
@@ -731,7 +811,10 @@ impl MajikSignatureEmbedV2 {
         let mime_type = detect_mime_type(file, mime_type);
         let handler = resolve_handler(file, Some(&mime_type), force_fallback);
         let raw = handler.get().extract(file)?.filter(|payload| !payload.is_empty()).ok_or_else(|| {
-            MajikSignatureError::validation("Cannot seal a file without an embedded signature envelope", Some("file"))
+            MajikSignatureError::validation(
+                "Cannot seal a file without an embedded signature envelope",
+                Some("file"),
+            )
         })?;
         let envelope = parse_embedded_v2(&raw)?;
         let timestamp = timestamp.map(str::to_string).unwrap_or_else(now_iso);

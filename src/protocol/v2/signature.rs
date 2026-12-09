@@ -20,12 +20,12 @@ use crate::core::signature::{MajikSignatureHandler, SignatureHandlerRegistry, Si
 use crate::core::time::now_iso;
 use crate::core::validator::CoreSignatureValidator;
 use crate::protocol::v1::types::TsaDigestScope;
+use crate::protocol::v1::types::{MajikSignatureJSON, MajikTimestamp};
 use crate::protocol::v2::types::{
     ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaPayloadV2,
     MajikTsaRequestV2, SignOptionsV2, SignTsaOptionsV2, SignatureEntry, SignerKeyEntry, TsaDigestV2,
     TsaIdentityV2, TsaVerificationResultV2, VerificationResultV2,
 };
-use crate::protocol::v1::types::{MajikSignatureJSON, MajikTimestamp};
 
 type R<T> = MajikSignatureResult<T>;
 
@@ -44,15 +44,21 @@ fn resolve_key_id(algorithm: &str) -> R<KeyId> {
 fn build_record_signing_payload(record: &MajikSignatureV2JSON) -> R<Vec<u8>> {
     if record.payload_version == 1 {
         let content_hash = MajikHash::from_json(&record.content_hash)?.to_base64();
-        let allowlist_hash = record.allowlist_hash.as_ref()
+        let allowlist_hash = record
+            .allowlist_hash
+            .as_ref()
             .map(MajikHash::from_json)
             .transpose()?
             .map(|hash| hash.to_base64());
-        let version_chain_hash = record.version_chain_hash.as_ref()
+        let version_chain_hash = record
+            .version_chain_hash
+            .as_ref()
             .map(MajikHash::from_json)
             .transpose()?
             .map(|hash| hash.to_base64());
-        let session_context_hash = record.session_context_hash.as_ref()
+        let session_context_hash = record
+            .session_context_hash
+            .as_ref()
             .map(MajikHash::from_json)
             .transpose()?
             .map(|hash| hash.to_base64());
@@ -250,10 +256,7 @@ impl MajikSignatureRecordV2 {
 
     /// Rehydrate compact signature data using a complete, independently trusted
     /// signer key set. Public keys are never accepted from the compact payload.
-    pub fn from_compact(
-        compact: MajikSignatureCompactV2JSON,
-        expected_signer: &ExpectedSignerV2,
-    ) -> R<Self> {
+    pub fn from_compact(compact: MajikSignatureCompactV2JSON, expected_signer: &ExpectedSignerV2) -> R<Self> {
         if compact.v != 2 || compact.signer_id != expected_signer.signer_id {
             return Err(MajikSignatureError::validation(
                 "V2 compact signature signer identity does not match the trusted key set",
@@ -323,7 +326,10 @@ impl MajikSignatureRecordV2 {
             return Err(MajikSignatureError::serialization("Base64 signature input is not canonical"));
         }
         let json: MajikSignatureV2JSON = serde_json::from_slice(&bytes).map_err(|error| {
-            MajikSignatureError::serialization_with_cause("Decoded signature payload is not valid V2 JSON", error)
+            MajikSignatureError::serialization_with_cause(
+                "Decoded signature payload is not valid V2 JSON",
+                error,
+            )
         })?;
         Self::from_json(json)
     }
@@ -375,12 +381,13 @@ impl MajikSignatureRecordV2 {
         let payload = build_record_signing_payload(&self.data)?;
         for signature_entry in &self.data.signatures {
             let info = SignatureHandlerRegistry::require(&signature_entry.alg)?;
-            let key_entry = expected_keys.iter().find(|entry| entry.id == signature_entry.alg).ok_or_else(|| {
-                MajikSignatureError::validation(
-                    format!("Trusted signer has no public key for {}", signature_entry.alg),
-                    Some("keys"),
-                )
-            })?;
+            let key_entry =
+                expected_keys.iter().find(|entry| entry.id == signature_entry.alg).ok_or_else(|| {
+                    MajikSignatureError::validation(
+                        format!("Trusted signer has no public key for {}", signature_entry.alg),
+                        Some("keys"),
+                    )
+                })?;
             let public_key = SignatureValidator::validate_public_key(
                 &signature_entry.alg,
                 &key_entry.public_key,

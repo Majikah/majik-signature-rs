@@ -14,9 +14,9 @@ use serde::Serialize;
 
 use crate::core::cbor::{decode_cbor, encode_cbor};
 use crate::core::constants::{
-    MJKSIG_HEADER_LEN, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSIG_SUPPORTED_VERSIONS, MJKSIG_VERSION,
-    MAX_ENVELOPE_BYTES, MAJIK_SEAL_DOMAIN, MAX_ALLOWLIST_ENTRIES, MAX_FILE_VERSIONS,
+    MAJIK_SEAL_DOMAIN, MAX_ALLOWLIST_ENTRIES, MAX_ENVELOPE_BYTES, MAX_FILE_VERSIONS,
     MAX_FILE_VERSION_MESSAGE_CHARS, MAX_SIGNATURES_PER_ENVELOPE, MAX_SIGNER_ID_CHARS, MAX_TIMESTAMP_CHARS,
+    MJKSIG_HEADER_LEN, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSIG_SUPPORTED_VERSIONS, MJKSIG_VERSION,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashJSON};
@@ -64,10 +64,7 @@ fn cbor_bytes_from_base64(value: &str, field: &str) -> R<Value> {
 
 fn cbor_hash_to_value(value: &MajikHashJSON) -> R<Value> {
     let hash = MajikHash::from_json(value)?;
-    Ok(cbor_map(vec![
-        ("alg", cbor_text(hash.alg().as_str())),
-        ("hash", Value::Bytes(hash.to_bytes())),
-    ]))
+    Ok(cbor_map(vec![("alg", cbor_text(hash.alg().as_str())), ("hash", Value::Bytes(hash.to_bytes()))]))
 }
 
 fn cbor_get<'a>(value: &'a Value, key: &str, field: &str) -> R<Option<&'a Value>> {
@@ -81,9 +78,8 @@ fn cbor_get<'a>(value: &'a Value, key: &str, field: &str) -> R<Option<&'a Value>
 }
 
 fn cbor_required<'a>(value: &'a Value, key: &str, field: &str) -> R<&'a Value> {
-    cbor_get(value, key, field)?.ok_or_else(|| {
-        MajikSignatureError::serialization(format!("{field}.{key} is required"))
-    })
+    cbor_get(value, key, field)?
+        .ok_or_else(|| MajikSignatureError::serialization(format!("{field}.{key} is required")))
 }
 
 fn cbor_required_text(value: &Value, field: &str) -> R<String> {
@@ -95,9 +91,8 @@ fn cbor_required_text(value: &Value, field: &str) -> R<String> {
 
 fn cbor_required_u64(value: &Value, field: &str) -> R<u64> {
     match value {
-        Value::Integer(integer) => u64::try_from(i128::from(*integer)).map_err(|_| {
-            MajikSignatureError::serialization(format!("{field} must be an unsigned integer"))
-        }),
+        Value::Integer(integer) => u64::try_from(i128::from(*integer))
+            .map_err(|_| MajikSignatureError::serialization(format!("{field} must be an unsigned integer"))),
         _ => Err(MajikSignatureError::serialization(format!("{field} must be an unsigned integer"))),
     }
 }
@@ -107,7 +102,9 @@ fn cbor_bytes_to_base64(value: &Value, field: &str) -> R<String> {
         Value::Bytes(bytes) => bytes,
         Value::Tag(64, inner) => match inner.as_ref() {
             Value::Bytes(bytes) => bytes,
-            _ => return Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string"))),
+            _ => {
+                return Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string")))
+            }
         },
         _ => return Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string"))),
     };
@@ -115,14 +112,8 @@ fn cbor_bytes_to_base64(value: &Value, field: &str) -> R<String> {
 }
 
 fn cbor_hash_from_value(value: &Value, field: &str) -> R<MajikHashJSON> {
-    let algorithm = cbor_required_text(
-        cbor_required(value, "alg", field)?,
-        &format!("{field}.alg"),
-    )?;
-    let encoded = cbor_bytes_to_base64(
-        cbor_required(value, "hash", field)?,
-        &format!("{field}.hash"),
-    )?;
+    let algorithm = cbor_required_text(cbor_required(value, "alg", field)?, &format!("{field}.alg"))?;
+    let encoded = cbor_bytes_to_base64(cbor_required(value, "hash", field)?, &format!("{field}.hash"))?;
     Ok(MajikHash::from_base64(&encoded, HashAlgorithmId::parse(&algorithm)?)?.to_json())
 }
 
@@ -135,7 +126,9 @@ fn cbor_check_keys(value: &Value, allowed: &[&str], field: &str) -> R<()> {
             return Err(MajikSignatureError::serialization(format!("{field} keys must be text")));
         };
         if !allowed.contains(&key.as_str()) {
-            return Err(MajikSignatureError::serialization(format!("{field} contains undeclared field {key}")));
+            return Err(MajikSignatureError::serialization(format!(
+                "{field} contains undeclared field {key}"
+            )));
         }
     }
     Ok(())
@@ -145,18 +138,34 @@ fn cbor_policy_to_value(policy: &EnvelopePolicyDataV2) -> R<Value> {
     let signers = match &policy.signers {
         EnvelopeSignerRuleV2::Open => cbor_map(vec![("mode", cbor_text("open"))]),
         EnvelopeSignerRuleV2::Allowlist { allowed_signers } => {
-            let entries = allowed_signers.iter().map(|signer| {
-                let keys = signer.keys.iter().map(|key| {
+            let entries = allowed_signers
+                .iter()
+                .map(|signer| {
+                    let keys = signer
+                        .keys
+                        .iter()
+                        .map(|key| {
+                            Ok(cbor_map(vec![
+                                ("id", cbor_text(&key.id)),
+                                (
+                                    "publicKey",
+                                    cbor_bytes_from_base64(
+                                        &key.public_key,
+                                        "policy.allowedSigners.publicKey",
+                                    )?,
+                                ),
+                            ]))
+                        })
+                        .collect::<R<Vec<_>>>()?;
                     Ok(cbor_map(vec![
-                        ("id", cbor_text(&key.id)),
-                        ("publicKey", cbor_bytes_from_base64(&key.public_key, "policy.allowedSigners.publicKey")?),
+                        (
+                            "signerId",
+                            cbor_bytes_from_base64(&signer.signer_id, "policy.allowedSigners.signerId")?,
+                        ),
+                        ("keys", Value::Array(keys)),
                     ]))
-                }).collect::<R<Vec<_>>>()?;
-                Ok(cbor_map(vec![
-                    ("signerId", cbor_bytes_from_base64(&signer.signer_id, "policy.allowedSigners.signerId")?),
-                    ("keys", Value::Array(keys)),
-                ]))
-            }).collect::<R<Vec<_>>>()?;
+                })
+                .collect::<R<Vec<_>>>()?;
             cbor_map(vec![("mode", cbor_text("allowlist")), ("allowedSigners", Value::Array(entries))])
         }
     };
@@ -178,42 +187,62 @@ fn cbor_policy_to_value(policy: &EnvelopePolicyDataV2) -> R<Value> {
 
 fn cbor_policy_from_value(value: &Value) -> R<EnvelopePolicyDataV2> {
     cbor_check_keys(value, &["version", "issuerSignerId", "signers", "algorithms"], "policy")?;
-    let version = u8::try_from(cbor_required_u64(cbor_required(value, "version", "policy")?, "policy.version")?)
-        .map_err(|_| MajikSignatureError::serialization("policy.version exceeds u8"))?;
-    let issuer_signer_id = cbor_bytes_to_base64(
-        cbor_required(value, "issuerSignerId", "policy")?,
-        "policy.issuerSignerId",
-    )?;
+    let version =
+        u8::try_from(cbor_required_u64(cbor_required(value, "version", "policy")?, "policy.version")?)
+            .map_err(|_| MajikSignatureError::serialization("policy.version exceeds u8"))?;
+    let issuer_signer_id =
+        cbor_bytes_to_base64(cbor_required(value, "issuerSignerId", "policy")?, "policy.issuerSignerId")?;
 
     let signer_rule = cbor_required(value, "signers", "policy")?;
     cbor_check_keys(signer_rule, &["mode", "allowedSigners"], "policy.signers")?;
-    let signer_mode = cbor_required_text(
-        cbor_required(signer_rule, "mode", "policy.signers")?,
-        "policy.signers.mode",
-    )?;
+    let signer_mode =
+        cbor_required_text(cbor_required(signer_rule, "mode", "policy.signers")?, "policy.signers.mode")?;
     let signers = match signer_mode.as_str() {
         "open" => EnvelopeSignerRuleV2::Open,
         "allowlist" => {
             let values = match cbor_required(signer_rule, "allowedSigners", "policy.signers")? {
                 Value::Array(values) => values,
-                _ => return Err(MajikSignatureError::serialization("policy.signers.allowedSigners must be an array")),
+                _ => {
+                    return Err(MajikSignatureError::serialization(
+                        "policy.signers.allowedSigners must be an array",
+                    ))
+                }
             };
-            let allowed_signers = values.iter().map(|signer| {
-                cbor_check_keys(signer, &["signerId", "keys"], "policy.allowedSigners")?;
-                let signer_id = cbor_bytes_to_base64(cbor_required(signer, "signerId", "policy.allowedSigners")?, "policy.allowedSigners.signerId")?;
-                let key_values = match cbor_required(signer, "keys", "policy.allowedSigners")? {
-                    Value::Array(values) => values,
-                    _ => return Err(MajikSignatureError::serialization("policy.allowedSigners.keys must be an array")),
-                };
-                let keys = key_values.iter().map(|key| {
-                    cbor_check_keys(key, &["id", "publicKey"], "policy.allowedSigners.keys")?;
-                    Ok(SignerKeyEntry {
-                        id: cbor_required_text(cbor_required(key, "id", "policy.allowedSigners.keys")?, "policy.allowedSigners.keys.id")?,
-                        public_key: cbor_bytes_to_base64(cbor_required(key, "publicKey", "policy.allowedSigners.keys")?, "policy.allowedSigners.keys.publicKey")?,
-                    })
-                }).collect::<R<Vec<_>>>()?;
-                Ok(ExpectedSignerV2 { signer_id, keys })
-            }).collect::<R<Vec<_>>>()?;
+            let allowed_signers = values
+                .iter()
+                .map(|signer| {
+                    cbor_check_keys(signer, &["signerId", "keys"], "policy.allowedSigners")?;
+                    let signer_id = cbor_bytes_to_base64(
+                        cbor_required(signer, "signerId", "policy.allowedSigners")?,
+                        "policy.allowedSigners.signerId",
+                    )?;
+                    let key_values = match cbor_required(signer, "keys", "policy.allowedSigners")? {
+                        Value::Array(values) => values,
+                        _ => {
+                            return Err(MajikSignatureError::serialization(
+                                "policy.allowedSigners.keys must be an array",
+                            ))
+                        }
+                    };
+                    let keys = key_values
+                        .iter()
+                        .map(|key| {
+                            cbor_check_keys(key, &["id", "publicKey"], "policy.allowedSigners.keys")?;
+                            Ok(SignerKeyEntry {
+                                id: cbor_required_text(
+                                    cbor_required(key, "id", "policy.allowedSigners.keys")?,
+                                    "policy.allowedSigners.keys.id",
+                                )?,
+                                public_key: cbor_bytes_to_base64(
+                                    cbor_required(key, "publicKey", "policy.allowedSigners.keys")?,
+                                    "policy.allowedSigners.keys.publicKey",
+                                )?,
+                            })
+                        })
+                        .collect::<R<Vec<_>>>()?;
+                    Ok(ExpectedSignerV2 { signer_id, keys })
+                })
+                .collect::<R<Vec<_>>>()?;
             EnvelopeSignerRuleV2::Allowlist { allowed_signers }
         }
         _ => return Err(MajikSignatureError::serialization("Unsupported policy.signers.mode")),
@@ -231,9 +260,16 @@ fn cbor_policy_from_value(value: &Value) -> R<EnvelopePolicyDataV2> {
         "allowlist" => {
             let values = match cbor_required(algorithm_rule, "allowedAlgorithms", "policy.algorithms")? {
                 Value::Array(values) => values,
-                _ => return Err(MajikSignatureError::serialization("policy.algorithms.allowedAlgorithms must be an array")),
+                _ => {
+                    return Err(MajikSignatureError::serialization(
+                        "policy.algorithms.allowedAlgorithms must be an array",
+                    ))
+                }
             };
-            let ids = values.iter().map(|value| cbor_required_text(value, "policy.algorithms.allowedAlgorithms[]")).collect::<R<Vec<_>>>()?;
+            let ids = values
+                .iter()
+                .map(|value| cbor_required_text(value, "policy.algorithms.allowedAlgorithms[]"))
+                .collect::<R<Vec<_>>>()?;
             EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: ids }
         }
         _ => return Err(MajikSignatureError::serialization("Unsupported policy.algorithms.mode")),
@@ -262,12 +298,29 @@ fn cbor_file_version_to_value(entry: &FileVersionV2) -> R<Value> {
 }
 
 fn cbor_file_version_from_value(value: &Value) -> R<FileVersionV2> {
-    cbor_check_keys(value, &["hashVersion", "version", "timestamp", "contentHash", "previousVersionHash", "createdBy", "message"], "fileVersion")?;
-    let hash_version = u8::try_from(cbor_required_u64(cbor_required(value, "hashVersion", "fileVersion")?, "fileVersion.hashVersion")?)
-        .map_err(|_| MajikSignatureError::serialization("fileVersion.hashVersion exceeds u8"))?;
+    cbor_check_keys(
+        value,
+        &[
+            "hashVersion",
+            "version",
+            "timestamp",
+            "contentHash",
+            "previousVersionHash",
+            "createdBy",
+            "message",
+        ],
+        "fileVersion",
+    )?;
+    let hash_version = u8::try_from(cbor_required_u64(
+        cbor_required(value, "hashVersion", "fileVersion")?,
+        "fileVersion.hashVersion",
+    )?)
+    .map_err(|_| MajikSignatureError::serialization("fileVersion.hashVersion exceeds u8"))?;
     let version = cbor_required_u64(cbor_required(value, "version", "fileVersion")?, "fileVersion.version")?;
-    let timestamp = cbor_required_text(cbor_required(value, "timestamp", "fileVersion")?, "fileVersion.timestamp")?;
-    let content_hash = cbor_hash_from_value(cbor_required(value, "contentHash", "fileVersion")?, "fileVersion.contentHash")?;
+    let timestamp =
+        cbor_required_text(cbor_required(value, "timestamp", "fileVersion")?, "fileVersion.timestamp")?;
+    let content_hash =
+        cbor_hash_from_value(cbor_required(value, "contentHash", "fileVersion")?, "fileVersion.contentHash")?;
     let previous_version_hash = cbor_get(value, "previousVersionHash", "fileVersion")?
         .map(|value| cbor_hash_from_value(value, "fileVersion.previousVersionHash"))
         .transpose()?;
@@ -277,7 +330,15 @@ fn cbor_file_version_from_value(value: &Value) -> R<FileVersionV2> {
     let message = cbor_get(value, "message", "fileVersion")?
         .map(|value| cbor_required_text(value, "fileVersion.message"))
         .transpose()?;
-    Ok(FileVersionV2 { hash_version, version, timestamp, content_hash, previous_version_hash, created_by, message })
+    Ok(FileVersionV2 {
+        hash_version,
+        version,
+        timestamp,
+        content_hash,
+        previous_version_hash,
+        created_by,
+        message,
+    })
 }
 
 fn cbor_chain_anchor_to_value(anchor: &ChainAnchorV2) -> R<Value> {
@@ -292,12 +353,15 @@ fn cbor_chain_anchor_to_value(anchor: &ChainAnchorV2) -> R<Value> {
         ("slot", anchor.slot.map(cbor_uint).unwrap_or(Value::Null)),
         ("blockTime", anchor.block_time.map(cbor_uint).unwrap_or(Value::Null)),
         ("confirmedAt", anchor.confirmed_at.as_deref().map(cbor_text).unwrap_or(Value::Null)),
-        ("status", cbor_text(match anchor.status {
-            crate::anchor::types::MajikChainAnchorStatus::Pending => "pending",
-            crate::anchor::types::MajikChainAnchorStatus::Confirmed => "confirmed",
-            crate::anchor::types::MajikChainAnchorStatus::Finalized => "finalized",
-            crate::anchor::types::MajikChainAnchorStatus::Failed => "failed",
-        })),
+        (
+            "status",
+            cbor_text(match anchor.status {
+                crate::anchor::types::MajikChainAnchorStatus::Pending => "pending",
+                crate::anchor::types::MajikChainAnchorStatus::Confirmed => "confirmed",
+                crate::anchor::types::MajikChainAnchorStatus::Finalized => "finalized",
+                crate::anchor::types::MajikChainAnchorStatus::Failed => "failed",
+            }),
+        ),
     ]))
 }
 
@@ -316,16 +380,38 @@ fn cbor_nullable_text(value: Option<&Value>, field: &str) -> R<Option<String>> {
 }
 
 fn cbor_chain_anchor_from_value(value: &Value) -> R<ChainAnchorV2> {
-    cbor_check_keys(value, &["version", "id", "chain", "network", "digest", "memo", "txSignature", "slot", "blockTime", "confirmedAt", "status"], "chainAnchor")?;
-    let version = u8::try_from(cbor_required_u64(cbor_required(value, "version", "chainAnchor")?, "chainAnchor.version")?)
-        .map_err(|_| MajikSignatureError::serialization("chainAnchor.version exceeds u8"))?;
-    let status = match cbor_required_text(cbor_required(value, "status", "chainAnchor")?, "chainAnchor.status")?.as_str() {
-        "pending" => crate::anchor::types::MajikChainAnchorStatus::Pending,
-        "confirmed" => crate::anchor::types::MajikChainAnchorStatus::Confirmed,
-        "finalized" => crate::anchor::types::MajikChainAnchorStatus::Finalized,
-        "failed" => crate::anchor::types::MajikChainAnchorStatus::Failed,
-        _ => return Err(MajikSignatureError::serialization("Invalid chainAnchor.status")),
-    };
+    cbor_check_keys(
+        value,
+        &[
+            "version",
+            "id",
+            "chain",
+            "network",
+            "digest",
+            "memo",
+            "txSignature",
+            "slot",
+            "blockTime",
+            "confirmedAt",
+            "status",
+        ],
+        "chainAnchor",
+    )?;
+    let version = u8::try_from(cbor_required_u64(
+        cbor_required(value, "version", "chainAnchor")?,
+        "chainAnchor.version",
+    )?)
+    .map_err(|_| MajikSignatureError::serialization("chainAnchor.version exceeds u8"))?;
+    let status =
+        match cbor_required_text(cbor_required(value, "status", "chainAnchor")?, "chainAnchor.status")?
+            .as_str()
+        {
+            "pending" => crate::anchor::types::MajikChainAnchorStatus::Pending,
+            "confirmed" => crate::anchor::types::MajikChainAnchorStatus::Confirmed,
+            "finalized" => crate::anchor::types::MajikChainAnchorStatus::Finalized,
+            "failed" => crate::anchor::types::MajikChainAnchorStatus::Failed,
+            _ => return Err(MajikSignatureError::serialization("Invalid chainAnchor.status")),
+        };
     Ok(ChainAnchorV2 {
         version,
         id: cbor_required_text(cbor_required(value, "id", "chainAnchor")?, "chainAnchor.id")?,
@@ -333,10 +419,16 @@ fn cbor_chain_anchor_from_value(value: &Value) -> R<ChainAnchorV2> {
         network: cbor_required_text(cbor_required(value, "network", "chainAnchor")?, "chainAnchor.network")?,
         digest: cbor_hash_from_value(cbor_required(value, "digest", "chainAnchor")?, "chainAnchor.digest")?,
         memo: cbor_required_text(cbor_required(value, "memo", "chainAnchor")?, "chainAnchor.memo")?,
-        tx_signature: cbor_required_text(cbor_required(value, "txSignature", "chainAnchor")?, "chainAnchor.txSignature")?,
+        tx_signature: cbor_required_text(
+            cbor_required(value, "txSignature", "chainAnchor")?,
+            "chainAnchor.txSignature",
+        )?,
         slot: cbor_nullable_u64(cbor_get(value, "slot", "chainAnchor")?, "chainAnchor.slot")?,
         block_time: cbor_nullable_u64(cbor_get(value, "blockTime", "chainAnchor")?, "chainAnchor.blockTime")?,
-        confirmed_at: cbor_nullable_text(cbor_get(value, "confirmedAt", "chainAnchor")?, "chainAnchor.confirmedAt")?,
+        confirmed_at: cbor_nullable_text(
+            cbor_get(value, "confirmedAt", "chainAnchor")?,
+            "chainAnchor.confirmedAt",
+        )?,
         status,
     })
 }
@@ -1070,9 +1162,8 @@ impl MajikSignatureEnvelopeV2 {
     pub fn from_legacy_json(input: &crate::protocol::v1::types::MultiSigEnvelope) -> R<Self> {
         let legacy = MajikSignatureEnvelope::from_json(input)?.to_json();
 
-        let records = legacy.signatures.iter()
-            .map(MajikSignatureRecordV2::from_legacy_json)
-            .collect::<R<Vec<_>>>()?;
+        let records =
+            legacy.signatures.iter().map(MajikSignatureRecordV2::from_legacy_json).collect::<R<Vec<_>>>()?;
         let signatures = records.iter().map(MajikSignatureRecordV2::to_json).collect::<Vec<_>>();
 
         let mut algorithm_set = HashSet::new();
@@ -1086,20 +1177,23 @@ impl MajikSignatureEnvelopeV2 {
 
         let policy = match (legacy.allowlist.as_ref(), legacy.allowlist_signer_id.as_deref()) {
             (Some(allowlist), Some(issuer_signer_id)) => {
-                let allowed_signers = allowlist.iter().map(|signer| {
-                    let mut keys = vec![
-                        crate::protocol::v2::types::SignerKeyEntry {
-                            id: "classic:ed25519".to_string(),
-                            public_key: signer.ed_public_key.clone(),
-                        },
-                        crate::protocol::v2::types::SignerKeyEntry {
-                            id: "pq:ml-dsa-87".to_string(),
-                            public_key: signer.ml_dsa_public_key.clone(),
-                        },
-                    ];
-                    keys.sort_by(|left, right| left.id.cmp(&right.id));
-                    ExpectedSignerV2 { signer_id: signer.signer_id.clone(), keys }
-                }).collect::<Vec<_>>();
+                let allowed_signers = allowlist
+                    .iter()
+                    .map(|signer| {
+                        let mut keys = vec![
+                            crate::protocol::v2::types::SignerKeyEntry {
+                                id: "classic:ed25519".to_string(),
+                                public_key: signer.ed_public_key.clone(),
+                            },
+                            crate::protocol::v2::types::SignerKeyEntry {
+                                id: "pq:ml-dsa-87".to_string(),
+                                public_key: signer.ml_dsa_public_key.clone(),
+                            },
+                        ];
+                        keys.sort_by(|left, right| left.id.cmp(&right.id));
+                        ExpectedSignerV2 { signer_id: signer.signer_id.clone(), keys }
+                    })
+                    .collect::<Vec<_>>();
                 Some(EnvelopePolicyDataV2 {
                     version: 0,
                     issuer_signer_id: issuer_signer_id.to_string(),
@@ -1108,10 +1202,12 @@ impl MajikSignatureEnvelopeV2 {
                 })
             }
             (None, None) => None,
-            _ => return Err(MajikSignatureError::validation(
-                "Legacy allowlist and allowlistSignerId must be supplied together",
-                Some("allowlist"),
-            )),
+            _ => {
+                return Err(MajikSignatureError::validation(
+                    "Legacy allowlist and allowlistSignerId must be supplied together",
+                    Some("allowlist"),
+                ))
+            }
         };
 
         let seal = match (
@@ -1126,51 +1222,74 @@ impl MajikSignatureEnvelopeV2 {
                 payload_version: 1,
             }),
             (None, None, None) => None,
-            _ => return Err(MajikSignatureError::validation(
-                "Legacy envelope contains incomplete seal metadata",
-                Some("seal"),
-            )),
+            _ => {
+                return Err(MajikSignatureError::validation(
+                    "Legacy envelope contains incomplete seal metadata",
+                    Some("seal"),
+                ))
+            }
         };
 
-        let chain_anchors = legacy.chain_anchors.as_ref().map(|anchors| {
-            anchors.iter().map(|anchor| {
-                Ok(ChainAnchorV2 {
-                    version: 2,
-                    id: anchor.id.clone(),
-                    chain: anchor.payload.chain.clone(),
-                    network: anchor.payload.network.clone(),
-                    digest: MajikHash::from_legacy_hex(
-                        &anchor.payload.digest.value,
-                        HashAlgorithmId::Sha3_512,
-                    )?.to_json(),
-                    memo: anchor.memo.clone(),
-                    tx_signature: anchor.tx_signature.clone(),
-                    slot: anchor.slot,
-                    block_time: anchor.block_time,
-                    confirmed_at: anchor.confirmed_at.clone(),
-                    status: anchor.status,
-                })
-            }).collect::<R<Vec<_>>>()
-        }).transpose()?;
+        let chain_anchors = legacy
+            .chain_anchors
+            .as_ref()
+            .map(|anchors| {
+                anchors
+                    .iter()
+                    .map(|anchor| {
+                        Ok(ChainAnchorV2 {
+                            version: 2,
+                            id: anchor.id.clone(),
+                            chain: anchor.payload.chain.clone(),
+                            network: anchor.payload.network.clone(),
+                            digest: MajikHash::from_legacy_hex(
+                                &anchor.payload.digest.value,
+                                HashAlgorithmId::Sha3_512,
+                            )?
+                            .to_json(),
+                            memo: anchor.memo.clone(),
+                            tx_signature: anchor.tx_signature.clone(),
+                            slot: anchor.slot,
+                            block_time: anchor.block_time,
+                            confirmed_at: anchor.confirmed_at.clone(),
+                            status: anchor.status,
+                        })
+                    })
+                    .collect::<R<Vec<_>>>()
+            })
+            .transpose()?;
 
-        let file_versions = legacy.file_versions.as_ref().map(|versions| {
-            versions.iter().map(|entry| {
-                Ok(FileVersionV2 {
-                    hash_version: 1,
-                    version: u64::from(entry.version),
-                    timestamp: entry.timestamp.clone(),
-                    content_hash: MajikHash::from_legacy_base64(
-                        &entry.content_hash,
-                        HashAlgorithmId::Sha256,
-                    )?.to_json(),
-                    previous_version_hash: entry.previous_version_hash.as_deref().map(|value| {
-                        MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256).map(|hash| hash.to_json())
-                    }).transpose()?,
-                    created_by: entry.created_by.clone(),
-                    message: entry.message.clone(),
-                })
-            }).collect::<R<Vec<_>>>()
-        }).transpose()?;
+        let file_versions = legacy
+            .file_versions
+            .as_ref()
+            .map(|versions| {
+                versions
+                    .iter()
+                    .map(|entry| {
+                        Ok(FileVersionV2 {
+                            hash_version: 1,
+                            version: u64::from(entry.version),
+                            timestamp: entry.timestamp.clone(),
+                            content_hash: MajikHash::from_legacy_base64(
+                                &entry.content_hash,
+                                HashAlgorithmId::Sha256,
+                            )?
+                            .to_json(),
+                            previous_version_hash: entry
+                                .previous_version_hash
+                                .as_deref()
+                                .map(|value| {
+                                    MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256)
+                                        .map(|hash| hash.to_json())
+                                })
+                                .transpose()?,
+                            created_by: entry.created_by.clone(),
+                            message: entry.message.clone(),
+                        })
+                    })
+                    .collect::<R<Vec<_>>>()
+            })
+            .transpose()?;
 
         Self::from_json(MultiSigEnvelopeV2JSON {
             version: 2,
@@ -1193,41 +1312,57 @@ impl MajikSignatureEnvelopeV2 {
         let mut fields = vec![
             ("version", cbor_uint(2)),
             ("alg", Value::Array(self.json.alg.iter().map(|id| cbor_text(id)).collect())),
-            ("signatures", Value::Array(
-                self.records.iter().map(|record| {
-                    let bytes = record.to_cbor()?;
-                    decode_cbor(&bytes).map_err(|error| {
-                        MajikSignatureError::serialization_with_cause("Unable to decode encoded V2 signature CBOR", error)
-                    })
-                }).collect::<R<Vec<_>>>()?
-            )),
+            (
+                "signatures",
+                Value::Array(
+                    self.records
+                        .iter()
+                        .map(|record| {
+                            let bytes = record.to_cbor()?;
+                            decode_cbor(&bytes).map_err(|error| {
+                                MajikSignatureError::serialization_with_cause(
+                                    "Unable to decode encoded V2 signature CBOR",
+                                    error,
+                                )
+                            })
+                        })
+                        .collect::<R<Vec<_>>>()?,
+                ),
+            ),
         ];
         if let Some(policy) = self.json.policy.as_ref() {
             fields.push(("policy", cbor_policy_to_value(policy)?));
         }
         if let Some(seal) = self.json.seal.as_ref() {
-            fields.push(("seal", cbor_map(vec![
-                ("hash", cbor_hash_to_value(&seal.hash)?),
-                ("timestamp", cbor_text(&seal.timestamp)),
-                ("sealedBy", cbor_bytes_from_base64(&seal.sealed_by, "seal.sealedBy")?),
-                ("payloadVersion", cbor_uint(seal.payload_version as u64)),
-            ])));
+            fields.push((
+                "seal",
+                cbor_map(vec![
+                    ("hash", cbor_hash_to_value(&seal.hash)?),
+                    ("timestamp", cbor_text(&seal.timestamp)),
+                    ("sealedBy", cbor_bytes_from_base64(&seal.sealed_by, "seal.sealedBy")?),
+                    ("payloadVersion", cbor_uint(seal.payload_version as u64)),
+                ]),
+            ));
         }
         if let Some(anchors) = self.json.chain_anchors.as_ref() {
-            fields.push(("chainAnchors", Value::Array(
-                anchors.iter().map(cbor_chain_anchor_to_value).collect::<R<Vec<_>>>()?
-            )));
+            fields.push((
+                "chainAnchors",
+                Value::Array(anchors.iter().map(cbor_chain_anchor_to_value).collect::<R<Vec<_>>>()?),
+            ));
         }
         if let Some(versions) = self.json.file_versions.as_ref() {
-            fields.push(("fileVersions", Value::Array(
-                versions.iter().map(cbor_file_version_to_value).collect::<R<Vec<_>>>()?
-            )));
+            fields.push((
+                "fileVersions",
+                Value::Array(versions.iter().map(cbor_file_version_to_value).collect::<R<Vec<_>>>()?),
+            ));
         }
         let bytes = encode_cbor(&cbor_map(fields)).map_err(|error| {
             MajikSignatureError::serialization_with_cause("Unable to encode V2 envelope CBOR", error)
         })?;
         if bytes.len() > MAX_ENVELOPE_BYTES {
-            return Err(MajikSignatureError::serialization("V2 envelope CBOR exceeds the configured size limit"));
+            return Err(MajikSignatureError::serialization(
+                "V2 envelope CBOR exceeds the configured size limit",
+            ));
         }
         Ok(bytes)
     }
@@ -1235,47 +1370,78 @@ impl MajikSignatureEnvelopeV2 {
     /// Decode and validate a TypeScript-compatible V2 CBOR envelope.
     pub fn from_cbor(input: &[u8]) -> R<Self> {
         if input.is_empty() || input.len() > MAX_ENVELOPE_BYTES {
-            return Err(MajikSignatureError::serialization("V2 envelope CBOR is empty or exceeds the configured size limit"));
+            return Err(MajikSignatureError::serialization(
+                "V2 envelope CBOR is empty or exceeds the configured size limit",
+            ));
         }
         let value = decode_cbor(input).map_err(|error| {
             MajikSignatureError::serialization_with_cause("Malformed V2 envelope CBOR", error)
         })?;
-        cbor_check_keys(&value, &["version", "alg", "policy", "signatures", "seal", "chainAnchors", "fileVersions"], "V2 envelope")?;
-        let version = cbor_required_u64(cbor_required(&value, "version", "V2 envelope")?, "V2 envelope.version")?;
+        cbor_check_keys(
+            &value,
+            &["version", "alg", "policy", "signatures", "seal", "chainAnchors", "fileVersions"],
+            "V2 envelope",
+        )?;
+        let version =
+            cbor_required_u64(cbor_required(&value, "version", "V2 envelope")?, "V2 envelope.version")?;
         if version != 2 {
             return Err(MajikSignatureError::serialization("V2 envelope CBOR version must be 2"));
         }
         let algorithms = match cbor_required(&value, "alg", "V2 envelope")? {
-            Value::Array(values) => values.iter().map(|item| cbor_required_text(item, "V2 envelope.alg[]")).collect::<R<Vec<_>>>()?,
+            Value::Array(values) => values
+                .iter()
+                .map(|item| cbor_required_text(item, "V2 envelope.alg[]"))
+                .collect::<R<Vec<_>>>()?,
             _ => return Err(MajikSignatureError::serialization("V2 envelope.alg must be an array")),
         };
         let signatures = match cbor_required(&value, "signatures", "V2 envelope")? {
-            Value::Array(values) => values.iter().map(|item| signature_cbor_value_to_json(item, 0)).collect::<R<Vec<_>>>()?,
+            Value::Array(values) => {
+                values.iter().map(|item| signature_cbor_value_to_json(item, 0)).collect::<R<Vec<_>>>()?
+            }
             _ => return Err(MajikSignatureError::serialization("V2 envelope.signatures must be an array")),
         };
         let policy = cbor_get(&value, "policy", "V2 envelope")?.map(cbor_policy_from_value).transpose()?;
-        let seal = cbor_get(&value, "seal", "V2 envelope")?.map(|seal| {
-            cbor_check_keys(seal, &["hash", "timestamp", "sealedBy", "payloadVersion"], "seal")?;
-            Ok(EnvelopeSealV2 {
-                hash: cbor_hash_from_value(cbor_required(seal, "hash", "seal")?, "seal.hash")?,
-                timestamp: cbor_required_text(cbor_required(seal, "timestamp", "seal")?, "seal.timestamp")?,
-                sealed_by: cbor_bytes_to_base64(cbor_required(seal, "sealedBy", "seal")?, "seal.sealedBy")?,
-                payload_version: u8::try_from(cbor_required_u64(cbor_required(seal, "payloadVersion", "seal")?, "seal.payloadVersion")?)
+        let seal = cbor_get(&value, "seal", "V2 envelope")?
+            .map(|seal| {
+                cbor_check_keys(seal, &["hash", "timestamp", "sealedBy", "payloadVersion"], "seal")?;
+                Ok(EnvelopeSealV2 {
+                    hash: cbor_hash_from_value(cbor_required(seal, "hash", "seal")?, "seal.hash")?,
+                    timestamp: cbor_required_text(
+                        cbor_required(seal, "timestamp", "seal")?,
+                        "seal.timestamp",
+                    )?,
+                    sealed_by: cbor_bytes_to_base64(
+                        cbor_required(seal, "sealedBy", "seal")?,
+                        "seal.sealedBy",
+                    )?,
+                    payload_version: u8::try_from(cbor_required_u64(
+                        cbor_required(seal, "payloadVersion", "seal")?,
+                        "seal.payloadVersion",
+                    )?)
                     .map_err(|_| MajikSignatureError::serialization("seal.payloadVersion exceeds u8"))?,
+                })
             })
-        }).transpose()?;
-        let chain_anchors = cbor_get(&value, "chainAnchors", "V2 envelope")?.map(|items| {
-            let Value::Array(items) = items else {
-                return Err(MajikSignatureError::serialization("V2 envelope.chainAnchors must be an array"));
-            };
-            items.iter().map(cbor_chain_anchor_from_value).collect::<R<Vec<_>>>()
-        }).transpose()?;
-        let file_versions = cbor_get(&value, "fileVersions", "V2 envelope")?.map(|items| {
-            let Value::Array(items) = items else {
-                return Err(MajikSignatureError::serialization("V2 envelope.fileVersions must be an array"));
-            };
-            items.iter().map(cbor_file_version_from_value).collect::<R<Vec<_>>>()
-        }).transpose()?;
+            .transpose()?;
+        let chain_anchors = cbor_get(&value, "chainAnchors", "V2 envelope")?
+            .map(|items| {
+                let Value::Array(items) = items else {
+                    return Err(MajikSignatureError::serialization(
+                        "V2 envelope.chainAnchors must be an array",
+                    ));
+                };
+                items.iter().map(cbor_chain_anchor_from_value).collect::<R<Vec<_>>>()
+            })
+            .transpose()?;
+        let file_versions = cbor_get(&value, "fileVersions", "V2 envelope")?
+            .map(|items| {
+                let Value::Array(items) = items else {
+                    return Err(MajikSignatureError::serialization(
+                        "V2 envelope.fileVersions must be an array",
+                    ));
+                };
+                items.iter().map(cbor_file_version_from_value).collect::<R<Vec<_>>>()
+            })
+            .transpose()?;
         Self::from_json(MultiSigEnvelopeV2JSON {
             version: 2,
             alg: algorithms,
@@ -1293,7 +1459,9 @@ impl MajikSignatureEnvelopeV2 {
             MajikSignatureError::serialization_with_cause("Unable to serialize V2 envelope JSON", error)
         })?;
         if bytes.len() > MAX_ENVELOPE_BYTES {
-            return Err(MajikSignatureError::serialization("V2 envelope JSON exceeds the configured size limit"));
+            return Err(MajikSignatureError::serialization(
+                "V2 envelope JSON exceeds the configured size limit",
+            ));
         }
         Ok(B64.encode(bytes))
     }
@@ -1301,13 +1469,17 @@ impl MajikSignatureEnvelopeV2 {
     /// Deserialize the Base64 JSON representation emitted by serialize().
     pub fn deserialize(input: &str) -> R<Self> {
         if input.is_empty() || input.len() > MAX_ENVELOPE_BYTES * 2 {
-            return Err(MajikSignatureError::serialization("Serialized envelope is empty or exceeds the configured size limit"));
+            return Err(MajikSignatureError::serialization(
+                "Serialized envelope is empty or exceeds the configured size limit",
+            ));
         }
         let bytes = B64.decode(input).map_err(|error| {
             MajikSignatureError::serialization_with_cause("Serialized envelope is malformed Base64", error)
         })?;
         if B64.encode(&bytes) != input || bytes.len() > MAX_ENVELOPE_BYTES {
-            return Err(MajikSignatureError::serialization("Serialized envelope must use bounded canonical Base64"));
+            return Err(MajikSignatureError::serialization(
+                "Serialized envelope must use bounded canonical Base64",
+            ));
         }
         let json: MultiSigEnvelopeV2JSON = serde_json::from_slice(&bytes).map_err(|error| {
             MajikSignatureError::serialization_with_cause("Decoded envelope is not valid V2 JSON", error)
@@ -1338,28 +1510,37 @@ impl MajikSignatureEnvelopeV2 {
     /// Parse a legacy V1 JSON/CBOR or current V2 CBOR MJKSIG container.
     pub fn from_mjksig(raw: &[u8]) -> R<Self> {
         if raw.len() > MAX_ENVELOPE_BYTES + MJKSIG_HEADER_LEN {
-            return Err(MajikSignatureError::serialization("MJKSIG input exceeds the configured envelope size limit"));
+            return Err(MajikSignatureError::serialization(
+                "MJKSIG input exceeds the configured envelope size limit",
+            ));
         }
         if raw.len() < MJKSIG_HEADER_LEN + 1 || raw[..MJKSIG_MAGIC_LEN] != MJKSIG_MAGIC {
             return Err(MajikSignatureError::serialization("Malformed MJKSIG header"));
         }
         let container_version = raw[MJKSIG_MAGIC_LEN];
         if !MJKSIG_SUPPORTED_VERSIONS.contains(&container_version) {
-            return Err(MajikSignatureError::serialization(format!("Unsupported MJKSIG container version: {container_version}")));
+            return Err(MajikSignatureError::serialization(format!(
+                "Unsupported MJKSIG container version: {container_version}"
+            )));
         }
         if raw[MJKSIG_MAGIC_LEN + 1] != 0 {
-            return Err(MajikSignatureError::serialization("Malformed MJKSIG: reserved header byte must be zero"));
+            return Err(MajikSignatureError::serialization(
+                "Malformed MJKSIG: reserved header byte must be zero",
+            ));
         }
         let length_offset = MJKSIG_MAGIC_LEN + 2;
         let payload_length = u32::from_be_bytes([
-            raw[length_offset], raw[length_offset + 1], raw[length_offset + 2], raw[length_offset + 3],
+            raw[length_offset],
+            raw[length_offset + 1],
+            raw[length_offset + 2],
+            raw[length_offset + 3],
         ]) as usize;
         if payload_length == 0 || payload_length > MAX_ENVELOPE_BYTES {
             return Err(MajikSignatureError::serialization("Malformed MJKSIG: invalid payload length"));
         }
-        let end = MJKSIG_HEADER_LEN.checked_add(payload_length).ok_or_else(|| {
-            MajikSignatureError::serialization("Malformed MJKSIG: payload length overflow")
-        })?;
+        let end = MJKSIG_HEADER_LEN
+            .checked_add(payload_length)
+            .ok_or_else(|| MajikSignatureError::serialization("Malformed MJKSIG: payload length overflow"))?;
         if end != raw.len() {
             return Err(MajikSignatureError::serialization(if end > raw.len() {
                 "Malformed MJKSIG: declared payload length exceeds input"
@@ -1377,14 +1558,17 @@ impl MajikSignatureEnvelopeV2 {
         let value = decode_cbor(payload).map_err(|error| {
             MajikSignatureError::serialization_with_cause("MJKSIG CBOR payload is malformed", error)
         })?;
-        let logical_version = cbor_required_u64(cbor_required(&value, "version", "MJKSIG payload")?, "MJKSIG payload.version")?;
+        let logical_version =
+            cbor_required_u64(cbor_required(&value, "version", "MJKSIG payload")?, "MJKSIG payload.version")?;
         if logical_version == 2 {
             Self::from_cbor(payload)
         } else if logical_version == 1 {
             let legacy = MajikSignatureEnvelope::from_mjksig(raw)?;
             Self::from_legacy_json(&legacy.to_json())
         } else {
-            Err(MajikSignatureError::serialization(format!("Unsupported MJKSIG logical version: {logical_version}")))
+            Err(MajikSignatureError::serialization(format!(
+                "Unsupported MJKSIG logical version: {logical_version}"
+            )))
         }
     }
 

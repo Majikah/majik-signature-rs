@@ -12,8 +12,8 @@ pub mod validator;
 
 pub use embed::{
     EnvelopeInputV2, FileSignatureVerificationV2, FileVerificationV2, MajikSignatureEmbedV2,
-    SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result, VerifyFileV2Options,
-    VerificationKeySourceV2,
+    SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result, VerificationKeySourceV2,
+    VerifyFileV2Options,
 };
 pub use envelope::MajikSignatureEnvelopeV2;
 pub use handler::MajikSignatureV2;

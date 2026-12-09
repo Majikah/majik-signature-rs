@@ -19,16 +19,16 @@ use serde_json::Value;
 
 use crate::core::cbor::{decode_cbor, encode_cbor, envelope_from_cbor};
 use crate::core::constants::{
-    MJKSMAP_HEADER_LEN, MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC,
-    MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS, MJKSMAP_VERSION, MAX_MJKSMAP_BYTES,
-    MAX_MJKSMAP_ENTRIES, MAX_MJKSMAP_JSON_BYTES, MAX_MJKSMAP_PATH_CHARS,
+    MAX_MJKSMAP_BYTES, MAX_MJKSMAP_ENTRIES, MAX_MJKSMAP_JSON_BYTES, MAX_MJKSMAP_PATH_CHARS,
+    MJKSMAP_HEADER_LEN, MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS,
+    MJKSMAP_VERSION,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashJSON};
+use crate::core::time::now_iso;
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::types::MjksMapJSON;
-use crate::core::time::now_iso;
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::types::MultiSigEnvelopeV2JSON;
 
@@ -282,48 +282,56 @@ impl MajikSignatureMapV2 {
     /// Migrate a validated logical V1 manifest into V2 without re-signing files.
     pub fn from_legacy_json(input: &MjksMapJSON) -> R<Self> {
         let legacy = MajikSignatureMap::from_json(input)?.to_json();
-        let entries = legacy.entries.iter().map(|entry| {
-            let envelope = MajikSignatureEnvelope::from_json(&entry.envelope)?;
-            let migrated = MajikSignatureEnvelopeV2::from_legacy_json(&envelope.to_json())?;
-            Ok(MjksMapEntryV2 {
-                path: entry.path.clone(),
-                content_hash: MajikHash::from_legacy_base64(
-                    &entry.content_hash,
-                    HashAlgorithmId::Sha256,
-                )?.to_json(),
-                size: entry.size,
-                mime_type: entry.mime_type.clone(),
-                envelope: migrated.to_json(),
+        let entries = legacy
+            .entries
+            .iter()
+            .map(|entry| {
+                let envelope = MajikSignatureEnvelope::from_json(&entry.envelope)?;
+                let migrated = MajikSignatureEnvelopeV2::from_legacy_json(&envelope.to_json())?;
+                Ok(MjksMapEntryV2 {
+                    path: entry.path.clone(),
+                    content_hash: MajikHash::from_legacy_base64(
+                        &entry.content_hash,
+                        HashAlgorithmId::Sha256,
+                    )?
+                    .to_json(),
+                    size: entry.size,
+                    mime_type: entry.mime_type.clone(),
+                    envelope: migrated.to_json(),
+                })
             })
-        }).collect::<R<Vec<_>>>()?;
-        Self::from_json(MjksMapV2Input {
-            version: 2,
-            created_at: legacy.created_at,
-            entries,
-            hash: None,
-        })
+            .collect::<R<Vec<_>>>()?;
+        Self::from_json(MjksMapV2Input { version: 2, created_at: legacy.created_at, entries, hash: None })
     }
 
     /// Serialize this V2 manifest into the standard CBOR MJKSMAP container.
     pub fn to_mjksmap_bytes(&self) -> R<Vec<u8>> {
-        let entries = self.json.entries.iter().map(|entry| {
-            let envelope = MajikSignatureEnvelopeV2::from_json(entry.envelope.clone())?;
-            let mut fields = vec![
-                ("path", CborValue::Text(entry.path.clone())),
-                ("contentHash", cbor_hash_to_value(&entry.content_hash)?),
-            ];
-            if let Some(size) = entry.size {
-                fields.push(("size", CborValue::Integer(size.into())));
-            }
-            if let Some(mime_type) = entry.mime_type.as_deref() {
-                fields.push(("mimeType", CborValue::Text(mime_type.to_string())));
-            }
-            let envelope_value = decode_cbor(&envelope.to_cbor()?).map_err(|error| {
-                MajikSignatureError::serialization_with_cause("Unable to decode V2 envelope CBOR for MJKSMAP", error)
-            })?;
-            fields.push(("envelope", envelope_value));
-            Ok(cbor_map(fields))
-        }).collect::<R<Vec<_>>>()?;
+        let entries = self
+            .json
+            .entries
+            .iter()
+            .map(|entry| {
+                let envelope = MajikSignatureEnvelopeV2::from_json(entry.envelope.clone())?;
+                let mut fields = vec![
+                    ("path", CborValue::Text(entry.path.clone())),
+                    ("contentHash", cbor_hash_to_value(&entry.content_hash)?),
+                ];
+                if let Some(size) = entry.size {
+                    fields.push(("size", CborValue::Integer(size.into())));
+                }
+                if let Some(mime_type) = entry.mime_type.as_deref() {
+                    fields.push(("mimeType", CborValue::Text(mime_type.to_string())));
+                }
+                let envelope_value = decode_cbor(&envelope.to_cbor()?).map_err(|error| {
+                    MajikSignatureError::serialization_with_cause(
+                        "Unable to decode V2 envelope CBOR for MJKSMAP",
+                        error,
+                    )
+                })?;
+                fields.push(("envelope", envelope_value));
+                Ok(cbor_map(fields))
+            })
+            .collect::<R<Vec<_>>>()?;
 
         let payload_value = cbor_map(vec![
             ("version", CborValue::Integer(2.into())),
@@ -335,7 +343,9 @@ impl MajikSignatureMapV2 {
             MajikSignatureError::serialization_with_cause("Unable to encode MJKSMAP V2 CBOR", error)
         })?;
         if payload.is_empty() || payload.len() > MAX_MJKSMAP_BYTES {
-            return Err(MajikSignatureError::serialization("MJKSMAP V2 CBOR payload is empty or exceeds the configured size limit"));
+            return Err(MajikSignatureError::serialization(
+                "MJKSMAP V2 CBOR payload is empty or exceeds the configured size limit",
+            ));
         }
         let payload_length = u32::try_from(payload.len()).map_err(|_| {
             MajikSignatureError::serialization("MJKSMAP payload exceeds the 32-bit container length")
@@ -357,21 +367,30 @@ impl MajikSignatureMapV2 {
     /// Parse a legacy JSON V1 or current CBOR V2 MJKSMAP container.
     pub fn from_mjksmap(raw: &[u8]) -> R<Self> {
         if raw.len() > MAX_MJKSMAP_BYTES + MJKSMAP_HEADER_LEN {
-            return Err(MajikSignatureError::serialization("MJKSMAP input exceeds the configured size limit"));
+            return Err(MajikSignatureError::serialization(
+                "MJKSMAP input exceeds the configured size limit",
+            ));
         }
         if raw.len() < MJKSMAP_HEADER_LEN + 1 || raw[..MJKSMAP_MAGIC_LEN] != MJKSMAP_MAGIC {
             return Err(MajikSignatureError::serialization("Malformed MJKSMAP header"));
         }
         let container_version = raw[MJKSMAP_MAGIC_LEN];
         if !MJKSMAP_SUPPORTED_VERSIONS.contains(&container_version) {
-            return Err(MajikSignatureError::serialization(format!("Unsupported MJKSMAP container version: {container_version}")));
+            return Err(MajikSignatureError::serialization(format!(
+                "Unsupported MJKSMAP container version: {container_version}"
+            )));
         }
         if raw[MJKSMAP_MAGIC_LEN + 1] != 0 {
-            return Err(MajikSignatureError::serialization("Malformed MJKSMAP: reserved header byte must be zero"));
+            return Err(MajikSignatureError::serialization(
+                "Malformed MJKSMAP: reserved header byte must be zero",
+            ));
         }
         let length_offset = MJKSMAP_MAGIC_LEN + 2;
         let payload_length = u32::from_be_bytes([
-            raw[length_offset], raw[length_offset + 1], raw[length_offset + 2], raw[length_offset + 3],
+            raw[length_offset],
+            raw[length_offset + 1],
+            raw[length_offset + 2],
+            raw[length_offset + 3],
         ]) as usize;
         if payload_length == 0 || payload_length > MAX_MJKSMAP_BYTES {
             return Err(MajikSignatureError::serialization("Malformed MJKSMAP: invalid payload length"));
@@ -405,24 +424,47 @@ impl MajikSignatureMapV2 {
             }
             2 => {
                 cbor_check_keys(&decoded, &["version", "createdAt", "entries", "hash"], "MJKSMAP")?;
-                let created_at = cbor_text(cbor_required(&decoded, "createdAt", "MJKSMAP")?, "MJKSMAP.createdAt")?;
-                let entry_values = cbor_array(cbor_required(&decoded, "entries", "MJKSMAP")?, "MJKSMAP.entries")?;
+                let created_at =
+                    cbor_text(cbor_required(&decoded, "createdAt", "MJKSMAP")?, "MJKSMAP.createdAt")?;
+                let entry_values =
+                    cbor_array(cbor_required(&decoded, "entries", "MJKSMAP")?, "MJKSMAP.entries")?;
                 if entry_values.len() > MAX_MJKSMAP_ENTRIES {
-                    return Err(MajikSignatureError::validation("MJKSMAP entry count exceeds the configured limit", Some("entries")));
+                    return Err(MajikSignatureError::validation(
+                        "MJKSMAP entry count exceeds the configured limit",
+                        Some("entries"),
+                    ));
                 }
-                let entries = entry_values.iter().enumerate().map(|(index, value)| {
-                    cbor_check_keys(value, &["path", "contentHash", "size", "mimeType", "envelope"], "MJKSMAP entry")?;
-                    let path = cbor_text(cbor_required(value, "path", "entry")?, "entry.path")?;
-                    let content_hash = cbor_hash_from_value(cbor_required(value, "contentHash", "entry")?, "entry.contentHash")?;
-                    let size = cbor_get(value, "size", "entry")?.map(|item| cbor_u64(item, "entry.size")).transpose()?;
-                    let mime_type = cbor_get(value, "mimeType", "entry")?.map(|item| cbor_text(item, "entry.mimeType")).transpose()?;
-                    let envelope_value = cbor_required(value, "envelope", "entry")?;
-                    let envelope_bytes = encode_cbor(envelope_value).map_err(|error| {
-                        MajikSignatureError::serialization_with_cause(format!("MJKSMAP.entries[{index}].envelope is invalid CBOR"), error)
-                    })?;
-                    let envelope = MajikSignatureEnvelopeV2::from_cbor(&envelope_bytes)?.to_json();
-                    Ok(MjksMapEntryV2 { path, content_hash, size, mime_type, envelope })
-                }).collect::<R<Vec<_>>>()?;
+                let entries = entry_values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        cbor_check_keys(
+                            value,
+                            &["path", "contentHash", "size", "mimeType", "envelope"],
+                            "MJKSMAP entry",
+                        )?;
+                        let path = cbor_text(cbor_required(value, "path", "entry")?, "entry.path")?;
+                        let content_hash = cbor_hash_from_value(
+                            cbor_required(value, "contentHash", "entry")?,
+                            "entry.contentHash",
+                        )?;
+                        let size = cbor_get(value, "size", "entry")?
+                            .map(|item| cbor_u64(item, "entry.size"))
+                            .transpose()?;
+                        let mime_type = cbor_get(value, "mimeType", "entry")?
+                            .map(|item| cbor_text(item, "entry.mimeType"))
+                            .transpose()?;
+                        let envelope_value = cbor_required(value, "envelope", "entry")?;
+                        let envelope_bytes = encode_cbor(envelope_value).map_err(|error| {
+                            MajikSignatureError::serialization_with_cause(
+                                format!("MJKSMAP.entries[{index}].envelope is invalid CBOR"),
+                                error,
+                            )
+                        })?;
+                        let envelope = MajikSignatureEnvelopeV2::from_cbor(&envelope_bytes)?.to_json();
+                        Ok(MjksMapEntryV2 { path, content_hash, size, mime_type, envelope })
+                    })
+                    .collect::<R<Vec<_>>>()?;
                 let hash = cbor_get(&decoded, "hash", "MJKSMAP")?
                     .map(|item| cbor_hash_from_value(item, "MJKSMAP.hash"))
                     .transpose()?;
@@ -432,7 +474,6 @@ impl MajikSignatureMapV2 {
         }
     }
 }
-
 
 fn cbor_map(fields: Vec<(&str, CborValue)>) -> CborValue {
     CborValue::Map(fields.into_iter().map(|(key, value)| (CborValue::Text(key.to_string()), value)).collect())
@@ -455,7 +496,9 @@ fn cbor_check_keys(value: &CborValue, allowed: &[&str], field: &str) -> R<()> {
             return Err(MajikSignatureError::serialization(format!("{field} keys must be text")));
         };
         if !allowed.contains(&key.as_str()) {
-            return Err(MajikSignatureError::serialization(format!("{field} contains undeclared field {key}")));
+            return Err(MajikSignatureError::serialization(format!(
+                "{field} contains undeclared field {key}"
+            )));
         }
     }
     Ok(())
@@ -472,7 +515,8 @@ fn cbor_get<'a>(value: &'a CborValue, key: &str, field: &str) -> R<Option<&'a Cb
 }
 
 fn cbor_required<'a>(value: &'a CborValue, key: &str, field: &str) -> R<&'a CborValue> {
-    cbor_get(value, key, field)?.ok_or_else(|| MajikSignatureError::serialization(format!("{field}.{key} is required")))
+    cbor_get(value, key, field)?
+        .ok_or_else(|| MajikSignatureError::serialization(format!("{field}.{key} is required")))
 }
 
 fn cbor_text(value: &CborValue, field: &str) -> R<String> {
@@ -484,9 +528,8 @@ fn cbor_text(value: &CborValue, field: &str) -> R<String> {
 
 fn cbor_u64(value: &CborValue, field: &str) -> R<u64> {
     match value {
-        CborValue::Integer(value) => u64::try_from(i128::from(*value)).map_err(|_| {
-            MajikSignatureError::serialization(format!("{field} must be an unsigned integer"))
-        }),
+        CborValue::Integer(value) => u64::try_from(i128::from(*value))
+            .map_err(|_| MajikSignatureError::serialization(format!("{field} must be an unsigned integer"))),
         _ => Err(MajikSignatureError::serialization(format!("{field} must be an unsigned integer"))),
     }
 }
@@ -503,7 +546,9 @@ fn cbor_bytes_base64(value: &CborValue, field: &str) -> R<String> {
         CborValue::Bytes(bytes) => bytes,
         CborValue::Tag(64, inner) => match inner.as_ref() {
             CborValue::Bytes(bytes) => bytes,
-            _ => return Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string"))),
+            _ => {
+                return Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string")))
+            }
         },
         _ => return Err(MajikSignatureError::serialization(format!("{field} must be a CBOR byte string"))),
     };
@@ -522,30 +567,46 @@ fn legacy_map_from_cbor(input: &CborValue) -> R<MjksMapJSON> {
     if version != 1 {
         return Err(MajikSignatureError::serialization("Legacy MJKSMAP logical version must be 1"));
     }
-    let created_at = cbor_text(cbor_required(input, "createdAt", "legacy MJKSMAP")?, "legacy MJKSMAP.createdAt")?;
+    let created_at =
+        cbor_text(cbor_required(input, "createdAt", "legacy MJKSMAP")?, "legacy MJKSMAP.createdAt")?;
     let values = cbor_array(cbor_required(input, "entries", "legacy MJKSMAP")?, "legacy MJKSMAP.entries")?;
-    let entries = values.iter().enumerate().map(|(index, value)| {
-        cbor_check_keys(value, &["path", "contentHash", "size", "mimeType", "envelope"], "legacy MJKSMAP entry")?;
-        let path = cbor_text(cbor_required(value, "path", "legacy entry")?, "legacy entry.path")?;
-        let content_hash = cbor_bytes_base64(cbor_required(value, "contentHash", "legacy entry")?, "legacy entry.contentHash")?;
-        let size = cbor_get(value, "size", "legacy entry")?.map(|item| cbor_u64(item, "legacy entry.size")).transpose()?;
-        let mime_type = cbor_get(value, "mimeType", "legacy entry")?.map(|item| cbor_text(item, "legacy entry.mimeType")).transpose()?;
-        let envelope_wire = cbor_required(value, "envelope", "legacy entry")?;
-        let legacy_envelope = envelope_from_cbor(envelope_wire).map_err(|error| {
-            MajikSignatureError::serialization_with_cause(
-                format!("MJKSMAP.entries[{index}].envelope is malformed"),
-                error,
-            )
-        })?;
-        let legacy_envelope = MajikSignatureEnvelope::from_json(&legacy_envelope)?.to_json();
-        Ok(crate::protocol::v1::types::MjksMapEntry {
-            path,
-            content_hash,
-            size,
-            mime_type,
-            envelope: legacy_envelope,
+    let entries = values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            cbor_check_keys(
+                value,
+                &["path", "contentHash", "size", "mimeType", "envelope"],
+                "legacy MJKSMAP entry",
+            )?;
+            let path = cbor_text(cbor_required(value, "path", "legacy entry")?, "legacy entry.path")?;
+            let content_hash = cbor_bytes_base64(
+                cbor_required(value, "contentHash", "legacy entry")?,
+                "legacy entry.contentHash",
+            )?;
+            let size = cbor_get(value, "size", "legacy entry")?
+                .map(|item| cbor_u64(item, "legacy entry.size"))
+                .transpose()?;
+            let mime_type = cbor_get(value, "mimeType", "legacy entry")?
+                .map(|item| cbor_text(item, "legacy entry.mimeType"))
+                .transpose()?;
+            let envelope_wire = cbor_required(value, "envelope", "legacy entry")?;
+            let legacy_envelope = envelope_from_cbor(envelope_wire).map_err(|error| {
+                MajikSignatureError::serialization_with_cause(
+                    format!("MJKSMAP.entries[{index}].envelope is malformed"),
+                    error,
+                )
+            })?;
+            let legacy_envelope = MajikSignatureEnvelope::from_json(&legacy_envelope)?.to_json();
+            Ok(crate::protocol::v1::types::MjksMapEntry {
+                path,
+                content_hash,
+                size,
+                mime_type,
+                envelope: legacy_envelope,
+            })
         })
-    }).collect::<R<Vec<_>>>()?;
+        .collect::<R<Vec<_>>>()?;
     Ok(MjksMapJSON { version: 1, created_at, entries })
 }
 
