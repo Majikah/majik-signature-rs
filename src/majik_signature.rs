@@ -177,19 +177,11 @@ impl MajikSignature {
     ) -> R<VerificationOutput> {
         match (signature, expected_signer) {
             (MajikSignatureRecordInput::V1(record), ExpectedSignerInput::V1(keys)) => {
-                MajikSignatureV1Record::verify_reader_with_options(
-                    &mut reader,
-                    record,
-                    keys,
-                    now,
-                    streaming,
-                )
-                .map(VerificationOutput::V1)
+                MajikSignatureV1Record::verify_reader_with_options(&mut reader, record, keys, now, streaming)
+                    .map(VerificationOutput::V1)
             }
             (MajikSignatureRecordInput::V2(record), ExpectedSignerInput::V2(keys)) => {
-                record
-                    .verify_reader_with_options(reader, keys, now, streaming)
-                    .map(VerificationOutput::V2)
+                record.verify_reader_with_options(reader, keys, now, streaming).map(VerificationOutput::V2)
             }
             (MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => {
                 Err(MajikSignatureError::validation(
