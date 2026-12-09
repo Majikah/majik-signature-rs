@@ -265,9 +265,13 @@ impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV1
 
     fn verify_file(
         &self,
-        input: crate::protocol::protocol_handler::ProtocolFileInput<'_, Self::FileVerifyOptions>,
+        input: crate::protocol::protocol_handler::ProtocolFileVerifyInput<
+            '_,
+            Self::Signer,
+            Self::FileVerifyOptions,
+        >,
     ) -> MajikSignatureResult<Self::FileVerification> {
-        MajikSignatureV1::verify_file(self, input.file, &input_signer_keys_placeholder(), input.options)
+        MajikSignatureV1::verify_file(self, input.file, input.signer, input.options)
     }
 
     fn verify_file_detached(
@@ -275,16 +279,17 @@ impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV1
         input: crate::protocol::protocol_handler::ProtocolFileDetachedVerifyInput<
             '_,
             Self::FileEnvelope,
+            Self::Signer,
             Self::FileVerifyOptions,
         >,
     ) -> MajikSignatureResult<Self::FileVerification> {
-        // The legacy V1 model requires caller-supplied trusted public keys.
-        // Use verify_file_detached_with_signer for this contract's trust input.
-        let _ = input;
-        Err(crate::core::errors::MajikSignatureError::validation(
-            "V1 ProtocolFileHandler verification requires explicit trusted public keys; use verify_file_detached_with_signer",
-            Some("signer"),
-        ))
+        MajikSignatureV1::verify_file_detached(
+            self,
+            input.file,
+            input.envelope,
+            input.signer,
+            input.options,
+        )
     }
 
     fn seal_file(
