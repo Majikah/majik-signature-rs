@@ -237,6 +237,18 @@ fn finish(outcome: Result<CliResult, Box<dyn std::error::Error + Send + Sync>>, 
     }
 }
 
+fn with_schema_version(
+    outcome: crate::cli_core::io::CliOutcome<CliResult>,
+    schema_version: u8,
+) -> crate::cli_core::io::CliOutcome<CliResult> {
+    outcome.map(|mut result| {
+        result
+            .data
+            .insert("schemaVersion".to_string(), serde_json::Value::from(schema_version));
+        result
+    })
+}
+
 /// Run the `mjksig` command-line interface using the current process arguments.
 pub fn run() {
     let cli = Cli::parse();
@@ -244,7 +256,12 @@ pub fn run() {
         Cmd::Sign(a) => {
             let o = normalize_sign(a);
             let json = o.json;
-            finish(run_sign(&o), json)
+            let outcome = if o.schema_version == 1 {
+                run_sign(&o)
+            } else {
+                crate::cli_core::operations_v2::run_sign(&o)
+            };
+            finish(with_schema_version(outcome, o.schema_version), json)
         }
         Cmd::Verify(a) => {
             if a.map.is_some() && a.detached.is_some() {
@@ -264,7 +281,12 @@ pub fn run() {
                 json: a.json,
             };
             let json = o.json;
-            finish(run_verify(&o), json)
+            let outcome = if o.schema_version == 1 {
+                run_verify(&o)
+            } else {
+                crate::cli_core::operations_v2::run_verify(&o)
+            };
+            finish(with_schema_version(outcome, o.schema_version), json)
         }
         Cmd::Seal(a) => {
             if a.v1 && a.hash_algorithm.is_some() {
@@ -285,17 +307,22 @@ pub fn run() {
                 json: a.json,
             };
             let json = o.json;
-            finish(run_seal(&o), json)
+            let outcome = if o.schema_version == 1 {
+                run_seal(&o)
+            } else {
+                crate::cli_core::operations_v2::run_seal(&o)
+            };
+            finish(with_schema_version(outcome, o.schema_version), json)
         }
         Cmd::CanSign(a) => {
             let o = CanSignCliOptions { input: a.input, key_path: a.key, json: a.json };
             let json = o.json;
-            finish(run_can_sign(&o), json)
+            finish(crate::cli_core::operations_v2::run_can_sign(&o), json)
         }
         Cmd::Inspect(a) => {
             let o = InspectCliOptions { input: a.input, json: a.json };
             let json = o.json;
-            finish(run_inspect(&o), json)
+            finish(crate::cli_core::operations_v2::run_inspect(&o), json)
         }
     };
     std::process::exit(code);
