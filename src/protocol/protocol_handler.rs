@@ -90,7 +90,7 @@ pub struct ProtocolSealFileInput<'a, TSealer, TOptions> {
 pub struct ProtocolSignTsaInput<'a, TRequest, TTsa, TOptions> {
     pub request: &'a TRequest,
     pub key: &'a MajikKey,
-    pub tsa: &'a TTsa,
+    pub tsa: TTsa,
     pub options: Option<&'a TOptions>,
 }
 
@@ -155,9 +155,17 @@ pub trait ProtocolHandler {
 }
 
 /// Named arguments for verifying file bytes against a separately supplied envelope.
-pub struct ProtocolFileDetachedVerifyInput<'a, TEnvelope, TOptions> {
+pub struct ProtocolFileVerifyInput<'a, TSigner, TOptions> {
+    pub file: &'a [u8],
+    pub signer: &'a TSigner,
+    pub options: Option<&'a TOptions>,
+}
+
+/// Named arguments for verifying file bytes against a separately supplied envelope.
+pub struct ProtocolFileDetachedVerifyInput<'a, TEnvelope, TSigner, TOptions> {
     pub file: &'a [u8],
     pub envelope: TEnvelope,
+    pub signer: &'a TSigner,
     pub options: Option<&'a TOptions>,
 }
 
@@ -216,12 +224,12 @@ pub trait ProtocolFileHandler: ProtocolHandler {
 
     fn verify_file(
         &self,
-        input: ProtocolFileInput<'_, Self::FileVerifyOptions>,
+        input: ProtocolFileVerifyInput<'_, Self::Signer, Self::FileVerifyOptions>,
     ) -> MajikSignatureResult<Self::FileVerification>;
 
     fn verify_file_detached(
         &self,
-        input: ProtocolFileDetachedVerifyInput<'_, Self::FileEnvelope, Self::FileVerifyOptions>,
+        input: ProtocolFileDetachedVerifyInput<'_, Self::FileEnvelope, Self::Signer, Self::FileVerifyOptions>,
     ) -> MajikSignatureResult<Self::FileVerification>;
 
     fn seal_file(
