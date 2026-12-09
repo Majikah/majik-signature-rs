@@ -81,28 +81,29 @@ fn v2_manifest_entry_builder_hashes_reader_sources_with_bounded_memory() {
     let expected_hash = signature.content_hash().unwrap();
     let envelope = MajikSignatureEnvelopeV2::empty().with_signature(&signature).unwrap();
 
-    let mut progress_bytes = Vec::new();
-    let mut on_progress = |progress: StreamingHashProgress| {
-        progress_bytes.push(progress.bytes_processed);
-    };
-    let mut options = StreamingHashOptions {
-        chunk_size: MIN_HASH_CHUNK_SIZE,
-        max_bytes: Some(content.len() as u64),
-        total_bytes: Some(content.len() as u64),
-        on_progress: Some(&mut on_progress),
-        ..Default::default()
-    };
+    let (entry, progress_bytes) = {
+        let mut progress_bytes = Vec::new();
+        let mut on_progress = |progress: StreamingHashProgress| {
+            progress_bytes.push(progress.bytes_processed);
+        };
+        let mut options = StreamingHashOptions {
+            chunk_size: MIN_HASH_CHUNK_SIZE,
+            max_bytes: Some(content.len() as u64),
+            total_bytes: Some(content.len() as u64),
+            on_progress: Some(&mut on_progress),
+            ..Default::default()
+        };
 
-    let entry = create_mjks_map_entry_v2_from_reader(
-        "large/streamed.bin",
-        Cursor::new(content.as_slice()),
-        &envelope,
-        Some("application/octet-stream"),
-        Some(&mut options),
-    )
-    .unwrap();
-    drop(options);
-    drop(on_progress);
+        let entry = create_mjks_map_entry_v2_from_reader(
+            "large/streamed.bin",
+            Cursor::new(content.as_slice()),
+            &envelope,
+            Some("application/octet-stream"),
+            Some(&mut options),
+        )
+        .unwrap();
+        (entry, progress_bytes)
+    };
 
     assert_eq!(entry.size, Some(content.len() as u64));
     assert_eq!(entry.content_hash, expected_hash.to_json());
