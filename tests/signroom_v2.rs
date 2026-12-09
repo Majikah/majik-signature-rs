@@ -32,9 +32,9 @@ fn sign_options(
         session_context: context,
         algorithms: Some(DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect()),
         hash_algorithm: None,
-        content_type: Some("application/pdf".into()),
+        content_type: Some("text/plain".into()),
         timestamp: Some("2026-12-09T04:00:00Z".into()),
-        mime_type: Some("application/pdf".into()),
+        mime_type: Some("text/plain".into()),
         valid_until: None,
         policy: None,
         expected_signers: None,
@@ -78,6 +78,7 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     let algorithms: Vec<String> = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
     let issuer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&issuer, &algorithms).unwrap();
     let participant_trust = MajikSignatureEmbedV2::expected_signer_from_key(&participant, &algorithms).unwrap();
+    let participant_signer_id = participant_trust.signer_id.clone();
     let options = SessionFileVerifyOptionsV2 {
         expected_session_contexts: HashMap::from([
             (issuer_trust.signer_id.clone(), issuer_context.clone()),
@@ -105,7 +106,7 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
 
     let mut reused_challenge = options.clone();
     reused_challenge.expected_session_contexts.insert(
-        participant_trust_id(&second.envelope.signatures[1].signer_id),
+        participant_signer_id,
         issuer_context.clone(),
     );
     let rejected = MajikSignatureSessionV2::verify_file(
