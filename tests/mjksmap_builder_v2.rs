@@ -78,11 +78,7 @@ fn buffered_and_reader_v2_entry_builders_produce_the_same_canonical_entry() {
 
     assert_eq!(serde_json::to_value(streamed).unwrap(), serde_json::to_value(buffered.clone()).unwrap());
 
-    let map = create_majik_signature_map_v2(
-        vec![buffered],
-        Some("2026-12-10T00:01:00.000Z".into()),
-    )
-    .unwrap();
+    let map = create_majik_signature_map_v2(vec![buffered], Some("2026-12-10T00:01:00.000Z".into())).unwrap();
     assert_eq!(map.to_json().version, 2);
     assert_eq!(map.size(), 1);
     assert!(map.verify_hash().unwrap());
@@ -103,8 +99,7 @@ fn v2_entry_builder_rejects_content_mime_and_path_mismatches() {
     assert!(changed.to_string().contains("does not match the hash committed"));
 
     let invalid_mime =
-        create_majik_signature_map_entry_v2("docs/report.txt", content, &envelope, Some("  "))
-            .unwrap_err();
+        create_majik_signature_map_entry_v2("docs/report.txt", content, &envelope, Some("  ")).unwrap_err();
     assert!(invalid_mime.to_string().contains("contentType"));
 
     let traversal =
@@ -152,10 +147,8 @@ fn reader_entry_builder_enforces_expected_length_maximum_and_cancellation() {
     .is_err());
 
     let mut limited_reader = io::Cursor::new(content.clone());
-    let mut limited = StreamingHashOptions {
-        max_bytes: Some(content.len() as u64 - 1),
-        ..StreamingHashOptions::default()
-    };
+    let mut limited =
+        StreamingHashOptions { max_bytes: Some(content.len() as u64 - 1), ..StreamingHashOptions::default() };
     assert!(create_majik_signature_map_entry_v2_from_reader(
         "docs/large.bin",
         &mut limited_reader,
@@ -167,10 +160,8 @@ fn reader_entry_builder_enforces_expected_length_maximum_and_cancellation() {
 
     let cancelled = AtomicBool::new(true);
     let mut cancelled_reader = io::Cursor::new(content);
-    let mut cancelled_options = StreamingHashOptions {
-        cancellation: Some(&cancelled),
-        ..StreamingHashOptions::default()
-    };
+    let mut cancelled_options =
+        StreamingHashOptions { cancellation: Some(&cancelled), ..StreamingHashOptions::default() };
     assert!(create_majik_signature_map_entry_v2_from_reader(
         "docs/large.bin",
         &mut cancelled_reader,
