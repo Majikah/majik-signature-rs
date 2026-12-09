@@ -412,4 +412,3 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
     assert!(!rejected.valid);
     assert!(rejected.reason.as_deref().unwrap_or_default().contains("authoritative session"));
 }
-
