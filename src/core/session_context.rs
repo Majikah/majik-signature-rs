@@ -81,7 +81,6 @@ pub fn build_session_context_hash(context: &MajikSessionSigningContext) -> Majik
     Ok(bytes_to_base64(&hash_content(&bytes)))
 }
 
-
 /// Domain separator for algorithm-agile V2 SignRoom session-context commitments.
 pub const MAJIK_SESSION_CONTEXT_V2_DOMAIN: &str = "majik-signature-session-context-v2:";
 
@@ -118,10 +117,7 @@ pub fn build_session_context_hash_v2(
     bytes.extend_from_slice(MAJIK_SESSION_CONTEXT_V2_DOMAIN.as_bytes());
     bytes.extend_from_slice(&body);
 
-    Ok(crate::core::hash::MajikHash::digest(
-        &bytes,
-        hash_algorithm.unwrap_or_default(),
-    ))
+    Ok(crate::core::hash::MajikHash::digest(&bytes, hash_algorithm.unwrap_or_default()))
 }
 
 #[cfg(test)]
@@ -135,7 +131,6 @@ mod identifier_whitespace_tests {
         assert!(validate_identifier("session\u{feff}", "challengeId").is_err());
     }
 }
-
 
 #[cfg(test)]
 mod v2_tests {
@@ -208,4 +203,3 @@ mod v2_tests {
         assert!(build_session_context_hash_v2(&invalid, None).is_err());
     }
 }
-
