@@ -52,25 +52,25 @@ jobs:
       #   run: cargo check --manifest-path benchmark/core/Cargo.toml --release
 
   typescript-v2-interop:
-    name: TypeScript 2.0.0 CLI interoperability
+    name: TypeScript 2.0.1 CLI interoperability
     runs-on: ubuntu-latest
 
     env:
       MAJIK_KEY_PASSPHRASE: interop-test-only-passphrase
       MAJIK_TS_INTEROP_DIR: .ci/majik-ts-v2-interop
       RUST_TS_INTEROP_OUTPUT_DIR: .ci/majik-rust-v2-interop
-      MAJIK_SIGNATURE_TS_REF: f5de07e3e2c9a0705958e45c154a6c90c368e5b5
+      MAJIK_SIGNATURE_TS_REF: 1631511868f3a1ebfc5a824c6142898863bb9910
 
     steps:
       - uses: actions/checkout@v4
 
-      # Pin the TypeScript 2.0.0 source commit under parity review, including the
-      # lazy V1 handler exports required for clean ESM module initialization.
+      # Pin the TypeScript 2.0.1 source commit under parity review, including the
+      # merged CLI fixes required for stable npm/npx execution.
       # The SDK package is packed locally and executed with npx.
       - uses: actions/checkout@v4
         with:
           repository: Majikah/majik-signature
-          ref: f5de07e3e2c9a0705958e45c154a6c90c368e5b5
+          ref: 1631511868f3a1ebfc5a824c6142898863bb9910
           path: .interop/majik-signature-ts
 
       - uses: actions/setup-node@v4
