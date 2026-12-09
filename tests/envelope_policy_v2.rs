@@ -159,8 +159,10 @@ fn issuer_policy_integrity_rejects_a_tampered_signed_policy_hash() {
 
     let mut tampered_json = signed.to_json();
     tampered_json.signatures[0].policy_hash.as_mut().unwrap().hash = "00".repeat(32);
-    let tampered = MajikSignatureEnvelopeV2::from_json(tampered_json).unwrap();
-    let result = tampered.verify_policy_integrity();
-    assert!(!result.valid);
-    assert!(result.reason.as_deref().unwrap_or_default().contains("policy hash"));
+    // Parsing validates issuer policy integrity, so a tampered commitment must
+    // be rejected before an invalid envelope can be constructed.
+    let error = MajikSignatureEnvelopeV2::from_json(tampered_json).unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("Envelope policy does not match the issuer signed commitment"));
 }
