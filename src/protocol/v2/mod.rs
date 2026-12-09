@@ -21,7 +21,7 @@ pub use mjksmap::{
     MajikSignatureMapV2, MjksMapEntryV2, MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input,
     MjksMapV2JSON,
 };
-pub use session::{MajikSignatureSessionV2, SessionVerificationResultV2};
+pub use session::{MajikSignatureSessionV2, SessionFileSignResultV2, SessionVerificationResultV2};
 pub use signature::MajikSignatureRecordV2;
 pub use types::*;
 pub use validator::MajikSignatureValidator;

@@ -34,6 +34,7 @@ type R<T> = MajikSignatureResult<T>;
 #[derive(Debug, Clone)]
 pub enum EnvelopeInputV2 {
     Json(Box<MultiSigEnvelopeV2JSON>),
+    Envelope(Box<MajikSignatureEnvelopeV2>),
     Mjksig(Vec<u8>),
 }
 
@@ -182,6 +183,7 @@ fn read_envelope(handler: &dyn FormatHandler, bytes: &[u8]) -> R<MajikSignatureE
 fn resolve_envelope(input: &EnvelopeInputV2) -> R<MajikSignatureEnvelopeV2> {
     match input {
         EnvelopeInputV2::Json(json) => MajikSignatureEnvelopeV2::from_json((**json).clone()),
+        EnvelopeInputV2::Envelope(envelope) => Ok((**envelope).clone()),
         EnvelopeInputV2::Mjksig(bytes) => MajikSignatureEnvelopeV2::from_mjksig(bytes),
     }
 }

@@ -398,7 +398,7 @@ pub struct SessionFileSignOptionsV2 {
     pub valid_until: Option<String>,
     pub policy: Option<EnvelopePolicyOptionsV2>,
     pub expected_signers: Option<Vec<ExpectedSignerV2>>,
-    pub existing_envelope: Option<MultiSigEnvelopeV2JSON>,
+    pub existing_envelope: Option<crate::protocol::v2::embed::EnvelopeInputV2>,
     pub file_version: Option<FileVersionV2Input>,
     pub message: Option<String>,
     pub tsa: Option<MajikTimestampV2>,
