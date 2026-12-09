@@ -242,4 +242,3 @@ pub trait ProtocolFileHandler: ProtocolHandler {
         input: ProtocolSignTsaInput<'_, Self::TsaRequest, Self::TsaIdentity, Self::TsaOptions>,
     ) -> MajikSignatureResult<Self::Timestamp>;
 }
-
