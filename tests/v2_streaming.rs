@@ -88,11 +88,67 @@ fn v2_reader_signing_matches_buffered_signing_for_every_hash_algorithm() {
         )
         .unwrap();
 
+        // ML-DSA signing is randomized, so equivalent records do not
+        // necessarily contain byte-identical signature values. Compare every
+        // deterministic record field and verify each signature independently.
+        let mut buffered_record = buffered.to_json();
+        let mut streamed_record = streamed.to_json();
+        let buffered_signatures = std::mem::take(&mut buffered_record.signatures);
+        let streamed_signatures = std::mem::take(&mut streamed_record.signatures);
+
         assert_eq!(
-            streamed.to_json(),
-            buffered.to_json(),
-            "streamed record differs for {}",
+            streamed_record,
+            buffered_record,
+            "streamed record metadata/content commitment differs for {}",
             algorithm.as_str()
+        );
+        assert_eq!(
+            streamed_signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>(),
+            buffered_signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>(),
+            "streamed signature algorithm set differs for {}",
+            algorithm.as_str()
+        );
+
+        let trusted = expected_signer(&key);
+
+        let mut buffered_verify_reader = FragmentedReader::new(content, &[4, 1, 12, 3]);
+        let mut buffered_verify_options = StreamingHashOptions {
+            total_bytes: Some(content.len() as u64),
+            ..StreamingHashOptions::default()
+        };
+        let buffered_verification = buffered
+            .verify_reader_with_options(
+                &mut buffered_verify_reader,
+                &trusted,
+                None,
+                &mut buffered_verify_options,
+            )
+            .unwrap();
+        assert!(
+            buffered_verification.valid,
+            "buffered signature failed verification for {}: {:?}",
+            algorithm.as_str(),
+            buffered_verification.reason
+        );
+
+        let mut streamed_verify_reader = FragmentedReader::new(content, &[2, 9, 1, 17]);
+        let mut streamed_verify_options = StreamingHashOptions {
+            total_bytes: Some(content.len() as u64),
+            ..StreamingHashOptions::default()
+        };
+        let streamed_verification = streamed
+            .verify_reader_with_options(
+                &mut streamed_verify_reader,
+                &trusted,
+                None,
+                &mut streamed_verify_options,
+            )
+            .unwrap();
+        assert!(
+            streamed_verification.valid,
+            "streamed signature failed verification for {}: {:?}",
+            algorithm.as_str(),
+            streamed_verification.reason
         );
     }
 }
