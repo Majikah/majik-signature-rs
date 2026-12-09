@@ -714,28 +714,37 @@ mod adversarial_directory_tests {
         zip_stored(&entries).unwrap()
     }
 
-    fn second_entry_offsets(bytes: &[u8]) -> (usize, usize) {
+    fn entry_name_offsets(bytes: &[u8], wanted_name: &[u8]) -> (usize, usize, usize) {
         let eocd = bytes.len() - 22;
         let central = read_u32(bytes, eocd + 16);
-        let first_name_len = read_u16(bytes, central + 28);
-        let first_extra_len = read_u16(bytes, central + 30);
-        let first_comment_len = read_u16(bytes, central + 32);
-        let second_central = central + 46 + first_name_len + first_extra_len + first_comment_len;
-
-        let first_local_name_len = read_u16(bytes, 26);
-        let first_local_extra_len = read_u16(bytes, 28);
-        let first_compressed_size = read_u32(bytes, 18);
-        let second_local = 30 + first_local_name_len + first_local_extra_len + first_compressed_size;
-        (second_local, second_central)
+        let entry_count = read_u16(bytes, eocd + 10);
+        let mut cursor = central;
+        for _ in 0..entry_count {
+            assert_eq!(&bytes[cursor..cursor + 4], b"PK\\x01\\x02");
+            let name_len = read_u16(bytes, cursor + 28);
+            let extra_len = read_u16(bytes, cursor + 30);
+            let comment_len = read_u16(bytes, cursor + 32);
+            let name_offset = cursor + 46;
+            if &bytes[name_offset..name_offset + name_len] == wanted_name {
+                let local = read_u32(bytes, cursor + 42);
+                return (local + 30, name_offset, name_len);
+            }
+            cursor += 46 + name_len + extra_len + comment_len;
+        }
+        panic!("ZIP fixture entry not found");
     }
 
     #[test]
     fn rejects_duplicate_names_even_when_local_and_central_headers_agree() {
         let mut bytes = two_entry_archive();
-        let (second_local, second_central) = second_entry_offsets(&bytes);
-        let first_name = bytes[30..35].to_vec();
-        bytes[second_local + 30..second_local + 35].copy_from_slice(&first_name);
-        bytes[second_central + 46..second_central + 51].copy_from_slice(&first_name);
+        let (first_local_name, first_central_name, name_len) = entry_name_offsets(&bytes, b"a.txt");
+        let (second_local_name, second_central_name, second_name_len) =
+            entry_name_offsets(&bytes, b"b.txt");
+        assert_eq!(name_len, second_name_len);
+        let first_name = bytes[first_local_name..first_local_name + name_len].to_vec();
+        bytes[second_local_name..second_local_name + name_len].copy_from_slice(&first_name);
+        bytes[second_central_name..second_central_name + name_len].copy_from_slice(&first_name);
+        assert_eq!(&bytes[first_central_name..first_central_name + name_len], &first_name);
 
         let error = unzip_bounded(&bytes).unwrap_err().to_string();
         assert!(error.contains("duplicate entry name"), "{error}");
@@ -745,9 +754,11 @@ mod adversarial_directory_tests {
     #[test]
     fn rejects_local_and_central_directory_name_disagreement() {
         let mut bytes = two_entry_archive();
-        let (second_local, _) = second_entry_offsets(&bytes);
-        bytes[second_local + 30] ^= 0x20;
-        assert!(unzip_bounded(&bytes).is_err());
+        let (local_name, central_name, name_len) = entry_name_offsets(&bytes, b"b.txt");
+        bytes[local_name] ^= 0x20;
+        assert_ne!(&bytes[local_name..local_name + name_len], &bytes[central_name..central_name + name_len]);
+        let error = unzip_bounded(&bytes).unwrap_err().to_string();
+        assert!(error.contains("local-file name does not match"), "{error}");
     }
 
     #[test]
