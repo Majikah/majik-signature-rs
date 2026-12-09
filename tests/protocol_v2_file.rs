@@ -28,6 +28,7 @@ fn v2_embedded_and_detached_file_workflows_round_trip() {
         expected_signers: Some(vec![trusted.clone()]),
         allow_embedded_signers: false,
         mime_type: Some("text/plain".into()),
+        force_fallback: true,
         ..Default::default()
     };
     let verified = MajikSignatureEmbedV2::verify_file(&embedded.blob, Some(&verify_options)).unwrap();
