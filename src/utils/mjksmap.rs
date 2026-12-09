@@ -11,8 +11,7 @@ use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::types::{MjksMapEntry, MjksMapJSON};
 use crate::protocol::v1::validator::MajikSignatureValidator;
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
-use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
-use crate::protocol::v2::types::{MjksMapEntryV2, MjksMapV2Input};
+use crate::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapEntryV2, MjksMapV2Input};
 use crate::protocol::v2::validator::MajikSignatureValidator as MajikSignatureValidatorV2;
 
 type R<T> = MajikSignatureResult<T>;
@@ -186,7 +185,7 @@ mod v2_tests {
 
     #[test]
     fn rejects_v2_entry_creation_without_a_signature() {
-        let envelope = MajikSignatureEnvelopeV2::empty().unwrap();
+        let envelope = MajikSignatureEnvelopeV2::empty();
         let error = create_mjks_map_entry_v2("docs/readme.txt", b"content", &envelope, Some("text/plain"))
             .unwrap_err();
         assert!(error.to_string().contains("requires an envelope with signatures"));
@@ -197,6 +196,6 @@ mod v2_tests {
         let map = create_mjks_map_v2(Vec::new(), Some("2026-01-01T00:00:00Z".into())).unwrap();
         assert_eq!(map.to_json().version, 2);
         assert_eq!(map.size(), 0);
-        assert!(map.verify_hash());
+        assert!(map.verify_hash().unwrap());
     }
 }

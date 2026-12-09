@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use majik_key::MajikKey;
 use serde::Serialize;
@@ -12,7 +12,6 @@ use serde_json::{json, Map, Value};
 use crate::cli_core::io::*;
 use crate::cli_core::key::{load_majik_key, load_signing_key, lock_key};
 use crate::cli_core::types::*;
-use crate::core::hash::{HashAlgorithmId, MajikHash};
 use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::core::time::now_iso;
 use crate::protocol::v2::embed::{
@@ -20,10 +19,10 @@ use crate::protocol::v2::embed::{
     VerifyFileV2Options,
 };
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
-use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
+use crate::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapEntryV2};
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopeSignerRuleV2, ExpectedSignerV2, MajikTimestampV2, MjksMapEntryV2,
+    EnvelopeAlgorithmRuleV2, EnvelopeSignerRuleV2, ExpectedSignerV2, MajikTimestampV2,
 };
 
 type R<T> = CliOutcome<T>;
@@ -56,7 +55,7 @@ fn algorithms(options: &SignCliOptions) -> Vec<String> {
 }
 
 fn expected_signer_from_key(key: &MajikKey, ids: &[String]) -> R<ExpectedSignerV2> {
-    MajikSignatureEmbedV2::expected_signer_from_key(key, ids)
+    Ok(MajikSignatureEmbedV2::expected_signer_from_key(key, ids)?)
 }
 
 fn dedupe_signers(signers: Vec<ExpectedSignerV2>) -> Vec<ExpectedSignerV2> {

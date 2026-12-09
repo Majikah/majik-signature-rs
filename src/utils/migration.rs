@@ -136,7 +136,7 @@ mod tests {
         let migrated = MajikSignatureMapV2::from_mjksmap(&bytes).unwrap();
         assert_eq!(migrated.to_json().version, 2);
         assert!(migrated.entries().is_empty());
-        assert!(migrated.verify_hash());
+        assert!(migrated.verify_hash().unwrap());
     }
 
     #[test]
