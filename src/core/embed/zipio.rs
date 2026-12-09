@@ -25,6 +25,8 @@ use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
 /// Upper bound for the total uncompressed size of an archive we are willing to process.
 pub const MAX_UNZIPPED_BYTES: u64 = 512 * 1024 * 1024;
+/// Maximum compressed ZIP input/output size accepted by the bounded helpers.
+pub const MAX_ZIP_INPUT_BYTES: u64 = 576 * 1024 * 1024;
 /// Maximum number of ZIP directory entries accepted by archive helpers.
 pub const MAX_ZIP_ENTRIES: usize = 10_000;
 
@@ -85,6 +87,15 @@ fn decode_name(raw: &[u8]) -> String {
     }
 }
 
+fn validate_zip_input_len(len: usize) -> MajikSignatureResult<()> {
+    let len = u64::try_from(len)
+        .map_err(|_| MajikSignatureError::new("ZIP input size exceeds the supported range"))?;
+    if len > MAX_ZIP_INPUT_BYTES {
+        return Err(MajikSignatureError::new("ZIP input exceeds the configured compressed-size limit"));
+    }
+    Ok(())
+}
+
 fn checked_total_size(current: u64, added: u64, limit: u64) -> MajikSignatureResult<u64> {
     let total = current.checked_add(added)
         .ok_or_else(|| MajikSignatureError::new("ZIP uncompressed size overflow"))?;
@@ -130,6 +141,7 @@ fn read_declared_entry<Rd: Read>(reader: &mut Rd, declared_size: u64) -> MajikSi
 
 /// Entry names, in central-directory order, without decompressing anything.
 pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
+    validate_zip_input_len(bytes.len())?;
     let archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
@@ -151,6 +163,7 @@ pub fn unzip_filtered(
     bytes: &[u8],
     mut want: impl FnMut(&str, u64) -> bool,
 ) -> MajikSignatureResult<ZipEntries> {
+    validate_zip_input_len(bytes.len())?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
@@ -176,6 +189,7 @@ pub fn unzip_filtered(
 
 /// Read every entry, refusing archives whose declared total exceeds the limit.
 pub fn unzip_bounded(bytes: &[u8]) -> MajikSignatureResult<ZipEntries> {
+    validate_zip_input_len(bytes.len())?;
     let mut total = 0u64;
     // Validate count and aggregate expansion before inflating the first entry.
     {
@@ -236,6 +250,9 @@ pub fn zip_stored(files: &ZipEntries) -> MajikSignatureResult<Vec<u8>> {
     if local_capacity > u32::MAX as u64 || central_capacity > u32::MAX as u64
         || total_archive_size > u32::MAX as u64 {
         return Err(MajikSignatureError::new("ZIP archive exceeds the supported ZIP32 size"));
+    }
+    if total_archive_size > MAX_ZIP_INPUT_BYTES {
+        return Err(MajikSignatureError::new("ZIP output exceeds the configured compressed-size limit"));
     }
     let local_capacity = usize::try_from(local_capacity)
         .map_err(|_| MajikSignatureError::new("ZIP local directory exceeds platform address space"))?;
@@ -373,5 +390,18 @@ mod hardening_tests {
             .collect();
         let archive = ZipEntries { entries };
         assert!(zip_stored(&archive).unwrap_err().to_string().contains("too many entries"));
+    }
+}
+
+
+#[cfg(test)]
+mod input_budget_tests {
+    use super::*;
+
+    #[test]
+    fn compressed_input_size_is_checked_before_archive_parsing() {
+        assert!(validate_zip_input_len(0).is_ok());
+        assert!(validate_zip_input_len(MAX_ZIP_INPUT_BYTES as usize).is_ok());
+        assert!(validate_zip_input_len(MAX_ZIP_INPUT_BYTES as usize + 1).is_err());
     }
 }
