@@ -593,6 +593,7 @@ impl MajikSignatureEnvelopeV2 {
     /// base API refuses to append to policy-bearing envelopes rather than
     /// bypassing signer or algorithm authorization.
     pub fn with_signature(&self, signature: &MajikSignatureRecordV2) -> R<Self> {
+        let signature_json = signature.to_json();
         if self.is_sealed() {
             return Err(MajikSignatureError::validation(
                 "Cannot append a signature to a sealed V2 envelope",
@@ -600,17 +601,17 @@ impl MajikSignatureEnvelopeV2 {
             ));
         }
         if let Some(policy) = self.json.policy.as_ref() {
-            if policy.version == 0 && signature.data().policy_hash.is_some() {
+            if policy.version == 0 && signature_json.policy_hash.is_some() {
                 return Err(MajikSignatureError::validation("Legacy V2 allowlist signatures must not include policyHash", Some("policyHash")));
             }
             if policy.version == 1 && signature.signer_id() == policy.issuer_signer_id {
-                if signature.data().policy_hash.is_none() {
+                if signature_json.policy_hash.is_none() {
                     return Err(MajikSignatureError::validation("The issuer signature must include policyHash", Some("policyHash")));
                 }
-            } else if signature.data().policy_hash.is_some() {
+            } else if signature_json.policy_hash.is_some() {
                 return Err(MajikSignatureError::validation("Only the issuer signature may carry policyHash", Some("policyHash")));
             }
-            if policy.version == 0 && signature.data().allowlist_hash.is_none() && signature.signer_id() == policy.issuer_signer_id {
+            if policy.version == 0 && signature_json.allowlist_hash.is_none() && signature.signer_id() == policy.issuer_signer_id {
                 return Err(MajikSignatureError::validation("Legacy allowlist issuer signature must include allowlistHash", Some("allowlistHash")));
             }
             if let EnvelopeSignerRuleV2::Allowlist { allowed_signers } = &policy.signers {
@@ -618,7 +619,7 @@ impl MajikSignatureEnvelopeV2 {
                     MajikSignatureError::validation("Signer is not present in envelope.policy.signers.allowedSigners", Some("policy.signers"))
                 })?;
                 let mut expected_keys = expected.keys.clone();
-                let mut actual_keys = signature.to_json().keys;
+                let mut actual_keys = signature_json.keys.clone();
                 expected_keys.sort_by(|left, right| left.id.cmp(&right.id));
                 actual_keys.sort_by(|left, right| left.id.cmp(&right.id));
                 if expected_keys != actual_keys {
@@ -644,7 +645,7 @@ impl MajikSignatureEnvelopeV2 {
         }
 
         let mut next = self.json.clone();
-        next.signatures.push(signature.to_json());
+        next.signatures.push(signature_json);
         let mut algorithms = self.json.alg.clone();
         algorithms.extend(signature.algorithms());
         algorithms.sort();
@@ -922,14 +923,10 @@ impl MajikSignatureEnvelopeV2 {
                     CanonicalSignatoryV1 { signer_id: entry.signer_id.clone(), ed_public_key: ed, ml_dsa_public_key: ml }
                 }).collect::<Vec<_>>();
                 signers.sort_by(|left, right| left.signer_id.cmp(&right.signer_id));
-                #[derive(Serialize)]
-                #[serde(rename_all = "camelCase")]
-                struct LegacyAllowlist<'a> { signers: &'a [CanonicalSignatoryV1] }
                 let bytes = match serde_json::to_vec(&signers) {
                     Ok(bytes) => bytes,
                     Err(error) => return base(false, Some(error.to_string()), None),
                 };
-                let _ = std::marker::PhantomData::<LegacyAllowlist>;
                 MajikHash::digest(&bytes, HashAlgorithmId::Sha256)
             } else {
                 let algorithm = match HashAlgorithmId::parse(&allowlist_hash_json.alg) {
