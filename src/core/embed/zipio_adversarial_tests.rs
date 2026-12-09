@@ -1,1 +1,0 @@
-// This file intentionally contains no standalone module; the ZIP parser's adversarial fixtures live in zipio.rs.
