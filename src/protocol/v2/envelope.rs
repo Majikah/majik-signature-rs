@@ -317,7 +317,7 @@ fn validate_file_versions(entries: &[FileVersionV2]) -> R<()> {
             .map(|hash| HashAlgorithmId::parse(&hash.alg))
             .transpose()?
             .unwrap_or(MajikHash::from_json(&current.content_hash)?.alg());
-        let expected = hash_file_version_entry(previous, expected_algorithm)?;
+        let expected = compute_file_version_entry_hash(previous, expected_algorithm)?;
         let supplied = current.previous_version_hash.as_ref().ok_or_else(|| {
             MajikSignatureError::validation(
                 format!("fileVersions[{index}].previousVersionHash is missing"),
@@ -334,7 +334,7 @@ fn validate_file_versions(entries: &[FileVersionV2]) -> R<()> {
     Ok(())
 }
 
-fn hash_file_version_entry(entry: &FileVersionV2, algorithm: HashAlgorithmId) -> R<MajikHash> {
+fn compute_file_version_entry_hash(entry: &FileVersionV2, algorithm: HashAlgorithmId) -> R<MajikHash> {
     let canonical = canonical_file_version(entry)?;
     let bytes = serde_json::to_vec(&canonical).map_err(|error| {
         MajikSignatureError::serialization_with_cause("Unable to serialize file-version commitment", error)
@@ -343,7 +343,7 @@ fn hash_file_version_entry(entry: &FileVersionV2, algorithm: HashAlgorithmId) ->
     Ok(MajikHash::digest(&bytes, selected))
 }
 
-fn hash_file_version_chain(entries: &[FileVersionV2], algorithm: Option<HashAlgorithmId>) -> R<MajikHash> {
+fn compute_file_version_chain_hash(entries: &[FileVersionV2], algorithm: Option<HashAlgorithmId>) -> R<MajikHash> {
     let canonical = entries.iter().map(canonical_file_version).collect::<R<Vec<_>>>()?;
     let bytes = serde_json::to_vec(&canonical).map_err(|error| {
         MajikSignatureError::serialization_with_cause(
@@ -359,7 +359,7 @@ fn hash_file_version_chain(entries: &[FileVersionV2], algorithm: Option<HashAlgo
     Ok(MajikHash::digest(&bytes, algorithm.unwrap_or(default)))
 }
 
-fn hash_allowlist(allowlist: &[ExpectedSignerV2], algorithm: HashAlgorithmId) -> R<MajikHash> {
+fn compute_allowlist_hash(allowlist: &[ExpectedSignerV2], algorithm: HashAlgorithmId) -> R<MajikHash> {
     let mut normalized = allowlist.iter().map(canonical_signer).collect::<R<Vec<_>>>()?;
     normalized.sort_by(|left, right| left.signer_id.cmp(&right.signer_id));
     let bytes = serde_json::to_vec(&normalized).map_err(|error| {
@@ -371,7 +371,7 @@ fn hash_allowlist(allowlist: &[ExpectedSignerV2], algorithm: HashAlgorithmId) ->
     Ok(MajikHash::digest(&bytes, algorithm))
 }
 
-fn hash_policy(
+fn compute_policy_hash(
     policy: &EnvelopePolicyDataV2,
     issuer_algorithms: &[String],
     algorithm: HashAlgorithmId,
@@ -564,6 +564,37 @@ pub struct MajikSignatureEnvelopeV2 {
 }
 
 impl MajikSignatureEnvelopeV2 {
+    /// Hash a complete revision entry using its pinned or selected canonical algorithm.
+    pub fn hash_file_version_entry(
+        entry: &FileVersionV2,
+        hash_algorithm: Option<HashAlgorithmId>,
+    ) -> R<MajikHash> {
+        let default = MajikHash::from_json(&entry.content_hash)?.alg();
+        compute_file_version_entry_hash(entry, hash_algorithm.unwrap_or(default))
+    }
+
+    /// Hash an ordered revision chain, defaulting to the last content-hash algorithm.
+    pub fn hash_file_version_chain(
+        entries: &[FileVersionV2],
+        hash_algorithm: Option<HashAlgorithmId>,
+    ) -> R<MajikHash> {
+        compute_file_version_chain_hash(entries, hash_algorithm)
+    }
+
+    /// Hash a canonicalized signer allowlist.
+    pub fn hash_allowlist(allowlist: &[ExpectedSignerV2], hash_algorithm: Option<HashAlgorithmId>) -> R<MajikHash> {
+        compute_allowlist_hash(allowlist, hash_algorithm.unwrap_or(HashAlgorithmId::Sha256))
+    }
+
+    /// Hash a normalized version-1 policy together with the issuer's exact algorithms.
+    pub fn hash_policy(
+        policy: &EnvelopePolicyDataV2,
+        issuer_algorithms: &[String],
+        hash_algorithm: Option<HashAlgorithmId>,
+    ) -> R<MajikHash> {
+        compute_policy_hash(policy, issuer_algorithms, hash_algorithm.unwrap_or(HashAlgorithmId::Sha256))
+    }
+
     /// Construct an empty V2 envelope with no signature or policy metadata.
     pub fn empty() -> Self {
         Self {
@@ -860,7 +891,7 @@ impl MajikSignatureEnvelopeV2 {
                     .as_ref()
                     .map(|hash| hash.alg())
                     .unwrap_or(MajikHash::from_json(&content_hash)?.alg());
-                let expected = hash_file_version_entry(previous, algorithm)?;
+                let expected = compute_file_version_entry_hash(previous, algorithm)?;
                 if !supplied_previous.as_ref().is_some_and(|provided| expected.equals(provided)) {
                     return Err(MajikSignatureError::validation(
                         "FileVersion.previousVersionHash does not link to the current revision",
@@ -931,7 +962,7 @@ impl MajikSignatureEnvelopeV2 {
                 Ok(algorithm) => algorithm,
                 Err(error) => return IntegrityResultV2 { valid: false, reason: Some(error.to_string()) },
             };
-            let expected = match hash_file_version_chain(&entries[..=index], Some(algorithm)) {
+            let expected = match compute_file_version_chain_hash(&entries[..=index], Some(algorithm)) {
                 Ok(hash) => hash,
                 Err(error) => return IntegrityResultV2 { valid: false, reason: Some(error.to_string()) },
             };
@@ -1139,7 +1170,7 @@ impl MajikSignatureEnvelopeV2 {
                     Ok(value) => value,
                     Err(error) => return base(false, Some(error.to_string()), None),
                 };
-                match hash_allowlist(allowed.unwrap_or_default(), algorithm) {
+                match compute_allowlist_hash(allowed.unwrap_or_default(), algorithm) {
                     Ok(hash) => hash,
                     Err(error) => return base(false, Some(error.to_string()), None),
                 }
@@ -1173,7 +1204,7 @@ impl MajikSignatureEnvelopeV2 {
             Ok(value) => value,
             Err(error) => return base(false, Some(error.to_string()), None),
         };
-        let expected = match hash_policy(
+        let expected = match compute_policy_hash(
             policy,
             &issuer.signatures.iter().map(|entry| entry.alg.clone()).collect::<Vec<_>>(),
             algorithm,
