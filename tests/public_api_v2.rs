@@ -42,10 +42,10 @@ fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations
     use majik_signature::core::session_context::MajikSessionSigningContext;
     use majik_signature::protocol::v1::handler::MajikSignatureV1;
     use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
+    use majik_signature::protocol::v1::types::TsaDigestScope;
     use majik_signature::protocol::v2::embed::{EnvelopeInputV2, VerifyFileV2Options};
     use majik_signature::protocol::v2::handler::MajikSignatureV2;
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
-    use majik_signature::protocol::v1::types::TsaDigestScope;
     use majik_signature::protocol::v2::types::{
         SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
     };
@@ -131,7 +131,6 @@ fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations
     let session_verified =
         v2.verify_session_file(&session_signed.blob, &session_envelope, &session_verify_options).unwrap();
     assert!(session_verified.valid, "{:?}", session_verified.reason);
-
 }
 
 #[test]
