@@ -3,6 +3,7 @@ mod common;
 use common::new_key;
 use majik_signature::core::stamp::core::image_utils::{decode_image, encode_image, ImageEncodeOptions};
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 /// A textured 704×704 RGB test image (needs mid-frequency energy in most 8×8 blocks).
 fn textured_png() -> Vec<u8> {

@@ -2,6 +2,7 @@
 
 use base64::Engine as _;
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 fn load() -> serde_json::Value {
     serde_json::from_str(include_str!("fixtures/ts_files.json")).unwrap()

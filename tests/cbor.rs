@@ -10,6 +10,7 @@ use majik_signature::core::cbor::{
     decode_cbor, encode_cbor, envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor,
 };
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 fn fixture() -> serde_json::Value {
     serde_json::from_str(include_str!("fixtures/ts_cbor.json")).unwrap()
