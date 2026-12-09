@@ -17,6 +17,7 @@
 //! The DOS timestamp is written in **UTC** (fflate uses the local zone, which makes its own
 //! output machine-dependent unless the machine runs in UTC).
 
+use std::collections::HashSet;
 use std::io::{Cursor, Read};
 
 use crate::core::embed::constants::CANONICAL_MTIME;
@@ -154,10 +155,17 @@ pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
     let mut out = Vec::new();
     out.try_reserve_exact(archive.len())
         .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry names: {error}")))?;
+    let mut seen = HashSet::new();
+    seen.try_reserve(archive.len())
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}")))?;
     let mut archive = archive;
     for i in 0..archive.len() {
         let file = archive.by_index_raw(i).map_err(zip_err)?;
-        out.push(decode_name(file.name_raw()));
+        let name = decode_name(file.name_raw());
+        if !seen.insert(name.clone()) {
+            return Err(MajikSignatureError::new(format!("ZIP archive contains duplicate entry name: {name}")));
+        }
+        out.push(name);
     }
     Ok(out)
 }
@@ -177,6 +185,9 @@ pub fn unzip_filtered(
     out.entries.try_reserve(archive.len()).map_err(|error| {
         MajikSignatureError::new(format!("Unable to reserve ZIP entry collection: {error}"))
     })?;
+    let mut seen = HashSet::new();
+    seen.try_reserve(archive.len())
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}")))?;
     let mut selected_total = 0u64;
 
     for i in 0..archive.len() {
@@ -184,6 +195,9 @@ pub fn unzip_filtered(
             let file = archive.by_index_raw(i).map_err(zip_err)?;
             (decode_name(file.name_raw()), file.size())
         };
+        if !seen.insert(name.clone()) {
+            return Err(MajikSignatureError::new(format!("ZIP archive contains duplicate entry name: {name}")));
+        }
         if !want(&name, size) {
             continue;
         }
@@ -205,9 +219,19 @@ pub fn unzip_bounded(bytes: &[u8]) -> MajikSignatureResult<ZipEntries> {
         if archive.len() > MAX_ZIP_ENTRIES {
             return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
         }
+        let mut seen = HashSet::new();
+        seen.try_reserve(archive.len()).map_err(|error| {
+            MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}"))
+        })?;
         for i in 0..archive.len() {
-            let size = archive.by_index_raw(i).map_err(zip_err)?.size();
-            total = checked_total_size(total, size, MAX_UNZIPPED_BYTES)?;
+            let file = archive.by_index_raw(i).map_err(zip_err)?;
+            let name = decode_name(file.name_raw());
+            if !seen.insert(name.clone()) {
+                return Err(MajikSignatureError::new(format!(
+                    "ZIP archive contains duplicate entry name: {name}"
+                )));
+            }
+            total = checked_total_size(total, file.size(), MAX_UNZIPPED_BYTES)?;
         }
     }
     unzip_filtered(bytes, |_, _| true)
