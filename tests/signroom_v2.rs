@@ -345,11 +345,9 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
             .unwrap();
     let previous_version = first.envelope.file_versions.as_ref().unwrap()[0].clone();
     let revision_hash_algorithm = HashAlgorithmId::Sha3_512;
-    let previous_hash = MajikSignatureEnvelopeV2::hash_file_version_entry(
-        &previous_version,
-        Some(revision_hash_algorithm),
-    )
-    .unwrap();
+    let previous_hash =
+        MajikSignatureEnvelopeV2::hash_file_version_entry(&previous_version, Some(revision_hash_algorithm))
+            .unwrap();
     let file_version = FileVersionV2Input {
         version: 2,
         timestamp: "2026-12-09T04:15:00.000Z".into(),
