@@ -33,7 +33,7 @@ type R<T> = MajikSignatureResult<T>;
 /// V2 envelope input. Binary values are complete MJKSIG containers.
 #[derive(Debug, Clone)]
 pub enum EnvelopeInputV2 {
-    Json(MultiSigEnvelopeV2JSON),
+    Json(Box<MultiSigEnvelopeV2JSON>),
     Mjksig(Vec<u8>),
 }
 
@@ -181,7 +181,7 @@ fn read_envelope(handler: &dyn FormatHandler, bytes: &[u8]) -> R<MajikSignatureE
 
 fn resolve_envelope(input: &EnvelopeInputV2) -> R<MajikSignatureEnvelopeV2> {
     match input {
-        EnvelopeInputV2::Json(json) => MajikSignatureEnvelopeV2::from_json(json.clone()),
+        EnvelopeInputV2::Json(json) => MajikSignatureEnvelopeV2::from_json((**json).clone()),
         EnvelopeInputV2::Mjksig(bytes) => MajikSignatureEnvelopeV2::from_mjksig(bytes),
     }
 }
@@ -427,7 +427,7 @@ impl MajikSignatureEmbedV2 {
                     .unwrap_or(EnvelopeSignerRuleV2::Open),
                 algorithms: EnvelopeAlgorithmRuleV2::Issuer,
             });
-            envelope = envelope.with_policy(policy, &key.fingerprint().to_string())?;
+            envelope = envelope.with_policy(policy, &key.fingerprint())?;
         } else if options.policy.is_some()
             || options.expected_signers.as_ref().is_some_and(|entries| !entries.is_empty())
         {
