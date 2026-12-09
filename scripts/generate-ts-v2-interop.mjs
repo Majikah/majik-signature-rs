@@ -123,6 +123,7 @@ async function main() {
       "--yes",
       "--package",
       `@majikah/majik-key@${DEFAULT_KEY_CLI_VERSION}`,
+      "--",
       "majik-key",
       "generate",
       "--size",
@@ -177,7 +178,7 @@ async function main() {
 
   const runMjksig = (args) => run(
     "npx",
-    ["--yes", "--package", tarballPath, "mjksig", ...args],
+    ["--yes", "--package", tarballPath, "--", "mjksig", ...args],
     { cwd: outputDir, env },
   );
 
