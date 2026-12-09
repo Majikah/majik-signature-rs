@@ -12,7 +12,7 @@ The experimental image-stamping package and `experimental/stamp` implementation 
 - TypeScript reference: `1631511868f3a1ebfc5a824c6142898863bb9910`
 - Rust base: `96542b1812b5255099556f4a11a209cb85c5be08`
 
-## This PR — implementation in progress
+## This PR — implemented slices and remaining acceptance work
 
 ### Streaming signatures and protocol contracts
 
@@ -37,38 +37,53 @@ The Rust API is synchronous and reader-based (`Read`); it does not attempt to im
 
 #### Public API and protocol contracts
 
-- [ ] Complete the public operation mapping for V1/V2 handlers and the root facade: parse/serialize, compact record operations, TSA, embedded/detached file operations, seal, sessions, and utility methods.
-- [ ] Add compile-time/public API tests covering the Rust crate root, `protocol::v1`, `protocol::v2`, and version-aware facade.
-- [ ] Confirm that version-specific signer-trust inputs cannot be interchanged and that no failed V2 parse/verify path falls back to V1.
-- [ ] Verify that the protocol trait's streaming and non-streaming behavior is consistent for both versions.
+- [x] Expose V1/V2 handler conveniences for embedded and detached file signing, embedded and detached verification, seal, TSA issuance, and version-specific SignRoom session operations.
+- [x] Add a shared `ProtocolFileHandler` trait alongside `ProtocolHandler`, with typed associated file, envelope, signer, sealer, TSA, and result models. Both V1 and V2 implement it.
+- [x] Keep trusted signer inputs explicit in generic file verification; V1 takes its public-key set and V2 takes an algorithm-aware `ExpectedSignerV2`.
+- [x] Add integration tests for V1/V2 handler facades and generic trait dispatch through signing, detached signing, verification, sealing, and TSA issuance.
+- [x] Add public-facade cross-version trust rejection coverage and V1/V2 stream dispatch coverage.
+- [ ] Finish any remaining TypeScript convenience overloads and static utility functions that do not map to the shared trait, including exact serialized/compact helper and inspection behavior where applicable.
+- [ ] Add exhaustive table-driven parse/serialization failure vectors and confirm all V2 parse/verify failure paths remain fail-closed with no V1 downgrade.
 
 #### CLI parity
 
-- [ ] Expand subprocess tests to mirror TypeScript 2.0.1 command parsing, V1/V2 selection, algorithms/hash flags, detached operations, TSA token restrictions, allowlists, maps, folder/batch workflows, overwrite/no-overwrite, JSON output, and failure/exit-code behavior.
-- [ ] Test CLI file and folder boundaries, symlink handling, interruption, partial failures, and atomic output staging.
-- [ ] Compare exact validation diagnostics where they are part of the observable CLI contract.
+- [x] Add real subprocess coverage for detached V2 sidecars, source-file immutability, sidecar no-overwrite/explicit-overwrite, tamper rejection, and V1 CLI selection.
+- [x] Add a folder-output boundary test that rejects an output directory nested inside the input tree.
+- [x] Keep the existing TypeScript 2.0.1 usage-validation regressions for `--strict`/`--order`, `--map`/`--detached`, V1/V2 hash selection, and TSA token scope.
+- [ ] Expand the full parser/flag matrix, including selected algorithms and hash options, allowlists, all TSA modes, map construction/co-sign, folder/batch partial failures, output formats, and stable JSON result schemas.
+- [ ] Add subprocess interruption, symlink-race limits, and atomic-output failure tests across overwrite modes.
+- [ ] Compare exact validation diagnostics and exit codes against the pinned TypeScript 2.0.1 CLI for every command/option family.
 
 #### Embedded handlers and archive hardening
 
-- [ ] Build a per-handler matrix for text, PDF, PNG, Office, and all other stable TypeScript handlers: supported MIME, actual format recognition, append/extract/verify round trips, unsupported MIME behavior, and malformed inputs.
-- [ ] Add adversarial Office ZIP fixtures for local/central header disagreement, duplicate entries, overlapping offsets, path traversal, trailing data, unsupported compression, declared-size mismatch, and expansion bombs.
-- [ ] Add text handler edge cases for BOM, newline conventions, malformed markers, whitespace, invalid UTF-8, U+FFFD, and legacy append behavior.
-- [ ] Retain bounded allocation, decompression, file size, entry count, and path validation guarantees.
+- [x] Reject duplicate ZIP entry names before extraction or inflation, including duplicate names when local and central names agree.
+- [x] Add Office package tests for duplicate entries, local/central name disagreement, reused local-header offsets, declared uncompressed-size overflow, generic ZIP rejection, canonical round trips, and trailing bytes.
+- [x] Keep bounded allocation, decompression, file size, entry count, and path-validation limits in the shared ZIP helpers.
+- [ ] Build the complete per-handler matrix for text, PDF, PNG, Office, and all other stable handlers: MIME recognition, actual format recognition, append/extract/verify, unsupported MIME, and malformed input behavior.
+- [ ] Add Office fixtures for path traversal, unsupported compression, CRC/declared-size mismatch, overlapping payload data, and realistic high-ratio expansion bombs.
+- [ ] Add text-handler cases for BOM, newline conventions, malformed markers, whitespace, invalid UTF-8, U+FFFD, and legacy append behavior.
 
 #### V2 envelope, MJKSMAP, TSA, and SignRoom
 
+- [x] Add SignRoom tests for distinct per-participant algorithm profiles under an issuer policy allowlist.
+- [x] Add SignRoom negative coverage for an unsigned latest revision and duplicate challenge IDs across participants.
+- [x] Add SignRoom signed revision-chain verification and authoritative session-context mismatch rejection.
+- [x] Exercise V2 content/signature TSA scopes, independent TSA trust, self-consistency versus trust, and tampered attestations in the existing protocol suite.
 - [ ] Complete issuer policy and append-authorization negative vectors, including exact signer key-set and algorithm allowlist semantics.
-- [ ] Complete envelope seal, revision chain, anchor, CBOR, V1 migration, and file-sidecar behavior against TypeScript fixtures.
-- [ ] Complete TSA content/signature scope, trusted signer pinning, timestamp and nonce validation, malformed/tampered token, CBOR, and migration vectors.
-- [ ] Complete V2 SignRoom multi-participant signing and verification, independent signer algorithm profiles, per-session challenge uniqueness/replay-policy vectors, authoritative context mismatch, revisions, and TSA orchestration. Durable challenge consumption belongs to the SignRoom service and is not provided by this stateless SDK.
-- [ ] Complete MJKSMAP builders, streaming reader inputs, path normalization/relocation, continue-on-error, and malformed/failure behavior.
+- [ ] Complete envelope seal, revision chain, anchor, CBOR, V1 migration, and file-sidecar behavior against the full TypeScript fixture set.
+- [ ] Complete TSA nonce uniqueness/format, timestamp boundary, malformed-token, nested TSA, CBOR, and migration vectors.
+- [ ] Add SignRoom cross-participant replay-state expectations and TSA orchestration vectors. Durable challenge consumption belongs to the SignRoom service; this stateless SDK only verifies uniqueness and authoritative context within the supplied envelope.
+- [ ] Complete MJKSMAP builder and streaming-reader input matrices, path normalization/relocation, continue-on-error, and malformed/failure behavior.
 
 #### Utilities and cross-language vectors
 
-- [ ] Reconcile the TypeScript utility exports with the Rust public utility surface; provide an idiomatic discriminated migrate-to-latest entry point if required by the TypeScript observable contract.
-- [ ] Finish V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection parameterized vectors.
-- [ ] Regenerate any remaining interop fixtures from the pinned TypeScript 2.0.1 source and verify Rust-generated fixtures in TypeScript.
-- [ ] Keep structural inspection separate from trusted-key cryptographic verification.
+- [x] Add a discriminated `migrate_to_latest` Rust entry point for typed V1/V2 artifacts, JSON objects, JSON text, and binary MJKSIG/MJKSMAP containers.
+- [x] Preserve V1 payloadVersion and signature bytes during logical migration; binary containers are re-encoded in the current format without claiming that migration verifies signatures or trust.
+- [x] Add migration coverage for typed V1 signatures, V1/V2 JSON envelopes and manifests, binary MJKSIG/MJKSMAP, JSON text, and malformed inputs.
+- [ ] Complete every TypeScript builder/inspection/utility precondition and failure vector, including snapshot and streaming behavior.
+- [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, container, migration, and inspection fixtures.
+- [ ] Regenerate remaining fixtures from the pinned TypeScript 2.0.1 source and verify Rust-generated fixtures in TypeScript.
+- [x] Keep structural inspection separate from trusted-key cryptographic verification.
 
 ## Falcon compatibility note
 
