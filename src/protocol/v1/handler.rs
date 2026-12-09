@@ -63,7 +63,7 @@ impl MajikSignatureV1 {
         streaming: &mut crate::core::hash::streaming::StreamingHashOptions<'_>,
     ) -> MajikSignatureResult<VerificationResult> {
         MajikSignatureRecordV1::verify_reader_with_options(
-            reader,
+            &mut reader,
             signature,
             signer,
             now,
