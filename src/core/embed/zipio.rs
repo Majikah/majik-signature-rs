@@ -147,29 +147,20 @@ fn read_declared_entry<Rd: Read>(reader: &mut Rd, declared_size: u64) -> MajikSi
 
 /// Entry names, in central-directory order, without decompressing anything.
 fn zip_u16(bytes: &[u8], offset: usize) -> MajikSignatureResult<u16> {
-    let end = offset
-        .checked_add(2)
-        .ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
-    let value = bytes
-        .get(offset..end)
-        .ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
+    let end = offset.checked_add(2).ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
+    let value = bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
     Ok(u16::from_le_bytes([value[0], value[1]]))
 }
 
 fn zip_u32(bytes: &[u8], offset: usize) -> MajikSignatureResult<u32> {
-    let end = offset
-        .checked_add(4)
-        .ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
-    let value = bytes
-        .get(offset..end)
-        .ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
+    let end = offset.checked_add(4).ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
+    let value = bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
     Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
 }
 
 fn zip_range(bytes: &[u8], offset: usize, length: usize) -> MajikSignatureResult<&[u8]> {
-    let end = offset
-        .checked_add(length)
-        .ok_or_else(|| MajikSignatureError::new("ZIP record range overflow"))?;
+    let end =
+        offset.checked_add(length).ok_or_else(|| MajikSignatureError::new("ZIP record range overflow"))?;
     bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP record is truncated"))
 }
 
@@ -228,9 +219,9 @@ fn validate_zip_structure(bytes: &[u8]) -> MajikSignatureResult<()> {
     }
 
     let mut seen_names = HashSet::new();
-    seen_names.try_reserve(entry_count as usize).map_err(|error| {
-        MajikSignatureError::new(format!("Unable to reserve ZIP name index: {error}"))
-    })?;
+    seen_names
+        .try_reserve(entry_count as usize)
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP name index: {error}")))?;
     let mut local_ranges: Vec<(usize, usize)> = Vec::new();
     local_ranges.try_reserve_exact(entry_count as usize).map_err(|error| {
         MajikSignatureError::new(format!("Unable to reserve ZIP local-record ranges: {error}"))
@@ -255,10 +246,7 @@ fn validate_zip_structure(bytes: &[u8]) -> MajikSignatureResult<()> {
         if disk_start != 0 {
             return Err(MajikSignatureError::new("ZIP entries spanning multiple disks are not supported"));
         }
-        if compressed_size == u32::MAX
-            || uncompressed_size == u32::MAX
-            || local_offset == u32::MAX
-        {
+        if compressed_size == u32::MAX || uncompressed_size == u32::MAX || local_offset == u32::MAX {
             return Err(MajikSignatureError::new("ZIP64 entries are not supported"));
         }
         if name_len == 0 {
@@ -378,7 +366,9 @@ fn validate_zip_structure(bytes: &[u8]) -> MajikSignatureResult<()> {
     local_ranges.sort_unstable_by_key(|range| range.0);
     for pair in local_ranges.windows(2) {
         if pair[0].1 > pair[1].0 {
-            return Err(MajikSignatureError::new("ZIP local-file records overlap or reuse a local-header offset"));
+            return Err(MajikSignatureError::new(
+                "ZIP local-file records overlap or reuse a local-header offset",
+            ));
         }
     }
     Ok(())
@@ -738,8 +728,7 @@ mod adversarial_directory_tests {
     fn rejects_duplicate_names_even_when_local_and_central_headers_agree() {
         let mut bytes = two_entry_archive();
         let (first_local_name, first_central_name, name_len) = entry_name_offsets(&bytes, b"a.txt");
-        let (second_local_name, second_central_name, second_name_len) =
-            entry_name_offsets(&bytes, b"b.txt");
+        let (second_local_name, second_central_name, second_name_len) = entry_name_offsets(&bytes, b"b.txt");
         assert_eq!(name_len, second_name_len);
         let first_name = bytes[first_local_name..first_local_name + name_len].to_vec();
         bytes[second_local_name..second_local_name + name_len].copy_from_slice(&first_name);
