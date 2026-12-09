@@ -374,3 +374,15 @@ fn rejects_oversized_builder_allowlists_and_seal_metadata() {
         .to_string()
         .contains("sealedBy"));
 }
+
+#[test]
+fn decoder_reads_only_the_selected_slice_of_a_larger_buffer() {
+    let value = Value::Array(vec![Value::Integer(1.into()), Value::Text("selected".into())]);
+    let payload = encode_cbor(&value).unwrap();
+    let mut buffer = vec![0xaa, 0xbb, 0xcc];
+    let start = buffer.len();
+    buffer.extend_from_slice(&payload);
+    buffer.extend_from_slice(&[0xdd, 0xee]);
+    let selected = &buffer[start..start + payload.len()];
+    assert_eq!(decode_cbor(selected).unwrap(), value);
+}
