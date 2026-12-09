@@ -13,7 +13,9 @@ use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{
     SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
 };
-use majik_signature::protocol::v2::{MajikSignatureEmbedV2, MajikSignatureSessionV2};
+use majik_signature::protocol::v2::{
+    MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureSessionV2,
+};
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
 fn context(challenge_id: &str) -> MajikSessionSigningContext {
@@ -153,10 +155,16 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     let token =
         MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, tsa_identity, Some(&tsa_options)).unwrap();
 
-    let mut sign_with_tsa = sign_options(context.clone(), None);
-    sign_with_tsa.tsa = Some(token);
-    sign_with_tsa.trusted_tsa_signer = Some(tsa_trust.clone());
-    let signed = MajikSignatureSessionV2::sign_file(content, &signer_key, &sign_with_tsa).unwrap();
+    let attested = participant_record.with_tsa(token, Some(&tsa_trust)).unwrap();
+    let mut envelope_json = base.envelope.clone();
+    let signature_slot = envelope_json
+        .signatures
+        .iter_mut()
+        .find(|record| record.signer_id == attested.signer_id())
+        .expect("the original participant signature must be in the envelope");
+    *signature_slot = attested.to_json();
+    let envelope = MajikSignatureEnvelopeV2::from_json(envelope_json).unwrap();
+    let sidecar = envelope.to_mjksig_bytes().unwrap();
 
     let signer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&signer_key, &algorithms).unwrap();
     let verify_options = SessionFileVerifyOptionsV2 {
@@ -170,7 +178,7 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     };
     let verified = MajikSignatureSessionV2::verify_file(
         content,
-        &EnvelopeInputV2::Mjksig(signed.mjksig),
+        &EnvelopeInputV2::Mjksig(sidecar),
         &verify_options,
     )
     .unwrap();
