@@ -6,8 +6,7 @@ use common::new_key;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
-    SignOptionsV2,
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, SignOptionsV2,
 };
 use majik_signature::HashAlgorithmId;
 
@@ -67,11 +66,8 @@ fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subs
     let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
     let issuer_trust = trusted(&issuer, &issuer_algorithms);
     let participant_trust = trusted(&participant, &participant_algorithms);
-    let envelope = policy_envelope(
-        issuer_trust.clone(),
-        participant_trust.clone(),
-        issuer_algorithms.clone(),
-    );
+    let envelope =
+        policy_envelope(issuer_trust.clone(), participant_trust.clone(), issuer_algorithms.clone());
 
     let issuer_record = create_issuer_record(content, &issuer, &envelope);
     let mut envelope = envelope.with_signature(&issuer_record).unwrap();
@@ -106,11 +102,7 @@ fn issuer_policy_rejects_non_allowlisted_signers_and_mismatched_key_profiles() {
     let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
     let issuer_trust = trusted(&issuer, &issuer_algorithms);
     let participant_trust = trusted(&participant, &participant_algorithms);
-    let envelope = policy_envelope(
-        issuer_trust.clone(),
-        participant_trust,
-        issuer_algorithms.clone(),
-    );
+    let envelope = policy_envelope(issuer_trust.clone(), participant_trust, issuer_algorithms.clone());
     let issuer_record = create_issuer_record(content, &issuer, &envelope);
     let envelope = envelope.with_signature(&issuer_record).unwrap();
 
@@ -120,7 +112,9 @@ fn issuer_policy_rejects_non_allowlisted_signers_and_mismatched_key_profiles() {
 
     let wrong_profile = MajikSignatureRecordV2::sign(content, &participant, None).unwrap();
     let profile_error = envelope.with_signature(&wrong_profile).unwrap_err();
-    assert!(profile_error.to_string().contains("public keys do not match envelope.policy.signers.allowedSigners"));
+    assert!(profile_error
+        .to_string()
+        .contains("public keys do not match envelope.policy.signers.allowedSigners"));
 }
 
 #[test]
@@ -141,10 +135,7 @@ fn issuer_policy_requires_the_issuer_first_and_requires_its_policy_commitment() 
     let participant_record = MajikSignatureRecordV2::sign(
         content,
         &participant,
-        Some(&SignOptionsV2 {
-            algorithms: Some(participant_algorithms),
-            ..SignOptionsV2::default()
-        }),
+        Some(&SignOptionsV2 { algorithms: Some(participant_algorithms), ..SignOptionsV2::default() }),
     )
     .unwrap();
     let order_error = envelope.with_signature(&participant_record).unwrap_err();
@@ -165,11 +156,7 @@ fn issuer_policy_integrity_rejects_a_tampered_signed_policy_hash() {
     let participant_algorithms = vec!["pq:ml-dsa-87".to_string()];
     let issuer_trust = trusted(&issuer, &issuer_algorithms);
     let participant_trust = trusted(&participant, &participant_algorithms);
-    let envelope = policy_envelope(
-        issuer_trust,
-        participant_trust,
-        issuer_algorithms,
-    );
+    let envelope = policy_envelope(issuer_trust, participant_trust, issuer_algorithms);
     let record = create_issuer_record(content, &issuer, &envelope);
     let signed = envelope.with_signature(&record).unwrap();
     assert!(signed.verify_policy_integrity().valid);
