@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verify Rust-generated V2 artifacts with the exact packed TypeScript 2.0.0 CLI
+ * Verify Rust-generated V2 artifacts with the exact packed TypeScript 2.0.1 CLI
  * created by scripts/generate-ts-v2-interop.mjs.
  *
  * Usage:

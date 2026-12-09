@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generate real TypeScript 2.0.0 V2 fixtures for the Rust interoperability tests.
+ * Generate real TypeScript 2.0.1 V2 fixtures for the Rust interoperability tests.
  *
  * The key is created by the published Majik Key CLI (npx) and remains
  * passphrase-encrypted on disk. Signatures and MJKSMAP files are produced by
@@ -91,8 +91,8 @@ async function main() {
   }
 
   const packageJson = JSON.parse(await readFile(packagePath, "utf8"));
-  if (packageJson.name !== "@majikah/majik-signature" || packageJson.version !== "2.0.0") {
-    throw new Error("The interoperability producer must be @majikah/majik-signature 2.0.0 source.");
+  if (packageJson.name !== "@majikah/majik-signature" || packageJson.version !== "2.0.1") {
+    throw new Error("The interoperability producer must be @majikah/majik-signature 2.0.1 source.");
   }
 
   const requestedOutput = readOption("--output-dir") ?? process.env.MAJIK_TS_INTEROP_DIR;
@@ -159,7 +159,7 @@ async function main() {
   const publicKeys = parseJsonOutput(publicKeysOutput, "Majik Key keys");
   assertCliSuccess(publicKeys, "Majik Key keys");
 
-  // Build and pack the exact TypeScript SDK checkout. Version 2.0.0 is the
+  // Build and pack the exact TypeScript SDK checkout. Version 2.0.1 is the
   // source version under parity review and must not silently resolve to an
   // older published npm dist-tag.
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
@@ -184,10 +184,10 @@ async function main() {
 
   const cliHelp = runMjksig(["--help"]);
   if (!cliHelp.includes("Usage: mjksig") || !cliHelp.includes("sign <input>") || !cliHelp.includes("verify <input>")) {
-    throw new Error("The packed TypeScript 2.0.0 package did not expose the expected mjksig CLI commands.");
+    throw new Error("The packed TypeScript 2.0.1 package did not expose the expected mjksig CLI commands.");
   }
 
-  await writeFile(messagePath, "TypeScript 2.0.0 generated this V2 interoperability fixture.\n", "utf8");
+  await writeFile(messagePath, "TypeScript 2.0.1 generated this V2 interoperability fixture.\n", "utf8");
 
   const signOutput = runMjksig([
     "sign",
@@ -310,7 +310,7 @@ async function main() {
   ]);
 
   // Keep the packed CLI beside the generated fixtures. The reciprocal
-  // verification script consumes the same exact 2.0.0 package tarball after
+  // verification script consumes the same exact 2.0.1 package tarball after
   // Rust emits its .mjksig and .mjksmap artifacts.
 
   process.stdout.write(JSON.stringify({
