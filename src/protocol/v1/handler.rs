@@ -95,8 +95,8 @@ impl MajikSignatureV1 {
         &self,
         file: &[u8],
         key: &MajikKey,
-        options: Option<&crate::protocol::v1::types::SignAndEmbedOptions>,
-    ) -> MajikSignatureResult<crate::protocol::v1::types::SignAndEmbedResult> {
+        options: Option<&crate::protocol::v1::embed::SignAndEmbedOptions>,
+    ) -> MajikSignatureResult<crate::protocol::v1::embed::SignAndEmbedResult> {
         MajikSignature::sign_file(file, key, options)
     }
 
@@ -105,8 +105,8 @@ impl MajikSignatureV1 {
         &self,
         file: &[u8],
         key: &MajikKey,
-        options: Option<&crate::protocol::v1::types::SignDetachedOptions>,
-    ) -> MajikSignatureResult<crate::protocol::v1::types::SignDetachedResult> {
+        options: Option<&crate::protocol::v1::embed::SignDetachedOptions>,
+    ) -> MajikSignatureResult<crate::protocol::v1::embed::SignDetachedResult> {
         MajikSignature::sign_file_detached(file, key, options)
     }
 
@@ -115,7 +115,7 @@ impl MajikSignatureV1 {
         &self,
         file: &[u8],
         signer: &MajikSignerPublicKeys,
-        options: Option<&crate::protocol::v1::types::VerifyFileOptions>,
+        options: Option<&crate::protocol::v1::embed::VerifyFileOptions>,
     ) -> MajikSignatureResult<Vec<VerificationResult>> {
         MajikSignature::verify_file(file, signer, options)
     }
@@ -126,7 +126,7 @@ impl MajikSignatureV1 {
         file: &[u8],
         envelope: crate::protocol::v1::envelope::EnvelopeInput,
         signer: &MajikSignerPublicKeys,
-        options: Option<&crate::protocol::v1::types::VerifyFileOptions>,
+        options: Option<&crate::protocol::v1::embed::VerifyFileOptions>,
     ) -> MajikSignatureResult<Vec<VerificationResult>> {
         MajikSignature::verify_file_detached(file, envelope, signer, options)
     }
@@ -138,7 +138,7 @@ impl MajikSignatureV1 {
         key: &MajikKey,
         mime_type: Option<&str>,
         timestamp: Option<&str>,
-    ) -> MajikSignatureResult<crate::protocol::v1::types::SealResult> {
+    ) -> MajikSignatureResult<crate::protocol::v1::embed::SealResult> {
         crate::protocol::v1::embed::MajikSignatureEmbed::seal(file, key, mime_type, timestamp)
     }
 
@@ -231,16 +231,16 @@ impl ProtocolHandler for MajikSignatureV1 {
 
 /// V1 implementation of the shared file and TSA protocol contract.
 impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV1 {
-    type FileSignOptions = crate::protocol::v1::types::SignAndEmbedOptions;
-    type FileSignResult = crate::protocol::v1::types::SignAndEmbedResult;
-    type FileDetachedSignOptions = crate::protocol::v1::types::SignDetachedOptions;
-    type FileDetachedSignResult = crate::protocol::v1::types::SignDetachedResult;
-    type FileVerifyOptions = crate::protocol::v1::types::VerifyFileOptions;
+    type FileSignOptions = crate::protocol::v1::embed::SignAndEmbedOptions;
+    type FileSignResult = crate::protocol::v1::embed::SignAndEmbedResult;
+    type FileDetachedSignOptions = crate::protocol::v1::embed::SignDetachedOptions;
+    type FileDetachedSignResult = crate::protocol::v1::embed::SignDetachedResult;
+    type FileVerifyOptions = crate::protocol::v1::embed::VerifyFileOptions;
     type FileEnvelope = crate::protocol::v1::envelope::EnvelopeInput;
     type FileVerification = Vec<VerificationResult>;
     type Sealer = MajikKey;
     type SealOptions = crate::protocol::protocol_handler::ProtocolSealFileOptionsV1;
-    type SealResult = crate::protocol::v1::types::SealResult;
+    type SealResult = crate::protocol::v1::embed::SealResult;
     type TsaRequest = crate::protocol::v1::types::MajikTsaRequest;
     type TsaIdentity = crate::protocol::v1::types::MajikTsaIdentity;
     type TsaOptions = crate::protocol::protocol_handler::ProtocolSignTsaOptionsV1;
