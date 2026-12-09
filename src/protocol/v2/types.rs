@@ -7,6 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashJSON};
+use crate::core::session_context::MajikSessionSigningContext;
+use crate::protocol::v1::types::TsaDigestScope;
 
 /// Public key bytes associated with one signature algorithm.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,3 +160,289 @@ impl ExpectedSignerV2 {
 
 /// Supported hash choices for V2 signing.
 pub type V2HashAlgorithm = HashAlgorithmId;
+
+ 
+// ─── V2 envelope policy / envelope contracts ────────────────────────────────
+
+/// Who may append a signer to a V2 envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
+pub enum EnvelopeSignerRuleV2 {
+    /// Any signer with an accepted algorithm profile may append.
+    Open,
+    /// Only the listed signer identities and complete key sets may append.
+    Allowlist {
+        #[serde(rename = "allowedSigners")]
+        allowed_signers: Vec<ExpectedSignerV2>,
+    },
+}
+
+/// Which registered signature algorithms may be used by envelope signers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
+pub enum EnvelopeAlgorithmRuleV2 {
+    /// Every signer must use the issuer's exact algorithm set.
+    Issuer,
+    /// Every signer may use a subset of this registered algorithm allowlist.
+    Allowlist {
+        #[serde(rename = "allowedAlgorithms")]
+        allowed_algorithms: Vec<String>,
+    },
+    /// Any registered algorithm set may be used.
+    Open,
+}
+
+/// Complete issuer-authenticated V2 envelope policy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnvelopePolicyV2 {
+    /// Policy schema version: 1 for the current policy; 0 for legacy allowlist policy.
+    pub version: u8,
+    pub issuer_signer_id: String,
+    pub signers: EnvelopeSignerRuleV2,
+    pub algorithms: EnvelopeAlgorithmRuleV2,
+}
+
+/// V2 policy settings supplied before the first signature is created.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnvelopePolicyOptionsV2 {
+    pub signers: EnvelopeSignerRuleV2,
+    pub algorithms: EnvelopeAlgorithmRuleV2,
+}
+
+/// Compatibility alias for the read-only policy representation.
+pub type EnvelopePolicyDataV2 = EnvelopePolicyV2;
+
+/// Result of validating a V2 issuer policy and its signed commitment.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyIntegrityV2 {
+    pub valid: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_version: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_signer_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_algorithms: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Algorithm-agile revision history record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileVersionV2 {
+    /// Canonical revision-link payload version.
+    pub hash_version: u8,
+    pub version: u64,
+    pub timestamp: String,
+    pub content_hash: MajikHashJSON,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_version_hash: Option<MajikHashJSON>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// Caller-supplied revision fields; the builder assigns the canonical hash version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileVersionV2Input {
+    pub version: u64,
+    pub timestamp: String,
+    pub content_hash: MajikHashJSON,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_version_hash: Option<MajikHashJSON>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// Algorithm-agile integrity seal for a complete V2 envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnvelopeSealV2 {
+    pub hash: MajikHashJSON,
+    pub timestamp: String,
+    pub sealed_by: String,
+    /// Retains the canonical payload version when migrating a V1 seal.
+    pub payload_version: u8,
+}
+
+/// Chain-anchor metadata bound to a V2 envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChainAnchorV2 {
+    pub version: u8,
+    pub id: String,
+    pub chain: String,
+    pub network: String,
+    pub digest: MajikHashJSON,
+    pub memo: String,
+    pub tx_signature: String,
+    /// None serializes as explicit JSON null, matching the TypeScript wire model.
+    pub slot: Option<u64>,
+    pub block_time: Option<u64>,
+    pub confirmed_at: Option<String>,
+    pub status: crate::anchor::types::MajikChainAnchorStatus,
+}
+
+/// V2 multi-signature envelope JSON wire model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MultiSigEnvelopeV2JSON {
+    pub version: u8,
+    /// Sorted union of the algorithms present in all signature records.
+    pub alg: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<EnvelopePolicyDataV2>,
+    pub signatures: Vec<MajikSignatureV2JSON>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal: Option<EnvelopeSealV2>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_anchors: Option<Vec<ChainAnchorV2>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_versions: Option<Vec<FileVersionV2>>,
+}
+
+// ─── V2 timestamp authority contracts ───────────────────────────────────────
+
+/// Algorithm-tagged TSA digest with an optional content/signature scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TsaDigestV2 {
+    #[serde(flatten)]
+    pub hash: MajikHashJSON,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<TsaDigestScope>,
+}
+
+/// Timestamp-authority identity included in a V2 signed TSA payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TsaIdentityV2 {
+    pub id: String,
+    pub signer_fingerprint: String,
+}
+
+/// V2 TSA-signed payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MajikTsaPayloadV2 {
+    pub digest: TsaDigestV2,
+    pub nonce: String,
+    pub timestamp: String,
+    pub tsa: TsaIdentityV2,
+}
+
+/// Digest request issued to an algorithm-agile V2 timestamp authority.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MajikTsaRequestV2 {
+    pub digest: TsaDigestV2,
+}
+
+/// Result of validating a V2 TSA token. Self-consistency and trust remain distinct.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TsaVerificationResultV2 {
+    pub valid: bool,
+    pub trusted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tsa_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<TsaDigestV2>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Options for issuing a V2 TSA token.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SignTsaOptionsV2 {
+    pub timestamp: Option<String>,
+    pub nonce: Option<String>,
+    pub id: Option<String>,
+    pub algorithms: Option<Vec<String>>,
+    pub hash_algorithm: Option<HashAlgorithmId>,
+}
+
+/// V2 timestamp token; payload version is retained for migrated legacy timestamps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MajikTimestampV2 {
+    pub version: u8,
+    pub payload_version: u8,
+    pub id: String,
+    pub payload: MajikTsaPayloadV2,
+    pub signature: MajikSignatureV2JSON,
+}
+
+// ─── V2 SignRoom session workflow contracts ───────────────────────────────────
+
+/// Options for producing a V2 session-bound signature over content bytes.
+#[derive(Debug, Clone, Default)]
+pub struct SessionFileSignOptionsV2 {
+    pub session_context: MajikSessionSigningContext,
+    pub algorithms: Option<Vec<String>>,
+    pub hash_algorithm: Option<HashAlgorithmId>,
+    pub content_type: Option<String>,
+    pub timestamp: Option<String>,
+    pub valid_until: Option<String>,
+    pub policy: Option<EnvelopePolicyOptionsV2>,
+    pub expected_signers: Option<Vec<ExpectedSignerV2>>,
+    pub existing_envelope: Option<MultiSigEnvelopeV2JSON>,
+    pub file_version: Option<FileVersionV2Input>,
+    pub message: Option<String>,
+    pub tsa: Option<MajikTimestampV2>,
+    pub trusted_tsa_signer: Option<ExpectedSignerV2>,
+}
+
+/// Caller-provided trust and authoritative context data for V2 session verification.
+#[derive(Debug, Clone, Default)]
+pub struct SessionFileVerifyOptionsV2 {
+    pub expected_session_contexts: std::collections::HashMap<String, MajikSessionSigningContext>,
+    pub expected_signer_public_keys: std::collections::HashMap<String, ExpectedSignerV2>,
+    pub mime_type: Option<String>,
+    pub now: Option<jiff::Timestamp>,
+    pub trusted_tsa_public_keys: Option<ExpectedSignerV2>,
+    pub require_tsa: Option<bool>,
+    pub require_trusted_tsa: Option<bool>,
+}
+
+/// TSA verification result associated with one V2 session participant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionFileTsaVerificationResultV2 {
+    pub signer_id: String,
+    pub present: bool,
+    pub valid: bool,
+    pub trusted: bool,
+    pub reason: Option<String>,
+}
+
+/// Aggregate V2 SignRoom session verification result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionFileVerificationResultV2 {
+    pub valid: bool,
+    pub results: Vec<VerificationResultV2>,
+    pub tsa_results: Vec<SessionFileTsaVerificationResultV2>,
+    pub policy_integrity: PolicyIntegrityV2,
+    pub version_chain_integrity: IntegrityResultV2,
+    pub seal_integrity: IntegrityResultV2,
+    pub reason: Option<String>,
+}
+
+/// Shared validity/reason shape used for envelope policy, revision, and seal checks.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntegrityResultV2 {
+    pub valid: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
