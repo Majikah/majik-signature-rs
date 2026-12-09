@@ -111,6 +111,8 @@ async function main() {
   const sessionFilePath = join(outputDir, "typescript-session.txt");
   const sessionSidecarPath = join(outputDir, "typescript-session.mjksig");
   const detachedPath = join(outputDir, "typescript-message.mjksig");
+  const embeddedMessagePath = join(outputDir, "typescript-embedded-source.txt");
+  const embeddedSignedPath = join(outputDir, "typescript-embedded-signed.txt");
   const mapInputDir = join(outputDir, "typescript-map-input");
   const mapPath = join(outputDir, "typescript-folder.mjksmap");
 
@@ -270,6 +272,39 @@ async function main() {
   const verified = parseJsonOutput(verifyOutput, "mjksig verify");
   assertCliSuccess(verified, "mjksig verify");
 
+  await writeFile(
+    embeddedMessagePath,
+    "TypeScript 2.0.1 embedded V2 file fixture for Rust interoperability.\\n",
+    "utf8",
+  );
+  const embeddedSignOutput = runMjksig([
+    "sign",
+    embeddedMessagePath,
+    "--key",
+    keyPath,
+    "--output",
+    embeddedSignedPath,
+    "--timestamp",
+    FIXED_TIMESTAMP,
+    "--content-type",
+    "text/plain",
+    "--hash-algorithm",
+    "hash:sha3-512",
+    "--json",
+  ]);
+  const embeddedSign = parseJsonOutput(embeddedSignOutput, "mjksig embedded sign");
+  assertCliSuccess(embeddedSign, "mjksig embedded sign");
+
+  const embeddedVerifyOutput = runMjksig([
+    "verify",
+    embeddedSignedPath,
+    "--key",
+    keyPath,
+    "--json",
+  ]);
+  const embeddedVerified = parseJsonOutput(embeddedVerifyOutput, "mjksig embedded verify");
+  assertCliSuccess(embeddedVerified, "mjksig embedded verify");
+
   await mkdir(mapInputDir, { recursive: true });
   await writeFile(join(mapInputDir, "alpha.txt"), "TypeScript MJKSMAP entry alpha.\n", "utf8");
   await writeFile(join(mapInputDir, "beta.txt"), "TypeScript MJKSMAP entry beta.\n", "utf8");
@@ -417,6 +452,8 @@ async function main() {
     writeFile(join(outputDir, "typescript-mjksmap.json"), JSON.stringify(manifestJson, null, 2) + "\n"),
     writeFile(join(outputDir, "expected-signer.json"), JSON.stringify(expectedSigner, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-cli-sign.json"), JSON.stringify(verified, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-cli-embedded-sign.json"), JSON.stringify(embeddedSign, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-cli-embedded-verify.json"), JSON.stringify(embeddedVerified, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-cli-map-verify.json"), JSON.stringify(mapVerified, null, 2) + "\n"),
     writeFile(sessionFilePath, sessionContent, "utf8"),
     writeFile(sessionSidecarPath, sessionSidecar),
@@ -435,6 +472,7 @@ async function main() {
       keyFile: basename(keyPath),
       messageFile: basename(messagePath),
       detachedEnvelope: basename(detachedPath),
+      embeddedFile: basename(embeddedSignedPath),
       mapInputDirectory: basename(mapInputDir),
       mapFile: basename(mapPath),
       packedCli: tarballName,
@@ -458,6 +496,7 @@ async function main() {
     outputDir,
     typescriptArtifacts: [
       "typescript-message.mjksig",
+      "typescript-embedded-signed.txt",
       "typescript-envelope.json",
       "typescript-signature.json",
       "typescript-folder.mjksmap",
