@@ -2,6 +2,7 @@ mod common;
 
 use common::new_key;
 use majik_signature::*;
+use majik_signature::protocol::v1::signature::MajikSignature;
 
 #[test]
 fn sign_and_verify_roundtrip() {
