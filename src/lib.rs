@@ -64,7 +64,10 @@ pub use crate::core::hash::*;
 pub use crate::core::payload::build_signature_attestation_bytes;
 pub use crate::core::payload::{build_signing_payload, build_tsa_canonical_bytes, PayloadFields};
 pub use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
-pub use crate::core::session_context::{build_session_context_hash, MajikSessionSigningContext};
+pub use crate::core::session_context::{
+    build_session_context_hash, build_session_context_hash_v2, MajikSessionSigningContext,
+    MAJIK_SESSION_CONTEXT_V2_DOMAIN,
+};
 pub use crate::core::signature::{
     MajikSignatureHandler, SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator,
     DEFAULT_SIGNATURE_ALGORITHMS,
