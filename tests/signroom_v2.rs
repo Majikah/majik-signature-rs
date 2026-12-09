@@ -344,8 +344,7 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
         MajikSignatureSessionV2::sign_file(original, &issuer, &sign_options(issuer_context.clone(), None))
             .unwrap();
     let previous_version = first.envelope.file_versions.as_ref().unwrap()[0].clone();
-    let previous_hash =
-        MajikSignatureEnvelopeV2::hash_file_version_entry(&previous_version, None).unwrap();
+    let previous_hash = MajikSignatureEnvelopeV2::hash_file_version_entry(&previous_version, None).unwrap();
     let file_version = FileVersionV2Input {
         version: 2,
         timestamp: "2026-12-09T04:15:00.000Z".into(),
