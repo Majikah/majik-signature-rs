@@ -412,3 +412,58 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
     assert!(!rejected.valid);
     assert!(rejected.reason.as_deref().unwrap_or_default().contains("authoritative session"));
 }
+
+#[test]
+fn v2_signroom_rejects_reused_challenge_ids_across_participants() {
+    let issuer = new_key("signroom-v2-reused-challenge-issuer");
+    let participant = new_key("signroom-v2-reused-challenge-participant");
+    let content = b"Each SignRoom participant must use a distinct challenge";
+    let issuer_context = context("same-challenge-reused");
+    let participant_context = context("same-challenge-reused");
+
+    let first = MajikSignatureSessionV2::sign_file(
+        content,
+        &issuer,
+        &sign_options(issuer_context.clone(), None),
+    )
+    .unwrap();
+    let second = MajikSignatureSessionV2::sign_file(
+        content,
+        &participant,
+        &sign_options(
+            participant_context.clone(),
+            Some(EnvelopeInputV2::Json(Box::new(first.envelope))),
+        ),
+    )
+    .unwrap();
+
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let issuer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&issuer, &algorithms).unwrap();
+    let participant_trust =
+        MajikSignatureEmbedV2::expected_signer_from_key(&participant, &algorithms).unwrap();
+    let options = SessionFileVerifyOptionsV2 {
+        expected_session_contexts: HashMap::from([
+            (issuer_trust.signer_id.clone(), issuer_context),
+            (participant_trust.signer_id.clone(), participant_context),
+        ]),
+        expected_signer_public_keys: HashMap::from([
+            (issuer_trust.signer_id.clone(), issuer_trust),
+            (participant_trust.signer_id.clone(), participant_trust),
+        ]),
+        ..Default::default()
+    };
+
+    let rejected = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(second.mjksig),
+        &options,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected.results.iter().all(|result| !result.valid));
+    assert!(
+        rejected.reason.as_deref().unwrap_or_default().contains("distinct one-time challenge")
+    );
+}
+
