@@ -163,4 +163,23 @@ impl MajikSignature {
     pub fn from_v2_json(json: MajikSignatureV2JSON) -> R<MajikSignatureRecordV2> {
         MajikSignatureRecordV2::from_json(json)
     }
+
+    /// Derive the default V2 trusted-signer key set from a Majik Key.
+    ///
+    /// The returned key set is a trust input for verification; callers remain
+    /// responsible for deciding whether the fingerprint is trusted.
+    pub fn expected_signer_from_key(key: &MajikKey) -> R<ExpectedSignerV2> {
+        Self::V2.expected_signer_from_key(key)
+    }
+
+    /// Parse a versioned signature JSON string without guessing its protocol.
+    pub fn from_json_str(input: &str) -> R<MajikSignatureRecordInput> {
+        let value: Value = serde_json::from_str(input).map_err(|error| {
+            MajikSignatureError::serialization_with_cause(
+                "Signature payload is not valid JSON",
+                error,
+            )
+        })?;
+        Self::from_json_value(&value)
+    }
 }

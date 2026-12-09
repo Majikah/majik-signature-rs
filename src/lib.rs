@@ -31,6 +31,7 @@ pub mod signature_api;
 pub mod utils;
 
 // ── Version-neutral signature facade ─────────────────────────────────────────
+pub use crate::signature_api::MajikSignature;
 pub use crate::signature_api::MajikSignature as MajikSignatureFacade;
 pub use crate::signature_api::{ExpectedSignerInput, MajikSignatureRecordInput, VerificationOutput};
 
@@ -38,7 +39,9 @@ pub use crate::signature_api::{ExpectedSignerInput, MajikSignatureRecordInput, V
 pub use crate::utils::*;
 
 // ── Main class ──────────────────────────────────────────────────────────────
-pub use crate::protocol::v1::signature::*;
+pub use crate::protocol::v1::handler::MajikSignatureV1;
+pub use crate::protocol::v1::signature::{KeyOrPublicKeys, MajikSignatureRecordV1, SignatureLike};
+pub use crate::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
 
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;
