@@ -35,6 +35,7 @@ directions whenever possible:
 | `mjksmap.test.ts`, `mjksmap-hardening.test.ts` | `tests/mjksmap_hardening.rs`, `tests/embed.rs` | V1 logical manifest, CBOR container, path normalization and malformed-input hardening covered |
 | `streaming-hash.test.ts`, `streaming-stress.test.ts` | `tests/streaming.rs` | Reader parity plus Rust-specific bounded-memory, cancellation, length and read-error tests |
 | `signroom-session.test.ts` | `tests/signroom.rs` | V1 session-context, detached sidecar and TSA trust tests covered |
+| `signroom-session-v2.test.ts` | `core/session_context.rs`, `protocol/v2/session.rs` | V2 algorithm-agile context hash and raw-content sign/verify binding covered; full V2 multi-participant file orchestration, TSA and revision workflow remain outstanding |
 | `mjksig-file-handler.test.ts`, `office-hardening.test.ts` | `tests/embed.rs`, `tests/ts_interop.rs` | Supported V1 file handlers and cross-language file fixtures covered |
 | CLI tests | `tests/cli.rs` | Rust CLI-native end-to-end coverage |
 | Locale / whitespace parity | `tests/collate.rs` | Rust collation behavior is tested independently |
@@ -59,7 +60,9 @@ existing V1 tests:
   envelope binding.
 - `signroom-session-v2.test.ts`: V2 authoritative session context, per-signer
   algorithm profiles, one-time challenge enforcement and V2 file-version
-  commitments.
+  commitments. The V2 context hash and single-record raw-content binding are
+  implemented; multi-participant file orchestration, trusted TSA workflow,
+  challenge lifecycle enforcement and V2 revision-chain integration remain.
 - `protocol-compatibility-hardening.test.ts`: V2 issuer policy and
   cross-generation append/migration behavior beyond the current signature
   record layer.
