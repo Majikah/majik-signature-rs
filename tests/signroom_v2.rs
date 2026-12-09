@@ -29,7 +29,7 @@ fn sign_options(
         algorithms: Some(DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect()),
         hash_algorithm: None,
         content_type: Some("text/plain".into()),
-        timestamp: Some("2026-12-09T04:00:00Z".into()),
+        timestamp: Some("2026-12-09T04:00:00.000Z".into()),
         mime_type: Some("text/plain".into()),
         valid_until: None,
         policy: None,
