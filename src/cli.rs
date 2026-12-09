@@ -237,7 +237,6 @@ pub fn run() {
     };
     std::process::exit(code);
 }
-//! Port of `cli.ts` — the `mjksig` command-line tool (`cargo install majik-signature --features cli`).
 
 use clap::{Args, Parser, Subcommand};
 use majik_signature::cli_core::*;
