@@ -134,9 +134,8 @@ fn read_declared_entry<Rd: Read>(reader: &mut Rd, declared_size: u64) -> MajikSi
         if next > capacity {
             return Err(MajikSignatureError::new("ZIP entry expands beyond its declared size"));
         }
-        data.try_reserve(count).map_err(|error| {
-            MajikSignatureError::new(format!("Unable to grow ZIP entry buffer: {error}"))
-        })?;
+        data.try_reserve(count)
+            .map_err(|error| MajikSignatureError::new(format!("Unable to grow ZIP entry buffer: {error}")))?;
         data.extend_from_slice(&chunk[..count]);
     }
     if data.len() != capacity {
