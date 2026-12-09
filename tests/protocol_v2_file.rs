@@ -7,11 +7,13 @@ use std::io::Cursor;
 use common::new_key;
 use majik_signature::core::hash::streaming::config::MIN_HASH_CHUNK_SIZE;
 use majik_signature::core::hash::streaming::types::{StreamingHashOptions, StreamingHashProgress};
-use majik_signature::{create_mjks_map_entry_v2_from_reader, MajikSignatureEnvelopeV2, MajikSignatureRecordV2};
 use majik_signature::protocol::v2::{
     EnvelopeInputV2, MajikSignatureEmbedV2, SignFileV2Options, VerificationKeySourceV2, VerifyFileV2Options,
 };
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
+use majik_signature::{
+    create_mjks_map_entry_v2_from_reader, MajikSignatureEnvelopeV2, MajikSignatureRecordV2,
+};
 
 #[test]
 fn v2_embedded_and_detached_file_workflows_round_trip() {

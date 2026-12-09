@@ -15,6 +15,6 @@ pub use migration::{
 };
 pub use mjksmap::{
     create_majik_signature_map_entry_v2, create_majik_signature_map_entry_v2_from_reader,
-    create_majik_signature_map_v2, create_mjks_map_entry_v1,
-    create_mjks_map_entry_v2, create_mjks_map_entry_v2_from_reader, create_mjks_map_v1, create_mjks_map_v2,
+    create_majik_signature_map_v2, create_mjks_map_entry_v1, create_mjks_map_entry_v2,
+    create_mjks_map_entry_v2_from_reader, create_mjks_map_v1, create_mjks_map_v2,
 };
