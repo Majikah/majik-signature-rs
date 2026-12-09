@@ -7,6 +7,8 @@ use std::sync::atomic::AtomicBool;
 
 use common::new_key;
 use jiff::Timestamp;
+use majik_signature::core::hash::streaming::StreamingHashOptions;
+use majik_signature::core::hash::HashAlgorithmId;
 use majik_signature::protocol::protocol_handler::{
     ProtocolHandler, ProtocolSignStreamInput, ProtocolVerifyStreamInput,
 };
@@ -14,8 +16,6 @@ use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1
 use majik_signature::protocol::v2::handler::MajikSignatureV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{ExpectedSignerV2, SignOptionsV2};
-use majik_signature::core::hash::streaming::StreamingHashOptions;
-use majik_signature::core::hash::HashAlgorithmId;
 use majik_signature::{
     ExpectedSignerInput, MajikSignature, MajikSignatureRecordInput, VerificationOutput,
     DEFAULT_SIGNATURE_ALGORITHMS,
