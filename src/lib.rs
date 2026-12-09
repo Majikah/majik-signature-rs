@@ -16,12 +16,12 @@ pub mod core;
 /// Explicitly opt-in experimental APIs, kept outside the stable core namespace.
 pub mod experimental;
 
+/// Explicit V1/V2 signature protocol surfaces and shared operation contracts.
+pub mod protocol;
 /// Stable V2-first, version-dispatching signature facade. The module name is
 /// intentionally distinct from the crate name for integration-test imports.
 #[path = "majik_signature.rs"]
 pub mod signature_api;
-/// Explicit V1/V2 signature protocol surfaces and shared operation contracts.
-pub mod protocol;
 /// Developer-facing artifact inspection, migration, and manifest construction utilities.
 pub mod utils;
 
