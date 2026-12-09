@@ -84,8 +84,9 @@ pub use crate::protocol::v1::mjksmap::MajikSignatureMap;
 
 // ── Protocol contracts ─────────────────────────────────────────────────────
 pub use crate::protocol::{
-    EnvelopeHandler, ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput, ProtocolSignStreamInput,
-    ProtocolVerifyInput, ProtocolVerifyStreamInput, ProtocolVersion, SignatureProtocolVersion,
+    EnvelopeHandler, ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput,
+    ProtocolSignStreamInput, ProtocolVerifyInput, ProtocolVerifyStreamInput, ProtocolVersion,
+    SignatureProtocolVersion,
 };
 
 // ── Low-level utilities (opt-in) ────────────────────────────────────────────
