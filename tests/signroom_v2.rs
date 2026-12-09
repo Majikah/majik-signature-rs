@@ -300,8 +300,7 @@ fn v2_signroom_rejects_a_latest_revision_without_its_creator_signature() {
             .unwrap();
 
     let first_version = signed.envelope.file_versions.as_ref().unwrap()[0].clone();
-    let previous_hash =
-        MajikSignatureEnvelopeV2::hash_file_version_entry(&first_version, None).unwrap();
+    let previous_hash = MajikSignatureEnvelopeV2::hash_file_version_entry(&first_version, None).unwrap();
     let mut envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope).unwrap();
     envelope = envelope
         .with_file_version(FileVersionV2Input {
