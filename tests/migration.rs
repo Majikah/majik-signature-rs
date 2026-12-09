@@ -84,9 +84,7 @@ fn migration_preserves_v1_signature_payload_and_verification() {
         migrated_verification.reason
     );
 
-    let tampered = migrated
-        .verify(b"tampered historical payload", &expected_signer(&key), None)
-        .unwrap();
+    let tampered = migrated.verify(b"tampered historical payload", &expected_signer(&key), None).unwrap();
     assert!(!tampered.valid, "migration must not make changed content verify");
 }
 
@@ -95,9 +93,7 @@ fn migration_preserves_signed_envelope_and_nested_mjksmap_records() {
     let key = new_key("migration-containers");
     let content = b"signed V1 content inside migrated containers";
     let signature = MajikSignatureV1::sign(content, &key, None).unwrap();
-    let legacy_envelope = MajikSignatureEnvelopeV1::empty()
-        .with_signature(signature.to_json())
-        .unwrap();
+    let legacy_envelope = MajikSignatureEnvelopeV1::empty().with_signature(signature.to_json()).unwrap();
 
     let migrated_envelope = migrate_envelope_v1_to_v2(&legacy_envelope.to_json()).unwrap();
     assert_eq!(migrated_envelope.to_json().version, 2);
@@ -114,10 +110,7 @@ fn migration_preserves_signed_envelope_and_nested_mjksmap_records() {
     assert_eq!(parsed_mjksig.signatures().len(), 1);
     assert_eq!(parsed_mjksig.signatures()[0].to_json().payload_version, 1);
     assert!(
-        parsed_mjksig.signatures()[0]
-            .verify(content, &expected_signer(&key), None)
-            .unwrap()
-            .valid,
+        parsed_mjksig.signatures()[0].verify(content, &expected_signer(&key), None).unwrap().valid,
         "migrated .mjksig must preserve its signed V1 payload"
     );
 
@@ -149,21 +142,15 @@ fn legacy_json_container_reencoding_preserves_logical_v1_models() {
     let key = new_key("migration-json-reencode");
     let content = b"legacy JSON container payload";
     let signature = MajikSignatureV1::sign(content, &key, None).unwrap();
-    let envelope = MajikSignatureEnvelopeV1::empty()
-        .with_signature(signature.to_json())
-        .unwrap();
+    let envelope = MajikSignatureEnvelopeV1::empty().with_signature(signature.to_json()).unwrap();
 
-    let legacy_signature_bytes = legacy_container(
-        &MJKSIG_MAGIC,
-        MJKSIG_JSON_VERSION,
-        envelope.to_json_string().as_bytes(),
-    );
+    let legacy_signature_bytes =
+        legacy_container(&MJKSIG_MAGIC, MJKSIG_JSON_VERSION, envelope.to_json_string().as_bytes());
     let reencoded_signature = reencode_mjksig_to_cbor(&legacy_signature_bytes).unwrap();
     assert_eq!(reencoded_signature.source_container_version, MJKSIG_JSON_VERSION);
     assert_eq!(reencoded_signature.logical_schema_version, 1);
     assert_eq!(reencoded_signature.bytes[MJKSIG_MAGIC_LEN], 2);
-    let decoded_signature =
-        MajikSignatureEnvelopeV1::from_mjksig(&reencoded_signature.bytes).unwrap();
+    let decoded_signature = MajikSignatureEnvelopeV1::from_mjksig(&reencoded_signature.bytes).unwrap();
     assert_eq!(decoded_signature.to_json(), envelope.to_json());
     assert_eq!(decoded_signature.signatures()[0], envelope.signatures()[0]);
 
@@ -182,10 +169,7 @@ fn legacy_json_container_reencoding_preserves_logical_v1_models() {
     assert_eq!(reencoded_map.source_container_version, MJKSMAP_JSON_VERSION);
     assert_eq!(reencoded_map.logical_schema_version, 1);
     assert_eq!(reencoded_map.bytes[MJKSMAP_MAGIC_LEN], 2);
-    assert_eq!(
-        MajikSignatureMapV1::from_mjksmap(&reencoded_map.bytes).unwrap().to_json(),
-        map.to_json()
-    );
+    assert_eq!(MajikSignatureMapV1::from_mjksmap(&reencoded_map.bytes).unwrap().to_json(), map.to_json());
 
     assert!(reencoded_signature.bytes.len() > MJKSIG_HEADER_LEN);
     assert!(reencoded_map.bytes.len() > MJKSMAP_HEADER_LEN);
@@ -204,8 +188,7 @@ fn migration_rejects_malformed_truncated_and_unsupported_containers() {
     let unsupported_map = legacy_container(&MJKSMAP_MAGIC, 99, b"{}");
     assert!(migrate_mjksmap_v1_to_v2(&unsupported_map).is_err());
 
-    let malformed_signature_json =
-        legacy_container(&MJKSIG_MAGIC, MJKSIG_JSON_VERSION, b"{not-json");
+    let malformed_signature_json = legacy_container(&MJKSIG_MAGIC, MJKSIG_JSON_VERSION, b"{not-json");
     assert!(migrate_mjksig_v1_to_v2(&malformed_signature_json).is_err());
     let malformed_map_json = legacy_container(&MJKSMAP_MAGIC, MJKSMAP_JSON_VERSION, b"{not-json");
     assert!(migrate_mjksmap_v1_to_v2(&malformed_map_json).is_err());
