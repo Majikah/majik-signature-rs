@@ -156,14 +156,17 @@ pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
     out.try_reserve_exact(archive.len())
         .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry names: {error}")))?;
     let mut seen = HashSet::new();
-    seen.try_reserve(archive.len())
-        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}")))?;
+    seen.try_reserve(archive.len()).map_err(|error| {
+        MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}"))
+    })?;
     let mut archive = archive;
     for i in 0..archive.len() {
         let file = archive.by_index_raw(i).map_err(zip_err)?;
         let name = decode_name(file.name_raw());
         if !seen.insert(name.clone()) {
-            return Err(MajikSignatureError::new(format!("ZIP archive contains duplicate entry name: {name}")));
+            return Err(MajikSignatureError::new(format!(
+                "ZIP archive contains duplicate entry name: {name}"
+            )));
         }
         out.push(name);
     }
@@ -196,7 +199,9 @@ pub fn unzip_filtered(
             (decode_name(file.name_raw()), file.size())
         };
         if !seen.insert(name.clone()) {
-            return Err(MajikSignatureError::new(format!("ZIP archive contains duplicate entry name: {name}")));
+            return Err(MajikSignatureError::new(format!(
+                "ZIP archive contains duplicate entry name: {name}"
+            )));
         }
         if !want(&name, size) {
             continue;
@@ -457,12 +462,7 @@ mod adversarial_directory_tests {
     }
 
     fn read_u32(bytes: &[u8], offset: usize) -> usize {
-        u32::from_le_bytes([
-            bytes[offset],
-            bytes[offset + 1],
-            bytes[offset + 2],
-            bytes[offset + 3],
-        ]) as usize
+        u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as usize
     }
 
     fn two_entry_archive() -> Vec<u8> {
