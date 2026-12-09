@@ -89,7 +89,7 @@ impl MajikSignature {
     }
 
     /// Sign a reader with the current V2 protocol without materializing the full content.
-    pub fn sign_stream<Rd: Read + ?Sized>(
+    pub fn sign_stream<Rd: Read>(
         reader: &mut Rd,
         key: &MajikKey,
         options: Option<&SignOptionsV2>,
@@ -177,7 +177,7 @@ impl MajikSignature {
     ) -> R<VerificationOutput> {
         match (signature, expected_signer) {
             (MajikSignatureRecordInput::V1(record), ExpectedSignerInput::V1(keys)) => {
-                MajikSignatureV1Record::verify_reader_with_options(&mut reader, record, keys, now, streaming)
+                MajikSignatureV1Record::verify_reader_with_options(reader, record, keys, now, streaming)
                     .map(VerificationOutput::V1)
             }
             (MajikSignatureRecordInput::V2(record), ExpectedSignerInput::V2(keys)) => {
