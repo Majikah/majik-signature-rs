@@ -677,7 +677,7 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     assert_eq!(detached_seal["command"], "seal");
     assert_eq!(detached_seal["ok"], true);
     assert_eq!(detached_seal["schemaVersion"], 2);
-    assert_eq!(detached_seal["sealedBy"].as_str().is_some(), true);
+    assert!(detached_seal["sealedBy"].as_str().is_some());
     assert!(detached_seal["sealHash"]["hash"].as_str().is_some());
 
     let (code, stdout, stderr) = mjksig(&["inspect", &sidecar, "--json"]);
