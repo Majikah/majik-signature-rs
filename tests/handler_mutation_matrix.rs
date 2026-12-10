@@ -85,10 +85,13 @@ fn mp3_grow_id3_tag_by_four(bytes: &[u8]) -> Vec<u8> {
     output
 }
 
-fn odf_package() -> Vec<u8> {
+fn office_package() -> Vec<u8> {
     let mut entries = ZipEntries::new();
-    entries.set("mimetype".into(), b"application/vnd.oasis.opendocument.text".to_vec());
-    entries.set("content.xml".into(), b"<office:document-content/>".to_vec());
+    entries.set("[Content_Types].xml".into(), b"<Types/>".to_vec());
+    entries.set(
+        "word/document.xml".into(),
+        b"<w:document>Amount due: 100</w:document>".to_vec(),
+    );
     zip_stored(&entries).unwrap()
 }
 
@@ -257,11 +260,14 @@ fn mp3_handler_rejects_id3_flags_and_tag_padding_mutations() {
 #[test]
 fn office_handler_rejects_trailing_bytes_and_generic_signed_file_mutations() {
     let handler = OfficeHandler;
-    let source = odf_package();
+    let source = office_package();
 
     assert_embedded_attack_rejected(&handler, &source, "append one byte", |signed| append(&signed, 1, 0x41));
     assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| {
         append(&signed, 100, 0x41)
+    });
+    assert_embedded_attack_rejected(&handler, &source, "append five bytes", |signed| {
+        append(&signed, 5, 0x41)
     });
     assert_embedded_attack_rejected(&handler, &source, "prepend one byte", |signed| prepend(&signed, b"A"));
 }
