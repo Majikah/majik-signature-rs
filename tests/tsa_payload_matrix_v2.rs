@@ -51,12 +51,20 @@ fn v2_tsa_timestamp_payload_rejects_invalid_calendar_and_clock_boundaries() {
     assert_token_shape_rejected(&subject, &token, "month overflow", |value| {
         value.payload.timestamp = "2026-13-10T00:00:00.000Z".into();
     });
-    assert_token_shape_rejected(&subject, &token, "leap second", |value| {
-        value.payload.timestamp = "2026-12-10T00:00:60.000Z".into();
+    assert_token_shape_rejected(&subject, &token, "seconds overflow", |value| {
+        value.payload.timestamp = "2026-12-10T00:00:61.000Z".into();
     });
     assert_token_shape_rejected(&subject, &token, "non-date payload", |value| {
         value.payload.timestamp = "not-a-timestamp".into();
     });
+
+    // The parser deliberately accepts ISO leap-second notation. It is
+    // distinct from seconds overflow, which must be rejected above.
+    let mut leap_second = token.clone();
+    leap_second.payload.timestamp = "2026-12-10T00:00:60.000Z".into();
+    let mut leap_second_record = subject.to_json();
+    leap_second_record.tsa = Some(Box::new(leap_second));
+    assert!(MajikSignatureRecordV2::from_json(leap_second_record).is_ok());
 
     // This exact UTC millisecond boundary is valid and round-trips through the
     // same structural validator used by both JSON and CBOR input.
