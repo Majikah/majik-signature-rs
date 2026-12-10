@@ -435,7 +435,6 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     assert_eq!(error.field(), Some("tsa"));
 }
 
-
 #[test]
 fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
     use base64::engine::general_purpose::STANDARD as B64;
@@ -443,8 +442,7 @@ fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
     use majik_signature::protocol::v1::types::TsaDigestScope;
     use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
 
-    const TSA_MNEMONIC: &str =
-        "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    const TSA_MNEMONIC: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
     let signer_key = create_key();
     let tsa_key = MajikKey::create(
         TSA_MNEMONIC,
@@ -455,9 +453,12 @@ fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
     .unwrap();
     assert_ne!(signer_key.fingerprint(), tsa_key.fingerprint());
 
-    let subject =
-        MajikSignatureRecordV2::sign(b"TSA nonce uniqueness and nested attestation limits", &signer_key, None)
-            .unwrap();
+    let subject = MajikSignatureRecordV2::sign(
+        b"TSA nonce uniqueness and nested attestation limits",
+        &signer_key,
+        None,
+    )
+    .unwrap();
     let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
     let identity = TsaIdentityV2 {
         id: "tsa-nonce-uniqueness".into(),
@@ -471,8 +472,8 @@ fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
     assert_eq!(B64.decode(&first.payload.nonce).unwrap().len(), 32);
     assert_eq!(B64.decode(&second.payload.nonce).unwrap().len(), 32);
 
-    let trust =
-        ExpectedSignerV2::from_majik_key(&tsa_key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();
+    let trust = ExpectedSignerV2::from_majik_key(&tsa_key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string))
+        .unwrap();
     let attested = subject.with_tsa(first.clone(), Some(&trust)).unwrap();
     let replacement = attested.with_tsa(second, Some(&trust)).unwrap_err();
     assert!(replacement.to_string().contains("already attached"));
