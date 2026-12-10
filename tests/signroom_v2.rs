@@ -122,7 +122,7 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     assert!(verified.tsa_results.iter().all(|entry| !entry.present && entry.valid));
 
     let mut reused_challenge = options.clone();
-    reused_challenge.expected_session_contexts.insert(participant_signer_id, issuer_context.clone());
+    reused_challenge.expected_session_contexts.insert(participant_signer_id.clone(), issuer_context.clone());
     let rejected = MajikSignatureSessionV2::verify_file(
         content,
         &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
@@ -131,6 +131,45 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     .unwrap();
     assert!(!rejected.valid);
     assert!(rejected.reason.as_deref().unwrap_or_default().contains("distinct one-time challenge"));
+
+    let mut wrong_session = options.clone();
+    let mut context_with_wrong_session = participant_context.clone();
+    context_with_wrong_session.session_id = "another-session".into();
+    wrong_session.expected_session_contexts.insert(participant_signer_id.clone(), context_with_wrong_session);
+    let rejected = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
+        &wrong_session,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected.reason.as_deref().unwrap_or_default().contains("same SignRoom session"));
+
+    let mut wrong_policy = options.clone();
+    let mut context_with_wrong_policy = participant_context.clone();
+    context_with_wrong_policy.policy_hash = "different-policy-commitment".into();
+    wrong_policy.expected_session_contexts.insert(participant_signer_id.clone(), context_with_wrong_policy);
+    let rejected = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
+        &wrong_policy,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected.reason.as_deref().unwrap_or_default().contains("same immutable session policy"));
+
+    let mut wrong_challenge = options.clone();
+    let mut context_with_wrong_challenge = participant_context.clone();
+    context_with_wrong_challenge.challenge_id = "a-different-challenge".into();
+    wrong_challenge.expected_session_contexts.insert(participant_signer_id, context_with_wrong_challenge);
+    let rejected = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
+        &wrong_challenge,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected.reason.as_deref().unwrap_or_default().contains("authoritative session, challenge, and policy"));
 
     let tampered = b"Immutable SignRoom V2 session document tampered";
     let rejected_content =
@@ -193,7 +232,7 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
         ..Default::default()
     };
     let verified =
-        MajikSignatureSessionV2::verify_file(content, &EnvelopeInputV2::Mjksig(sidecar), &verify_options)
+        MajikSignatureSessionV2::verify_file(content, &EnvelopeInputV2::Mjksig(sidecar.clone()), &verify_options)
             .unwrap();
 
     assert!(verified.valid, "{:?}", verified.reason);
@@ -201,6 +240,20 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     assert!(verified.tsa_results[0].present);
     assert!(verified.tsa_results[0].valid);
     assert!(verified.tsa_results[0].trusted);
+
+    let wrong_tsa_key = new_key("signroom-v2-untrusted-tsa-authority");
+    let wrong_tsa_trust = MajikSignatureEmbedV2::expected_signer_from_key(&wrong_tsa_key, &algorithms).unwrap();
+    let mut wrong_tsa_options = verify_options.clone();
+    wrong_tsa_options.trusted_tsa_public_keys = Some(wrong_tsa_trust);
+    let rejected = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(sidecar),
+        &wrong_tsa_options,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected.tsa_results[0].valid);
+    assert!(!rejected.tsa_results[0].trusted);
 }
 
 #[test]
