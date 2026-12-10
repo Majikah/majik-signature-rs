@@ -606,7 +606,6 @@ fn v2_cli_map_verification_reports_unexpected_and_missing_files() {
     assert_eq!(status_for("removed.txt"), Some("not_in_map"));
 }
 
-
 #[test]
 fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     let dir = tempdir("cli_complete_mode_schemas");
@@ -639,8 +638,7 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
 
     // Detached V2 schema, with source bytes left untouched.
     std::fs::write(&input, original).unwrap();
-    let (code, stdout, stderr) =
-        mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
+    let (code, stdout, stderr) = mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
     assert_eq!(code, 0, "V2 detached sign failed: {stdout} {stderr}");
     let detached: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(detached["command"], "sign");
@@ -651,8 +649,7 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     assert_eq!(std::fs::read(&input).unwrap(), original);
 
     let sidecar = format!("{input_path}.mjksig");
-    let (code, stdout, stderr) =
-        mjksig(&["verify", input_path, "--v2", "--detached", &sidecar, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v2", "--detached", &sidecar, "--json"]);
     assert_eq!(code, 0, "V2 detached verify failed: {stdout} {stderr}");
     let detached_verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(detached_verified["command"], "verify");
@@ -685,7 +682,16 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
             "--tsa-token requires single-file --detached signing for v2",
         ),
         (
-            &["sign", "input.txt", "-k", "key.json", "--allow-key", "allowed.json", "--cosign", "map.mjksmap"],
+            &[
+                "sign",
+                "input.txt",
+                "-k",
+                "key.json",
+                "--allow-key",
+                "allowed.json",
+                "--cosign",
+                "map.mjksmap",
+            ],
             "--allow-key cannot be used with --cosign.",
         ),
         (
