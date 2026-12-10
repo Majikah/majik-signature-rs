@@ -4,25 +4,10 @@ This file tracks the TypeScript SDK and its Rust port:
 - TypeScript: https://github.com/Majikah/majik-signature
 - Rust: https://github.com/Majikah/majik-signature-rs
 
-**Snapshot:** 10 December 2026. PR-head commit
-`cc53949e8e3345faa811a3577a3d1a089c77ee83` passed all three jobs in
-[CI run #568](https://github.com/Majikah/majik-signature-rs/actions/runs/48472423404):
-Rust fmt/Clippy/workspace tests/docs, Windows CLI path containment, and
-bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. This run includes
-the new `tests/whitespace_parity.rs` integration cases for MJKSMAP path and
-SignRoom identifier trimming. The Falcon tests prove Noble-generated
-Falcon-512/1024 padded Round 3 signatures verify in Rust and Rust-generated
-signatures verify in Noble/TypeScript using the same TypeScript key material.
-Registry limits now match TypeScript (32 algorithms, 64-character IDs), and
-the Rust registry exposes 18 supported signature algorithms including
-Falcon-512/1024. This is not a claim of complete TypeScript assertion parity.
-The workflow currently pins TypeScript commit
-`d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d`, the head of open Draft TypeScript
-[PR #19](https://github.com/Majikah/majik-signature/pull/19); merge #19 and
-repin to its exact merged commit before merging Rust PR #17. TypeScript
-[PR #18](https://github.com/Majikah/majik-signature/pull/18) is closed without
-merging and superseded by the padded Falcon Round 3 compatibility change.
-PR #19's current TypeScript CI is green, but the PR is still Draft and needs review/merge. Documentation-only updates made after the passing Rust run must also pass fresh Rust PR-head CI.
+**Snapshot:** 10 December 2026. PR #17 remains Draft and Stage 1 parity is not yet complete. The TypeScript workflow pin is the exact merged TypeScript PR #19 commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; TypeScript PR #18 is closed without merging. On Rust PR-head CI run [#603](https://github.com/Majikah/majik-signature-rs/actions/runs/48488920126), Windows path containment and both CLI interoperability directions passed; the main Rust job stopped at formatting before Clippy/tests/docs. The current update fixes that formatting failure and extends seeded cross-language fixtures to ML-DSA-87 plus reciprocal Noble verification for all fifteen ML-DSA/SLH-DSA parameter sets. A fresh full CI run is required.
+
+This audit distinguishes seeded cross-language interoperability fixtures from independent standards known-answer tests. The fixture generator is executed against the exact TypeScript 2.0.1 commit pinned by CI; it is not a floating-main test.
+
 ## What parity means
 
 Parity is behavioral: the same protocol inputs, canonical bytes, cryptographic rules,
@@ -58,7 +43,7 @@ Rust test filename alone does not count as parity.
 | majik-signature-envelope-v2.test.ts | src/protocol/v2/envelope.rs, tests/protocol_v2_runtime.rs, tests/envelope_policy_v2.rs, tests/envelope_v2_parity.rs | Substantial targeted coverage: issuer-first policy signing, policy-hash commitment/tamper rejection, allowlisted participants and algorithm subsets, trusted-key-profile mismatch, V1 seal/revision-link preservation across V2 migration, V2 policy-v0 seal-preimage compatibility through JSON/CBOR, selected hash algorithms for allowlist/revision-entry/revision-chain/seal commitments, and canonical algorithm-union derivation; append authorization, chain anchors, detached sidecars, exhaustive policy/version combinations, and broader shared V2 CBOR fixtures remain |
 | majik-signature-v2-file.test.ts | src/protocol/v2/embed.rs, tests/protocol_v2_runtime.rs, tests/cli.rs, tests/ts_v2_cli_interop.rs, tests/office_hardening.rs | Partial-to-substantial: V2 embedded/detached signing and verification, sidecar overwrite/tamper behavior, and bidirectional CLI interoperability are covered; all per-handler MIME/malformed-input cases, complete sidecar failure vectors, and the full multi-signer matrix remain |
 | majik-signature-v2-tsa.test.ts | src/protocol/v2/signature.rs, tests/protocol_v2.rs, tests/signroom_v2.rs, tests/migration.rs, tests/ts_v2_cli_interop.rs | Substantial targeted coverage: content/signature scopes, independently selected subject/request/token digest algorithms, trusted pinning, tamper rejection, CBOR round trip, canonical 32-byte nonce validation, malformed/short/noncanonical nonce rejection, timestamp validation, token-ID bounds, TSA identity binding, and V1 TSA migration preserving the original V1 canonical payload/nested signature bytes with trusted verification after CBOR; nonce uniqueness, timestamp boundaries, malformed token payload, and nested-TSA combinations remain |
-| majik-signature-v2.test.ts | tests/protocol_v2.rs, tests/protocol_v2_runtime.rs, tests/v2_streaming.rs | Partial-to-substantial: default hybrid profile, trusted-key verification, tamper rejection, all five V2 reader-sign/verify hash choices, and targeted Falcon-512/1024 padded Round 3 registration and signing/verification are covered; broader serialization/migration vectors and ML-DSA/SLH-DSA KATs remain |
+| majik-signature-v2.test.ts | tests/protocol_v2.rs, tests/protocol_v2_runtime.rs, tests/v2_streaming.rs, tests/ts_v2_cli_interop.rs | Partial-to-substantial: default hybrid profile, trusted-key verification, tamper rejection, all five V2 reader-sign/verify hash choices, targeted Falcon-512/1024 padded Round 3 tests, and seeded bidirectional ML-DSA/SLH-DSA primitive interoperability across all 15 supported parameter sets are covered; independent standards KATs and broader serialization/migration vectors remain |
 | majik-signature.test.ts | tests/ts_core.rs, tests/embed.rs, tests/signroom.rs, tests/ts_interop.rs | Partial-to-substantial V1 coverage: basic signing, verification, expiry, TSA, multisig, file embedding, detached envelopes, and some revisions are covered; the full assertion and fixture matrix is not one-to-one |
 | mjksig-cli.test.ts | tests/cli.rs, src/cli_core/operations.rs, src/cli_core/operations_v2.rs, tests/ts_v2_cli_interop.rs, .github/workflows/ci.yml | Substantial workflow and targeted parser coverage: V1/V2 and repeated hybrid algorithm selection, hash selection, detached/map signing, allowlisted map creation/co-signing, ZIP bundle contents, `can-sign`, batch continue-on-error with structured `{ path, error }` failures, missing-key and incompatible-option usage errors, nested-output rejection, and bidirectional V2 CLI interoperability with Falcon-512/1024 padded Round 3 artifacts verified in both directions; complete per-command JSON schemas, interruption/atomic-output behavior, and remaining TSA/diagnostic combinations remain |
 | mjksig-detached.test.ts | tests/embed.rs, tests/streaming.rs, tests/cbor.rs | Partial: detached signing, verification, sidecars, maps, expiry/order and revision behavior have representative coverage; the full fixture and failure matrix remains |
@@ -66,10 +51,10 @@ Rust test filename alone does not count as parity.
 | mjksmap-hardening.test.ts | tests/mjksmap_hardening.rs, tests/mjksmap_logical_v2.rs | Substantial: path traversal/control/length, normalization collisions, V1 path matching/tampering/relocation/not-found, immutable V1 upsert/removal, digest and metadata validation, count, V2 root-hash tampering, pre-hash JSON normalization, container framing, CBOR and JSON bounds are tested; remaining batch and malformed archive/builder cases remain |
 | mjksmap-v2.test.ts | src/protocol/v2/mjksmap.rs, tests/mjksmap_logical_v2.rs, tests/protocol_v2_runtime.rs, tests/migration.rs, tests/migration_latest.rs, tests/inspection.rs, tests/mjksmap_builder_v2.rs | Substantial logical/reader coverage: typed hashes, normalized lookup, immutable replacement/removal, duplicate normalized JSON paths, algorithm-aware hash lookup, content resolution, root commitment tampering and hashless-input normalization, CBOR framing/round trip, V1 logical migration, structural inspection, and buffered/reader builder content/MIME/path/signer/length/cancellation checks; broader TypeScript builder, batch, and failure fixtures remain |
 | mjksmap.test.ts | tests/mjksmap_hardening.rs, tests/embed.rs, tests/cli.rs | Substantial targeted logical coverage: immutable upsert/removal, Windows path normalization, path lookup, content-hash lookup, path_match/path_tampered/relocated/not_found outcomes, batch sign/verify, and original-map immutability; real fixture-corpus parity, require-all-present/authorized-key failures, and map batch continue-on-error cases remain |
-| office-hardening.test.ts | src/core/embed/zipio.rs, src/core/embed/handlers/office.rs, tests/embed.rs, tests/office_hardening.rs | Partial-to-substantial: ZIP unit tests cover duplicate names with matching headers, local/central name disagreement, reused local offsets, declared-size mismatches, expansion accounting, compressed-input and entry-count limits; Office integration tests cover canonical round trips, generic-ZIP rejection, duplicate package names, oversized entries, and trailing bytes. Path traversal, unsupported compression, CRC mismatch, overlapping data, and realistic expansion-bomb fixtures remain |
+| office-hardening.test.ts | src/core/embed/zipio.rs, src/core/embed/handlers/office.rs, tests/embed.rs, tests/office_hardening.rs | Targeted adversarial Office ZIP coverage includes duplicate names, local/central name disagreement, reused local offsets/overlap, declared-size disagreement, unsupported compression, CRC mismatch, compressed-input/entry-count/expansion limits, a high-ratio DEFLATE expansion bomb, and traversal-named entries remaining virtual during in-memory round trips. A complete per-handler/MIME and malformed-mutation matrix remains open |
 | protocol-compatibility-hardening.test.ts | tests/cbor.rs, tests/ts_interop.rs, V1/V2 protocol handlers | Partial: selected V1 and TypeScript wire compatibility is tested; issuer policy, append authorization, and complete cross-generation migrations remain |
 | security-adversarial.test.ts | src/core/security/untrusted_input.rs, tests/cbor.rs, tests/mjksmap_hardening.rs, tests/security_hardening.rs | Partial with language-specific exclusions: malformed JSON/CBOR shape and bounded-parser cases map to Rust; JS getters, proxies, inherited properties, and sparse arrays cannot exist in parsed serde values and must not be imitated |
-| signature-algorithms.test.ts | src/core/signature/algorithms.rs, src/core/signature/handler.rs, tests/protocol_v2.rs, tests/signature_registry.rs, tests/falcon_round3.rs, tests/ts_v2_cli_interop.rs | Substantial registry/primitive coverage: canonical sorted listing, duplicate/empty/oversized/unknown selections, exact sizes for all 18 registered algorithms, TypeScript-matched 32-algorithm/64-character limits, FN-DSA and non-signature KEM/hash rejection, padded Falcon Round 3 sign/verify/tamper tests for both parameter sets, bidirectional Noble↔Rust signature interoperability, and an RFC 8032 Ed25519 KAT; shared ML-DSA/SLH-DSA KATs remain |
+| signature-algorithms.test.ts | src/core/signature/algorithms.rs, src/core/signature/handler.rs, tests/protocol_v2.rs, tests/signature_registry.rs, tests/falcon_round3.rs, tests/ts_v2_cli_interop.rs, scripts/generate-ts-v2-interop.mjs, scripts/verify-rust-v2-interop.mjs | Substantial registry/primitive coverage: canonical sorted listing, duplicate/empty/oversized/unknown selections, exact sizes for all 18 registered algorithms, TypeScript-matched 32-algorithm/64-character limits, FN-DSA and non-signature KEM/hash rejection, padded Falcon Round 3 sign/verify/tamper tests, RFC 8032 Ed25519 KAT, and seeded bidirectional Noble↔Rust interoperability for ML-DSA-44/65/87 plus all twelve SLH-DSA parameter sets. Independent FIPS 204/205 standards KATs and broader wire/migration vectors remain |
 | signature-validator.test.ts | src/core/signature/validator.rs, src/protocol/v1/validator.rs, tests/ts_core.rs, tests/protocol_v2.rs, tests/signature_registry.rs | Substantial primitive coverage: all 18 registry sizes are checked for public/private/signature material in raw and canonical-Base64 forms; malformed/noncanonical Base64, key-versus-signature errors, owned raw-byte copies, zeroizing private-key copies, and RFC 8032 Ed25519 verification/tamper rejection are covered; remaining canonical hex, JSON/CBOR, and cross-language serialization vectors remain |
 | signroom-session-v2.test.ts | src/protocol/v2/session.rs, src/core/session_context.rs, tests/signroom_v2.rs | Substantial targeted coverage: multi-participant signing, independent algorithm profiles under issuer policy, distinct challenge IDs, wrong authoritative challenge/context, different-session rejection, signed latest revision chains, unsigned latest-revision rejection, and pinned signature-scope TSA attestation. Persistent one-time challenge consumption is service-owned; exhaustive replay/TSA orchestration combinations remain |
 | signroom-session.test.ts | tests/signroom.rs | Substantial V1 coverage: context binding, digest-only checks, TSA pinning, sidecars, challenge data and file-version flows; all TS participant/replay failure combinations still need explicit tests |
@@ -128,32 +113,16 @@ API, protect process memory, and avoid logging secret material.
 
 ## Remaining high-priority parity work
 
-The current PR adds focused coverage in several of these areas, but the following
-suite-level gaps remain:
+The TypeScript #19 compatibility dependency is resolved: the Rust workflow pins its exact merge commit and the bidirectional CLI job passed on run #603. TypeScript #18 remains closed without merging.
 
-1. Complete the CLI per-command JSON result schemas, remaining TSA CLI token
-   cases, command diagnostics, process interruption, and atomic-output behavior.
-2. Complete V2 envelope append-authorization, chain-anchor, detached-sidecar,
-   exhaustive policy/version negative vectors, and broader shared CBOR fixtures.
-   Targeted V1 seal/revision migration and V2 policy-v0 seal/hash-selection
-   compatibility now have dedicated regression coverage.
-3. Complete the text/Office/per-format handler matrices and remaining ZIP
-   path-traversal, unsupported-compression, CRC, overlapping-data, and realistic
-   expansion-bomb fixtures.
-4. Complete TSA nonce uniqueness, timestamp-boundary, malformed token payload,
-   and nested-token combinations; extend SignRoom replay and TSA orchestration
-   cases. The V1 TSA migration path is covered for signature scope, trusted
-   verification, and CBOR. Durable challenge consumption remains a stateful
-   SignRoom service responsibility.
-5. Complete MJKSMAP reader/builder failure preconditions, V2 relocation and
-   folder/batch continue-on-error matrices, plus inspection-limit and remaining
-   migration vectors.
-6. Add the remaining shared V1/V2 JSON, CBOR, binary-container, and cryptographic
-   fixtures from the pinned TypeScript 2.0.1 source in both interoperability
-   directions.
-7. Merge TypeScript PR #19, then update the Rust CI pin to the exact merged
-   commit and rerun the interop workflow. TypeScript PR #18 is closed and
-   superseded by the padded Falcon Round 3 compatibility fix.
+1. Complete the CLI per-command JSON result schemas, remaining TSA CLI token cases, command diagnostics, process interruption, atomic-output behavior, and documented filesystem race/symlink guarantees.
+2. Complete V2 envelope append authorization, chain anchors, detached-sidecar cases, exhaustive policy/version negative vectors, and broader shared JSON/CBOR fixtures.
+3. Complete the per-handler MIME/capability/mutation matrices for text, PDF, PNG, Office/ODF, and other stable handlers; legacy append and malformed embedded payload cases remain.
+4. Complete TSA nonce uniqueness, timestamp boundaries, malformed token payloads, nested-token combinations, and SignRoom replay/TSA orchestration. Durable challenge consumption remains a stateful SignRoom service responsibility.
+5. Complete MJKSMAP V2 relocation and duplicate-content cases, folder/batch continue-on-error and missing-file matrices, broader builder preconditions, and remaining inspection/migration failures.
+6. Add independent FIPS 204/205 published known-answer vectors; keep these distinct from the seeded cross-language fixtures already checked in both directions.
+7. Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection fixtures beyond the current pinned-source interop corpus.
+8. Re-run the full required workflow on the final PR head after the latest formatting, Office fixture, and post-quantum matrix changes; a partial run or a green interop job alone is not a full validation pass.
 
 ## Test commands
 

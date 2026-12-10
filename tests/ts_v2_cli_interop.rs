@@ -508,6 +508,7 @@ fn rust_and_noble_interoperate_with_ml_dsa_and_slh_dsa_fixtures() {
     let cases = [
         ("ml-dsa-44", "pq:ml-dsa-44"),
         ("ml-dsa-65", "pq:ml-dsa-65"),
+        ("ml-dsa-87", "pq:ml-dsa-87"),
         ("slh-dsa-sha2-128s", "pq:slh-dsa-sha2-128s"),
         ("slh-dsa-sha2-128f", "pq:slh-dsa-sha2-128f"),
         ("slh-dsa-sha2-192s", "pq:slh-dsa-sha2-192s"),

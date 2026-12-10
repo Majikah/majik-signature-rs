@@ -115,13 +115,14 @@ async function main() {
 
 
   const nobleMlDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/ml-dsa.js");
-  const { ml_dsa44, ml_dsa65 } = await import(pathToFileURL(nobleMlDsaPath).href);
+  const { ml_dsa44, ml_dsa65, ml_dsa87 } = await import(pathToFileURL(nobleMlDsaPath).href);
   const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
   const { slh_dsa_sha2_128s, slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_sha2_192f, slh_dsa_sha2_256s, slh_dsa_sha2_256f, slh_dsa_shake_128s, slh_dsa_shake_128f, slh_dsa_shake_192s, slh_dsa_shake_192f, slh_dsa_shake_256s, slh_dsa_shake_256f } = await import(pathToFileURL(nobleSlhDsaPath).href);
   const postQuantumResults = [];
   for (const [variant, primitive] of [
     ["ml-dsa-44", ml_dsa44],
     ["ml-dsa-65", ml_dsa65],
+    ["ml-dsa-87", ml_dsa87],
     ["slh-dsa-sha2-128s", slh_dsa_sha2_128s],
     ["slh-dsa-sha2-128f", slh_dsa_sha2_128f],
     ["slh-dsa-sha2-192s", slh_dsa_sha2_192s],
@@ -269,7 +270,7 @@ async function main() {
       "Rust verified TypeScript-generated embedded V2 PDF, PNG, and Office files.",
       "TypeScript SDK verified Rust-generated V2 SignRoom session and trusted signature-scoped TSA attestation.",
       "Noble verified Rust-generated Falcon-512 and Falcon-1024 padded Round 3 signatures with TypeScript-generated keys.",
-      "Noble verified Rust-generated ML-DSA-44, ML-DSA-65, SLH-DSA-SHA2-128s, and SLH-DSA-SHA2-128f signatures with TypeScript-generated keys.",
+      "Noble verified Rust-generated ML-DSA-44/65/87 and all twelve SLH-DSA SHA2/SHAKE signatures with TypeScript-generated keys.",
     ],
   }, null, 2) + "\n");
 }

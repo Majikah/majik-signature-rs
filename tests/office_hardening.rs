@@ -237,7 +237,6 @@ fn office_parser_rejects_local_and_central_declared_size_disagreement() {
     assert!(handler.embed(&archive, ENVELOPE).is_err());
 }
 
-
 #[test]
 fn office_bounded_deflate_expansion_bomb_is_rejected_before_inflation() {
     use zip::write::SimpleFileOptions;

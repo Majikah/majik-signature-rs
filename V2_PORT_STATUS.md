@@ -15,20 +15,7 @@ acceptance items, and merge gate, use:
 - [STAGE_1_PARITY.md](STAGE_1_PARITY.md) — active Stage 1 checklist and merge gate.
 - [TEST_PARITY.md](TEST_PARITY.md) — current TypeScript-suite-to-Rust-test mapping.
 
-At the 10 December 2026 snapshot, PR #17 remains Draft. PR-head commit
-`cc53949e8e3345faa811a3577a3d1a089c77ee83` passed all three jobs in
-[CI run #568](https://github.com/Majikah/majik-signature-rs/actions/runs/48472423404):
-Rust formatting, Clippy, workspace tests (including the new ECMAScript
-whitespace integration cases), Rust documentation, Windows CLI path
-containment, and bidirectional TypeScript↔Rust CLI interoperability including
-Noble/Rust padded Falcon Round 3 signatures in both directions. The tracker
-refresh in this commit follows that passing run and requires another green
-workflow on the final PR head. TypeScript PR #19 contains the padded Round 3
-compatibility change and remains open/Draft; Rust CI currently pins its head
-`d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d`. Merge #19, repin to its exact
-merged commit, and rerun interoperability before merging #17. TypeScript PR #18
-is closed without merging and superseded. The active Stage 1 checklist and
-test map remain in the two linked documents above.
+At the 10 December 2026 snapshot, PR #17 remains Draft and its Stage 1 acceptance checklist is still active. The Rust CI workflow pins the exact merged TypeScript PR #19 commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; #19 is merged and TypeScript PR #18 is closed without merging. Rust CI run [#603](https://github.com/Majikah/majik-signature-rs/actions/runs/48488920126) passed Windows CLI path containment and both TypeScript↔Rust interoperability directions. The main Rust job stopped at `cargo fmt` before Clippy/tests/docs because of an extra blank line in `tests/office_hardening.rs`; the active update removes it and expands ML-DSA/SLH-DSA reciprocal fixtures. Require a fresh full workflow on the resulting PR head before merge. The active Stage 1 checklist and current test map remain in the linked documents above.
 
 The sections below are retained as the historical V2 resynchronization record.
 

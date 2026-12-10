@@ -2,8 +2,8 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; implementation/test commit `cc53949` passed all three required CI jobs, including the ECMAScript whitespace integration tests. The current parity-documentation refresh requires its own final PR-head CI run; Stage 1 parity acceptance is not yet complete.  
-**Last passing implementation/test CI:** [run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382) passed all three jobs on implementation/test commit `b45e28a75830f3952203fbd2ee49210bfe4388d2`, including Rust fmt/Clippy/workspace tests/docs, Windows path containment, and bidirectional TypeScript 2.0.1 ↔ Rust interoperability. Later parity-tracker-only edits require a fresh green workflow on the final PR head.
+**Current state:** Draft; Stage 1 parity acceptance is still in progress. On PR-head CI run [#603](https://github.com/Majikah/majik-signature-rs/actions/runs/48488920126), the Windows path-containment job and both TypeScript↔Rust CLI interoperability directions passed. The main Rust job stopped at `cargo fmt --all -- --check` before Clippy/tests/docs because of one extra blank line in `tests/office_hardening.rs`; this update fixes that formatting issue and extends the post-quantum reverse-interoperability matrix. A fresh final-head CI run is required.  
+**Most recent full three-job pass before the latest Office fixtures:** [run #568](https://github.com/Majikah/majik-signature-rs/actions/runs/48472423404) passed Rust fmt/Clippy/workspace tests/docs, Windows path containment, and bidirectional TypeScript 2.0.1 ↔ Rust interoperability. The new Office and all-parameter post-quantum tests must be validated on the updated head.
 
 ## Scope and compatibility baseline
 
@@ -12,7 +12,7 @@ Stage 1 targets stable, non-image-stamping behavioral and public-API parity betw
 - TypeScript: `Majikah/majik-signature`, package `2.0.1`.
 - Rust: `Majikah/majik-signature-rs`, crate `2.0.0`.
 
-The Rust CI interoperability job currently pins TypeScript commit `d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d`, the padded Falcon Round 3 compatibility change in TypeScript PR [#19](https://github.com/Majikah/majik-signature/pull/19). **PR #19 is open and Draft.** Merge #19 before merging Rust PR #17, then move the Rust pin to the exact merged TypeScript commit and rerun bidirectional interoperability. TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18) was closed without merging because its Falcon-removal direction was superseded by maintaining Round 3 compatibility.
+The Rust CI interoperability job pins TypeScript commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`, the exact merge commit of TypeScript PR [#19](https://github.com/Majikah/majik-signature/pull/19), merged on 10 December 2026. The bidirectional interoperability job passed on Rust CI run [#603](https://github.com/Majikah/majik-signature-rs/actions/runs/48488920126). TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18) is closed without merging; its fail-closed Falcon-removal direction was superseded by the padded Round 3 compatibility implementation in #19.
 
 Rust base commit for this PR: `96542b1812b5255099556f4a11a209cb85c5be08`.
 
@@ -100,15 +100,18 @@ Do not mark Stage 1 complete just because the current CI is green. The following
 
 ### 1. Signature algorithms and cryptographic compatibility
 
-- [ ] Merge TypeScript padded Falcon Round 3 compatibility prerequisite [PR #19](https://github.com/Majikah/majik-signature/pull/19).
-- [ ] After #19 merges, pin Rust CI to the exact merged TypeScript commit and rerun bidirectional CLI interoperability.
+- [x] Merge TypeScript padded Falcon Round 3 compatibility prerequisite [PR #19](https://github.com/Majikah/majik-signature/pull/19); merged commit: `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`.
+- [x] Pin Rust CI to that exact merged TypeScript commit and rerun both CLI interoperability directions; both directions passed in Rust CI run [#603](https://github.com/Majikah/majik-signature-rs/actions/runs/48488920126).
 - [x] Register Falcon-512 and Falcon-1024 using Noble's padded Round 3 wire format; cross-language signing and verification pass in both directions.
 - [x] Add signature-registry vectors for canonical sorted listing, reverse-order normalization, duplicate/empty/oversized/unknown selections, Falcon parameter sets, and non-signature KEM/hash IDs.
 - [x] Check exact public-key, private-key, and signature lengths for all 18 supported registry entries in both raw-byte and canonical-Base64 forms.
 - [x] Match TypeScript's 32-algorithm per-record cap and 64-character algorithm-identifier limit.
 - [x] Verify malformed/noncanonical Base64 rejection and typed key-versus-signature validation errors; prove raw buffers are copied and private-key copies use zeroizing storage.
 - [x] Verify the Ed25519 primitive against the RFC 8032 empty-message known-answer vector and reject tampered messages and signatures.
-- [ ] Add shared TypeScript/Rust known-answer fixtures for the remaining ML-DSA/SLH-DSA primitives and complete cross-version/unsupported-algorithm wire vectors.
+- [x] Generate deterministic-seed TypeScript fixtures for ML-DSA-44/65/87 and all twelve SLH-DSA SHA2/SHAKE parameter sets from the pinned 2.0.1 source; Rust verifies each TypeScript signature and signs/self-verifies each matching fixture.
+- [x] Verify Rust-generated ML-DSA-44/65/87 and all twelve SLH-DSA signatures with Noble in the reverse interoperability job.
+- [ ] Add independent FIPS 204/205 ACVP or other published known-answer vectors; seeded cross-SDK fixtures are interoperability vectors and must not be described as standards KATs.
+- [ ] Complete broader cross-version and unsupported-algorithm wire vectors.
 
 Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the separate Round 3 API and the padded encoding confirmed against Noble. FN-DSA is not a fallback and remains unregistered.
 
@@ -134,7 +137,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 ### 4. Embedded format handlers and archive hardening
 
 - [ ] Complete the per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: recognition, append/extract/strip, verify, unsupported MIME, malformed input, and canonicalization.
-- [ ] Add Office fixtures for path traversal, unsupported compression, CRC and declared-size disagreement, overlapping payload data, and realistic high-ratio expansion bombs.
+- [x] Add Office ZIP adversarial fixtures for unsupported compression, CRC mismatch, local/central declared-size disagreement, reused local-header offsets/overlapping records, a high-ratio DEFLATE expansion bomb, and traversal-named members that remain inert virtual entries during in-memory processing.
 - [x] Add text-handler byte-fidelity tests for BOM and invalid UTF-8, U+FFFD distinction, source marker planting, exact LF/CRLF and EOF behavior, diagnostics, noncanonical Base64, and a deterministic arbitrary-byte corpus.
 - [x] Port the currently asserted ECMAScript trim code-point cases for MJKSMAP paths and SignRoom session/challenge identifiers.
 - [ ] Complete legacy append cases and the broader malformed-marker and format-specific mutation matrices.
@@ -163,24 +166,23 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Latest fully passing implementation/test validation:** Commit `cc53949e8e3345faa811a3577a3d1a089c77ee83` passed all three jobs in [CI run #568](https://github.com/Majikah/majik-signature-rs/actions/runs/48472423404). The run passed Rust formatting, Clippy, all workspace tests (including `tests/whitespace_parity.rs`), Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability with padded Falcon Round 3 artifacts. The documentation edits in this refresh are subsequent to #568 and must pass on the final PR head before merge.
+**Latest complete validation before the latest fixture additions:** Commit `cc53949e8e3345faa811a3577a3d1a089c77ee83` passed all three jobs in [CI run #568](https://github.com/Majikah/majik-signature-rs/actions/runs/48472423404). Run [#603](https://github.com/Majikah/majik-signature-rs/actions/runs/48488920126) subsequently passed Windows path containment and bidirectional TypeScript 2.0.1 ↔ Rust interoperability, but its main Rust job stopped at formatting before Clippy, tests, or docs. This update corrects the reported formatting issue and expands the cross-language ML-DSA/SLH-DSA checks; all three jobs must pass on the resulting final PR head.
 
-Passed checks in that run:
+Required workflow commands:
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`
 - `cargo test --workspace --all-features`
 - `cargo doc --workspace --no-deps`
 - Windows CLI nested-output containment regression
-- TypeScript 2.0.1 → Rust CLI artifact verification, including Noble-generated Falcon Round 3 signatures
-- Rust → TypeScript 2.0.1 CLI artifact verification, including Rust-generated Falcon Round 3 signatures
+- TypeScript 2.0.1 → Rust V2 artifact/signature verification
+- Rust → TypeScript 2.0.1 V2 artifact/signature verification, including all supported ML-DSA/SLH-DSA and padded Falcon Round 3 vectors
 
 Before merge:
 
-1. Merge TypeScript PR #19 and update the Rust interoperability pin to the exact merged commit. TypeScript PR #18 is closed and superseded.
-2. Complete the remaining Stage 1 checklist above or explicitly agree on exclusions and record their rationale.
-3. Review the updated test map and agree on any explicitly deferred or language-specific exclusions.
-4. Confirm the full required CI is green on the final PR head (including any documentation-only commits), then obtain the final review.
+1. Complete the remaining Stage 1 checklist above or explicitly agree on exclusions with a documented compatibility rationale.
+2. Review the updated suite map and agree on language-specific exclusions; persistent SignRoom challenge consumption remains service-owned.
+3. Confirm every required job is green on the final PR head and obtain final review.
 
 ## Explicitly deferred from this PR
 
