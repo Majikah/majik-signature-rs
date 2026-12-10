@@ -69,7 +69,7 @@ fn assert_v1_policy_append_allowed(
     let envelope = MajikSignatureEnvelopeV2::empty()
         .with_policy(
             EnvelopePolicyOptionsV2 { signers: signer_rule, algorithms: algorithm_rule },
-            &issuer.fingerprint().to_string(),
+            issuer.fingerprint(),
         )
         .unwrap();
     let issuer_record = create_issuer_record(label.as_bytes(), issuer, &envelope);
