@@ -31,8 +31,11 @@ fn v2_detached_signature_envelope_and_manifest_integrity_round_trip() {
     assert_eq!(results.len(), 1);
     assert!(results[0].valid);
 
-    // The immutable append API refuses duplicate signer identities.
-    assert!(envelope.with_signature(&signature).is_err());
+    // TypeScript-compatible immutable replacement keeps one record for a signer.
+    let replaced = envelope.with_signature(&signature).unwrap();
+    assert_eq!(envelope.to_json().signatures.len(), 1);
+    assert_eq!(replaced.to_json().signatures.len(), 1);
+    assert_eq!(replaced.to_json(), envelope.to_json());
 
     let entry = MjksMapEntryV2 {
         path: r"C:\docs\report.pdf".into(),
