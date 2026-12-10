@@ -44,6 +44,39 @@ fn cli_help_and_version_advertise_the_complete_supported_command_surface() {
 }
 
 #[test]
+fn every_cli_command_rejects_unknown_options_and_conflicting_protocol_selectors() {
+    let cases: &[&[&str]] = &[
+        &["sign", "input.txt", "-k", "key.json", "--not-a-real-option"],
+        &["verify", "input.txt", "--not-a-real-option"],
+        &["seal", "input.txt", "-k", "key.json", "--not-a-real-option"],
+        &["can-sign", "input.txt", "-k", "key.json", "--not-a-real-option"],
+        &["inspect", "input.txt", "--not-a-real-option"],
+    ];
+
+    for args in cases {
+        let (code, stdout, stderr) = mjksig(args);
+        assert_eq!(code, 2, "unknown option must be a usage error for {args:?}: {stdout} {stderr}");
+        assert!(stdout.is_empty(), "usage errors must not write JSON/stdout: {stdout}");
+        assert!(
+            stderr.contains("unexpected argument"),
+            "unknown-option diagnostic changed for {args:?}: {stderr}"
+        );
+    }
+
+    let conflicting_protocols: &[&[&str]] = &[
+        &["sign", "input.txt", "-k", "key.json", "--v1", "--v2"],
+        &["verify", "input.txt", "--v1", "--v2"],
+        &["seal", "input.txt", "-k", "key.json", "--v1", "--v2"],
+    ];
+    for args in conflicting_protocols {
+        let (code, stdout, stderr) = mjksig(args);
+        assert_eq!(code, 2, "conflicting protocol flags must be a usage error: {args:?}: {stdout} {stderr}");
+        assert!(stdout.is_empty(), "usage errors must not write stdout: {stdout}");
+        assert!(!stderr.trim().is_empty(), "usage error must provide a diagnostic for {args:?}");
+    }
+}
+
+#[test]
 fn embedded_sign_inspect_verify_seal() {
     let dir = tempdir("cli_embedded");
     let key = write_key(&dir, "alice");
