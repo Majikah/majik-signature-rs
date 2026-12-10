@@ -40,9 +40,7 @@ fn root_facade_fails_closed_across_record_compact_stream_and_json_entrypoints() 
 
     use majik_signature::core::hash::streaming::StreamingHashOptions;
     use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
-    use majik_signature::{
-        ExpectedCompactSignerInput, MajikCompactSignatureInput,
-    };
+    use majik_signature::{ExpectedCompactSignerInput, MajikCompactSignatureInput};
 
     let key = new_key("root-facade-all-entrypoint-no-downgrade");
     let content = b"V1 and V2 facade entrypoints must never downgrade across trust models";
@@ -61,67 +59,55 @@ fn root_facade_fails_closed_across_record_compact_stream_and_json_entrypoints() 
 
     let mut v1_reader = Cursor::new(content);
     let mut v1_stream_options = StreamingHashOptions::default();
-    assert!(
-        MajikSignature::verify_stream(
-            &mut v1_reader,
-            &v1_input,
-            &v2_trusted,
-            None,
-            &mut v1_stream_options,
-        )
-        .is_err()
-    );
+    assert!(MajikSignature::verify_stream(
+        &mut v1_reader,
+        &v1_input,
+        &v2_trusted,
+        None,
+        &mut v1_stream_options,
+    )
+    .is_err());
 
     let mut v2_reader = Cursor::new(content);
     let mut v2_stream_options = StreamingHashOptions::default();
-    assert!(
-        MajikSignature::verify_stream(
-            &mut v2_reader,
-            &v2_input,
-            &v1_trusted,
-            None,
-            &mut v2_stream_options,
-        )
-        .is_err()
-    );
+    assert!(MajikSignature::verify_stream(
+        &mut v2_reader,
+        &v2_input,
+        &v1_trusted,
+        None,
+        &mut v2_stream_options,
+    )
+    .is_err());
 
     let v1_compact = v1.to_compact();
     let v2_compact = v2.to_compact();
     let v1_compact_trust = ExpectedCompactSignerInput::V1(v1_trust.clone());
     let v2_compact_trust = ExpectedCompactSignerInput::V2(v2_trust.clone());
 
-    assert!(
-        MajikSignature::from_compact(
-            MajikCompactSignatureInput::V1(v1_compact.clone()),
-            v2_compact_trust.clone(),
-        )
-        .is_err()
-    );
-    assert!(
-        MajikSignature::from_compact(
-            MajikCompactSignatureInput::V2(v2_compact.clone()),
-            v1_compact_trust.clone(),
-        )
-        .is_err()
-    );
-    assert!(
-        MajikSignature::verify_compact(
-            content,
-            MajikCompactSignatureInput::V1(v1_compact.clone()),
-            v2_compact_trust.clone(),
-            None,
-        )
-        .is_err()
-    );
-    assert!(
-        MajikSignature::verify_compact(
-            content,
-            MajikCompactSignatureInput::V2(v2_compact.clone()),
-            v1_compact_trust.clone(),
-            None,
-        )
-        .is_err()
-    );
+    assert!(MajikSignature::from_compact(
+        MajikCompactSignatureInput::V1(v1_compact.clone()),
+        v2_compact_trust.clone(),
+    )
+    .is_err());
+    assert!(MajikSignature::from_compact(
+        MajikCompactSignatureInput::V2(v2_compact.clone()),
+        v1_compact_trust.clone(),
+    )
+    .is_err());
+    assert!(MajikSignature::verify_compact(
+        content,
+        MajikCompactSignatureInput::V1(v1_compact.clone()),
+        v2_compact_trust.clone(),
+        None,
+    )
+    .is_err());
+    assert!(MajikSignature::verify_compact(
+        content,
+        MajikCompactSignatureInput::V2(v2_compact.clone()),
+        v1_compact_trust.clone(),
+        None,
+    )
+    .is_err());
 
     // JSON text, JSON values, and typed versions all dispatch by the declared
     // schema. A V1-shaped body relabelled as V2 must fail V2 parsing.
