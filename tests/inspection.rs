@@ -15,9 +15,8 @@ use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapEntryV2};
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::utils::{
-    inspect_majik_artifact, inspect_majik_artifact_json, inspect_majik_artifact_json_str, MajikArtifactEncoding,
-    MajikArtifactKind,
-    MajikArtifactValidation,
+    inspect_majik_artifact, inspect_majik_artifact_json, inspect_majik_artifact_json_str,
+    MajikArtifactEncoding, MajikArtifactKind, MajikArtifactValidation,
 };
 use serde_json::{json, Value};
 
