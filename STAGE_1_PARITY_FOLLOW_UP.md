@@ -2,6 +2,7 @@
 
 **Status snapshot:** 10 December 2026  
 **Baseline PR:** [#17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
+**Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft).  
 **Compatibility target:** TypeScript `Majikah/majik-signature` 2.0.1 at pinned commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; Rust crate 2.0.0.
 
 This tracker contains only acceptance work not completed by the merged #17 implementation baseline. The checked coverage in [STAGE_1_PARITY.md](STAGE_1_PARITY.md) and the suite-by-suite evidence in [TEST_PARITY.md](TEST_PARITY.md) describe the delivered baseline. Do not move an item off this list until there is a specific public-API test, fixture, interoperability check, or a documented language-specific exclusion.
