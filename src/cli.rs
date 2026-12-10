@@ -144,11 +144,7 @@ struct InspectArgs {
 }
 
 fn normalize_order(values: Vec<String>) -> Vec<String> {
-    values
-        .into_iter()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .collect()
+    values.into_iter().map(|value| value.trim().to_string()).filter(|value| !value.is_empty()).collect()
 }
 
 fn selected_schema_version(v1: bool, v2: bool) -> u8 {
@@ -230,14 +226,8 @@ mod parser_tests {
 
     #[test]
     fn verify_order_splits_trims_and_discards_empty_fingerprints() {
-        let parsed = Cli::try_parse_from([
-            "mjksig",
-            "verify",
-            "input.txt",
-            "--order",
-            "alice, bob,,carol, ",
-        ])
-        .unwrap();
+        let parsed =
+            Cli::try_parse_from(["mjksig", "verify", "input.txt", "--order", "alice, bob,,carol, "]).unwrap();
 
         match parsed.command {
             Cmd::Verify(args) => {
