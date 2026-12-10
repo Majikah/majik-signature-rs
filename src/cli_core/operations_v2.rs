@@ -11,7 +11,6 @@ use serde_json::{json, Map, Value};
 use crate::cli_core::io::*;
 use crate::cli_core::key::{load_majik_key, load_signing_key, lock_key};
 use crate::cli_core::types::*;
-use crate::core::hash::MajikHash;
 use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::core::time::now_iso;
 use crate::protocol::v2::embed::{
@@ -743,36 +742,13 @@ fn verify_map_folder(
     let mut accounted = HashSet::new();
     let mut results = Vec::new();
     for file in &files {
-        let direct = map.resolve(&file.relative_path, &file.bytes)?;
-        let mut entry = direct.entry;
-        let mut relocated_from: Option<String> = None;
-
-        // Match the TypeScript CLI's relocation behavior: a file moved to a
-        // different relative path can still be verified when its digest maps
-        // to exactly one manifest entry. Ambiguous duplicate-content matches
-        // deliberately remain unassigned rather than selecting arbitrarily.
-        if entry.is_none() {
-            let mut candidates = Vec::new();
-            for candidate in map.entries() {
-                let expected_hash = MajikHash::from_json(&candidate.content_hash)?;
-                let actual_hash = MajikHash::digest(&file.bytes, expected_hash.alg());
-                if expected_hash.equals(&actual_hash) {
-                    candidates.push(candidate.clone());
-                }
-            }
-            if candidates.len() == 1 {
-                let candidate = candidates.remove(0);
-                relocated_from = Some(candidate.path.clone());
-                entry = Some(candidate);
-            }
-        }
-
-        let Some(entry) = entry else {
+        let resolved = map.resolve(&file.relative_path, &file.bytes)?;
+        let Some(entry) = resolved.entry else {
             results.push(json!({"path": file.relative_path, "status": "not_in_map", "reason": "The file is not represented by the supplied .mjksmap."}));
             continue;
         };
         accounted.insert(entry.path.clone());
-        if direct.found && direct.hash_matches != Some(true) {
+        if resolved.hash_matches != Some(true) {
             results.push(json!({"path": file.relative_path, "status": "tampered", "reason": "The file content does not match the content hash recorded in the map."}));
             continue;
         }
