@@ -45,8 +45,14 @@ fn registry_resolution_is_nonempty_unique_and_canonical() {
     let unknown = SignatureHandlerRegistry::resolve(&["pq:future-signature".to_string()]).unwrap_err();
     assert!(unknown.to_string().contains("No SignatureHandler"));
 
-    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap(), vec!["pq:falcon-512".to_string()]);
-    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-1024".to_string()]).unwrap(), vec!["pq:falcon-1024".to_string()]);
+    assert_eq!(
+        SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap(),
+        vec!["pq:falcon-512".to_string()]
+    );
+    assert_eq!(
+        SignatureHandlerRegistry::resolve(&["pq:falcon-1024".to_string()]).unwrap(),
+        vec!["pq:falcon-1024".to_string()]
+    );
 
     let non_signature = SignatureHandlerRegistry::resolve(&["hash:sha-256".to_string()]).unwrap_err();
     assert!(non_signature.to_string().contains("No SignatureHandler"));

@@ -126,8 +126,14 @@ fn ml_dsa_and_slh_dsa_v2_records_sign_and_verify() {
 #[test]
 fn falcon_round3_is_supported_but_is_not_added_to_the_default_profile() {
     assert_eq!(DEFAULT_SIGNATURE_ALGORITHMS, ["classic:ed25519", "pq:ml-dsa-87"]);
-    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap(), vec!["pq:falcon-512"]);
-    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-1024".to_string()]).unwrap(), vec!["pq:falcon-1024"]);
+    assert_eq!(
+        SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap(),
+        vec!["pq:falcon-512"]
+    );
+    assert_eq!(
+        SignatureHandlerRegistry::resolve(&["pq:falcon-1024".to_string()]).unwrap(),
+        vec!["pq:falcon-1024"]
+    );
 
     // FN-DSA is a different identifier and must not be used as a fallback.
     assert!(SignatureHandlerRegistry::resolve(&["pq:fn-dsa-512".to_string()]).is_err());

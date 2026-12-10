@@ -1,6 +1,13 @@
 //! Uniform signature primitive adapter, matching core/signature/handler.ts.
 
 use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
+use falcon::round3::{
+    falcon::{falcon_sig_padded_size, falcon_sign_dyn, falcon_tmpsize_signdyn, FALCON_SIG_PADDED},
+    rng::get_seed as falcon_get_seed,
+    shake::{i_shake256_flip, i_shake256_init, i_shake256_inject, InnerShake256Context},
+    DomainSeparation as FalconDomainSeparation, FnDsaKeyPair as FalconRound3KeyPair,
+    FnDsaSignature as FalconRound3Signature,
+};
 use fips204::traits::{SerDes as _, Signer as _, Verifier as _};
 use fips204::{ml_dsa_44, ml_dsa_65, ml_dsa_87};
 use fips205::traits::{SerDes as _, Signer as _, Verifier as _};
@@ -9,18 +16,10 @@ use fips205::{
     slh_dsa_sha2_256s, slh_dsa_shake_128f, slh_dsa_shake_128s, slh_dsa_shake_192f, slh_dsa_shake_192s,
     slh_dsa_shake_256f, slh_dsa_shake_256s,
 };
-use falcon::round3::{
-    falcon::{falcon_sig_padded_size, falcon_sign_dyn, falcon_tmpsize_signdyn, FALCON_SIG_PADDED},
-    rng::get_seed as falcon_get_seed,
-    shake::{i_shake256_flip, i_shake256_init, i_shake256_inject, InnerShake256Context},
-    DomainSeparation as FalconDomainSeparation, FnDsaKeyPair as FalconRound3KeyPair,
-    FnDsaSignature as FalconRound3Signature,
-};
 use zeroize::Zeroizing;
 
 use crate::core::constants::{
-    ED25519_PUBLIC_KEY_LEN, FALCON_512_SECRET_KEY_LEN, FALCON_1024_SECRET_KEY_LEN,
-    ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SECRET_KEY_LEN, ML_DSA_44_SIGNATURE_LEN,
+    ED25519_PUBLIC_KEY_LEN, ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SECRET_KEY_LEN, ML_DSA_44_SIGNATURE_LEN,
     ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SECRET_KEY_LEN, ML_DSA_65_SIGNATURE_LEN, ML_DSA_87_PUBLIC_KEY_LEN,
     ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN, SLH_DSA_128F_PUBLIC_KEY_LEN,
     SLH_DSA_128F_SECRET_KEY_LEN, SLH_DSA_128F_SIGNATURE_LEN, SLH_DSA_128S_PUBLIC_KEY_LEN,
@@ -119,9 +118,8 @@ fn sign_falcon_round3_padded(
     private_key: &[u8],
     expected_logn: u32,
 ) -> R<Vec<u8>> {
-    let keypair = FalconRound3KeyPair::from_private_key(private_key).map_err(|error| {
-        MajikSignatureError::key(format!("Invalid {algorithm} private key: {error:?}"))
-    })?;
+    let keypair = FalconRound3KeyPair::from_private_key(private_key)
+        .map_err(|error| MajikSignatureError::key(format!("Invalid {algorithm} private key: {error:?}")))?;
     if keypair.logn() != expected_logn {
         return Err(MajikSignatureError::key(format!(
             "Private key for {algorithm} has Falcon logn {}, expected {expected_logn}",
@@ -174,13 +172,8 @@ fn sign_falcon_round3_padded(
 
     // The low-level Falcon API deliberately does not self-check its output.
     // Never release a signature until it verifies against the imported public key.
-    FalconRound3Signature::verify(
-        &signature,
-        keypair.public_key(),
-        message,
-        &FalconDomainSeparation::None,
-    )
-    .map_err(|error| {
+    FalconRound3Signature::verify(&signature, keypair.public_key(), message, &FalconDomainSeparation::None)
+        .map_err(|error| {
         MajikSignatureError::new(format!(
             "Falcon Round 3 signing self-check failed for {algorithm}: {error:?}"
         ))

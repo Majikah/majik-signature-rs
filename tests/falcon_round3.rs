@@ -46,5 +46,7 @@ fn falcon_1024_uses_noble_compatible_padded_round3_encoding() {
 #[test]
 fn falcon_parameter_set_ids_reject_the_other_public_key_size() {
     let keypair = FnDsaKeyPair::generate_deterministic(DETERMINISTIC_SEED, 10).unwrap();
-    assert!(!MajikSignatureHandler::verify("pq:falcon-512", MESSAGE, &[0u8; 666], keypair.public_key()).unwrap());
+    assert!(
+        !MajikSignatureHandler::verify("pq:falcon-512", MESSAGE, &[0u8; 666], keypair.public_key()).unwrap()
+    );
 }
