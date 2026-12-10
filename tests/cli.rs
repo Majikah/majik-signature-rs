@@ -213,7 +213,6 @@ fn folder_output_cannot_be_nested_inside_the_input_tree() {
     assert!(!output_dir.exists(), "rejected nested output directory must not be created");
 }
 
-
 fn key_fingerprint(path: &str) -> String {
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     value["fingerprint"].as_str().unwrap().to_string()
@@ -303,16 +302,8 @@ fn v2_cli_allowlisted_map_bundle_and_cosigning_workflow() {
     assert!(names.iter().any(|name| name == "issued.mjksmap"), "{names:?}");
 
     let original_map_bytes = std::fs::read(&map_path).unwrap();
-    let (code, stdout, stderr) = mjksig(&[
-        "sign",
-        docs_path,
-        "-k",
-        &unlisted_key,
-        "--v2",
-        "--cosign",
-        map_arg,
-        "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["sign", docs_path, "-k", &unlisted_key, "--v2", "--cosign", map_arg, "--json"]);
     assert_eq!(code, 1, "an unlisted signer must not cosign the map: {stdout} {stderr}");
     assert_eq!(
         std::fs::read(&map_path).unwrap(),
@@ -336,23 +327,17 @@ fn v2_cli_allowlisted_map_bundle_and_cosigning_workflow() {
     assert_eq!(cosigned["mode"].as_str(), Some("cosign-map"));
     assert_eq!(cosigned["updatedEntries"].as_u64(), Some(2));
 
-    let manifest =
-        MajikSignatureMapV2::from_mjksmap(&std::fs::read(&map_path).unwrap()).unwrap();
+    let manifest = MajikSignatureMapV2::from_mjksmap(&std::fs::read(&map_path).unwrap()).unwrap();
     assert_eq!(manifest.size(), 2);
     assert!(manifest.verify_hash().unwrap());
     for entry in manifest.entries() {
-        let signer_ids = entry
-            .envelope
-            .signatures
-            .iter()
-            .map(|record| record.signer_id.as_str())
-            .collect::<Vec<_>>();
+        let signer_ids =
+            entry.envelope.signatures.iter().map(|record| record.signer_id.as_str()).collect::<Vec<_>>();
         assert!(signer_ids.contains(&issuer_fingerprint.as_str()), "{signer_ids:?}");
         assert!(signer_ids.contains(&allowed_fingerprint.as_str()), "{signer_ids:?}");
     }
 
-    let (code, stdout, stderr) =
-        mjksig(&["verify", docs_path, "--v2", "--map", map_arg, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["verify", docs_path, "--v2", "--map", map_arg, "--json"]);
     assert_eq!(code, 0, "verification of the cosigned map failed: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).expect("map verification JSON");
     assert_eq!(verified["verdict"].as_str(), Some("valid"));
@@ -368,16 +353,8 @@ fn v2_cli_can_sign_respects_embedded_signer_allowlist() {
     std::fs::write(&input, b"Policy-constrained signing").unwrap();
     let input_path = input.to_str().unwrap();
 
-    let (code, stdout, stderr) = mjksig(&[
-        "sign",
-        input_path,
-        "-k",
-        &issuer_key,
-        "--v2",
-        "--allow-key",
-        &allowed_key,
-        "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input_path, "-k", &issuer_key, "--v2", "--allow-key", &allowed_key, "--json"]);
     assert_eq!(code, 0, "policy envelope creation failed: {stdout} {stderr}");
 
     let (code, stdout, stderr) = mjksig(&["can-sign", input_path, "-k", &allowed_key, "--json"]);

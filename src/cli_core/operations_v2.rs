@@ -31,12 +31,7 @@ fn effective_seal_timestamp(value: Option<&str>) -> String {
 }
 
 fn failures_value(failures: &[(String, String)]) -> Value {
-    Value::Array(
-        failures
-            .iter()
-            .map(|(path, error)| json!({ "path": path, "error": error }))
-            .collect(),
-    )
+    Value::Array(failures.iter().map(|(path, error)| json!({ "path": path, "error": error })).collect())
 }
 
 fn result(command: &str, data: Value, ok: bool, message: &str) -> CliResult {
