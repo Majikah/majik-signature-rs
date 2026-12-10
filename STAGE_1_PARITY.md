@@ -124,8 +124,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 ## Validation status and merge gate
 
-**Implementation/test head:** `e58e58decc1d0b79b89634dcbcc15e89d896266d` — [CI run #500](https://github.com/Majikah/majik-signature-rs/actions/runs/48436418649) passed all three jobs.  
-**Current documentation head:** `c409013056d6e8ab165442e80b1a64801b555b2a` — [CI run #503](https://github.com/Majikah/majik-signature-rs/actions/runs/48439832317) is validating the documentation-only follow-up commits.
+**Implementation/test snapshot:** Commit `e58e58decc1d0b79b89634dcbcc15e89d896266d` passed all three jobs in [CI run #500](https://github.com/Majikah/majik-signature-rs/actions/runs/48436418649). The parity/status documents have since been refreshed on this PR branch; use the latest PR-head Actions run to confirm the final documentation commits.
 
 Passed checks in that run:
 
