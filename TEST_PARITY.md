@@ -4,13 +4,16 @@ This file tracks the TypeScript SDK and its Rust port:
 - TypeScript: https://github.com/Majikah/majik-signature
 - Rust: https://github.com/Majikah/majik-signature-rs
 
-**Snapshot:** 10 December 2026, Rust PR #17 head `e58e58decc1d0b79b89634dcbcc15e89d896266d`.
-The Rust CI run [#500](https://github.com/Majikah/majik-signature-rs/actions/runs/48436418649)
-passed. This confirms the current required workflow, not completion of every
-TypeScript parity item below. The interop workflow is pinned to TypeScript
-`fc4e20134de1b22fedeebfbf8c67592f69a55dda`, the currently open Draft TypeScript
-PR #18 commit; merge #18 and move the pin to its merged commit before merging
-Rust PR #17.
+**Snapshot:** 10 December 2026. The implementation/test head
+`e58e58decc1d0b79b89634dcbcc15e89d896266d` passed the required workflow in
+[CI run #500](https://github.com/Majikah/majik-signature-rs/actions/runs/48436418649).
+The current docs head is
+`c409013056d6e8ab165442e80b1a64801b555b2a`; its docs-only follow-up is being
+validated by [CI run #503](https://github.com/Majikah/majik-signature-rs/actions/runs/48439832317).
+This is not a claim of complete TypeScript assertion parity. The interop
+workflow is pinned to TypeScript `fc4e20134de1b22fedeebfbf8c67592f69a55dda`,
+the currently open Draft TypeScript PR #18 commit; merge #18 and move the pin
+to its merged commit before merging Rust PR #17.
 
 ## What parity means
 
