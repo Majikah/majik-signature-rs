@@ -849,6 +849,22 @@ fn v2_cli_map_cosigning_continues_after_a_tampered_entry_and_commits_successful_
     assert_eq!(code, 0, "initial map creation failed: {stdout} {stderr}");
 
     std::fs::write(&first, b"first entry was modified after map creation").unwrap();
+    let original_map_bytes = std::fs::read(&map_path).unwrap();
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &cosigner,
+        "--v2",
+        "--cosign",
+        map_path.to_str().unwrap(),
+        "--overwrite",
+        "--json",
+    ]);
+    assert_eq!(code, 1, "without continue-on-error, cosigning must stop at the first bad entry");
+    assert!(stdout.is_empty(), "a stopped operation must not publish a partial JSON result");
+    assert_eq!(std::fs::read(&map_path).unwrap(), original_map_bytes);
+
     let (code, stdout, stderr) = mjksig(&[
         "sign",
         docs.to_str().unwrap(),
