@@ -437,7 +437,8 @@ mod hardening_tests {
             .lines()
             .find_map(|line| {
                 let (name, kind) = line.split_once(": ")?;
-                (kind == "test" && name.ends_with("interrupted_writer_child_process")).then_some(name.to_string())
+                (kind == "test" && name.ends_with("interrupted_writer_child_process"))
+                    .then_some(name.to_string())
             })
             .expect("interruption helper test must be registered");
 
