@@ -1268,10 +1268,6 @@ fn cli_custom_usage_diagnostics_match_the_stable_typescript_messages_exactly() {
         let (code, stdout, stderr) = mjksig(args);
         assert_eq!(code, 2, "usage case {args:?} must exit 2: {stdout} {stderr}");
         assert!(stdout.is_empty(), "usage errors must not write stdout: {stdout}");
-        assert_eq!(
-            stderr,
-            format!("✘ {message}\n"),
-            "custom usage diagnostic drifted for {args:?}"
-        );
+        assert_eq!(stderr, format!("✘ {message}\n"), "custom usage diagnostic drifted for {args:?}");
     }
 }
