@@ -204,9 +204,7 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
 
     let trusted = MajikSignature::expected_signer_from_key(&key).unwrap();
     for envelope in [&migrated_container, &migrated] {
-        assert!(
-            envelope.signatures()[0].verify(content, &trusted, None).unwrap().valid
-        );
+        assert!(envelope.signatures()[0].verify(content, &trusted, None).unwrap().valid);
     }
 }
 
