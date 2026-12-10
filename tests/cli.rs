@@ -134,8 +134,7 @@ fn cli_usage_validation_matches_typescript_2_0_1() {
     assert_eq!(code, 2, "sign must require a key: {stderr}");
     assert!(stderr.to_lowercase().contains("required"));
 
-    let (code, _, stderr) =
-        mjksig(&["sign", "missing.txt", "-k", "missing.json", "--bundle"]);
+    let (code, _, stderr) = mjksig(&["sign", "missing.txt", "-k", "missing.json", "--bundle"]);
     assert_eq!(code, 2, "--bundle without map/cosign must be a usage error: {stderr}");
     assert!(stderr.contains("--bundle requires --map or --cosign"));
 
@@ -294,10 +293,7 @@ fn v2_cli_algorithm_and_hash_selection_roundtrip() {
     let signed: serde_json::Value = serde_json::from_str(&stdout).expect("sign JSON output");
     assert_eq!(signed["ok"].as_bool(), Some(true));
     assert_eq!(signed["schemaVersion"].as_u64(), Some(2));
-    assert_eq!(
-        signed["algorithms"],
-        serde_json::json!(["classic:ed25519", "pq:ml-dsa-87"])
-    );
+    assert_eq!(signed["algorithms"], serde_json::json!(["classic:ed25519", "pq:ml-dsa-87"]));
     assert_eq!(signed["contentHash"]["alg"].as_str(), Some("hash:sha3-512"));
 
     let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v2", "--key", &key, "--json"]);

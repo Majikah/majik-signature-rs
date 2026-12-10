@@ -92,11 +92,7 @@ impl SignatureValidator {
     }
 
     /// Validate and return an owned, zeroizing copy of raw private-key material.
-    pub fn validate_private_key_bytes(
-        algorithm: &str,
-        value: &[u8],
-        field: &str,
-    ) -> R<Zeroizing<Vec<u8>>> {
+    pub fn validate_private_key_bytes(algorithm: &str, value: &[u8], field: &str) -> R<Zeroizing<Vec<u8>>> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
         if value.len() != info.private_key_bytes {
             return Err(MajikSignatureError::key(format!(
