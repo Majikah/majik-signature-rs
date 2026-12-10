@@ -536,7 +536,6 @@ mod hardening_tests {
         assert_eq!(files[0].relative_path, "regular.txt");
         assert_eq!(files[0].bytes, b"inside root");
     }
-
     #[cfg(windows)]
     #[test]
     fn windows_symlink_file_input_is_rejected_without_reading_target() {
