@@ -998,7 +998,6 @@ fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_ent
     assert!(map.get_by_path("a-bad.docx").unwrap().is_none());
 }
 
-
 #[test]
 fn v2_cli_embedded_folder_mode_returns_stable_summary_schema() {
     let dir = tempdir("cli_v2_embedded_folder_schema");
@@ -1045,36 +1044,23 @@ fn v2_cli_detached_verify_fails_closed_for_missing_and_malformed_sidecars() {
     let missing = dir.join("missing.mjksig");
     let input_path = input.to_str().unwrap();
 
-    let (code, stdout, stderr) = mjksig(&[
-        "verify",
-        input_path,
-        "--v2",
-        "--detached",
-        missing.to_str().unwrap(),
-        "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input_path, "--v2", "--detached", missing.to_str().unwrap(), "--json"]);
     assert_eq!(code, 1, "missing detached sidecar must fail: {stdout} {stderr}");
     assert!(stdout.is_empty(), "sidecar read errors must not emit a verification result");
     assert!(!stderr.trim().is_empty());
 
     let malformed = dir.join("malformed.mjksig");
     std::fs::write(&malformed, b"not a valid MJKSIG container").unwrap();
-    let (code, stdout, stderr) = mjksig(&[
-        "verify",
-        input_path,
-        "--v2",
-        "--detached",
-        malformed.to_str().unwrap(),
-        "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input_path, "--v2", "--detached", malformed.to_str().unwrap(), "--json"]);
     assert_eq!(code, 1, "malformed detached sidecar must fail: {stdout} {stderr}");
     assert!(stdout.is_empty(), "malformed sidecar errors must not be reported as valid verification");
     assert!(!stderr.trim().is_empty());
 
     // A valid sidecar remains accepted to ensure the negative cases are not
     // merely caused by this input file lacking a signed detached envelope.
-    let (code, stdout, stderr) =
-        mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
+    let (code, stdout, stderr) = mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
     assert_eq!(code, 0, "fixture detached signing failed: {stdout} {stderr}");
     let valid_sidecar = dir.join("source.txt.mjksig");
     let (code, stdout, stderr) =
