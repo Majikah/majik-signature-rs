@@ -8,18 +8,31 @@
 use jiff::Timestamp;
 use majik_key::MajikKey;
 use serde_json::Value;
+use std::io::Read;
+
+use crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES;
+use crate::core::hash::streaming::StreamingHashOptions;
+use crate::core::hash::HashAlgorithmId;
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
 use crate::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
 use crate::protocol::v1::types::{
-    MajikSignatureJSON, MajikSignerPublicKeys, SignOptions as SignOptionsV1,
+    MajikSignatureCompactJSON, MajikSignatureJSON, MajikSignerPublicKeys, SignOptions as SignOptionsV1,
     VerificationResult as VerificationResultV1,
 };
+use crate::protocol::v2::embed::{
+    EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileDetachedV2Result, SignFileV2Options,
+    SignFileV2Result, VerifyFileV2Options,
+};
 use crate::protocol::v2::handler::MajikSignatureV2;
+use crate::protocol::v2::session::SessionFileSignResultV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, MajikSignatureV2JSON, SignOptionsV2, VerificationResultV2,
+    ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaRequestV2,
+    MultiSigEnvelopeV2JSON, SessionFileSignOptionsV2, SessionFileVerificationResultV2,
+    SessionFileVerifyOptionsV2, SignOptionsV2, SignTsaOptionsV2, TsaIdentityV2, TsaVerificationResultV2,
+    VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -61,6 +74,24 @@ pub enum VerificationOutput {
     V2(VerificationResultV2),
 }
 
+/// A version-tagged compact record accepted by the root facade.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MajikCompactSignatureInput {
+    /// Legacy V1 compact signature without embedded signer keys.
+    V1(MajikSignatureCompactJSON),
+    /// Current V2 algorithm-agile compact signature.
+    V2(MajikSignatureCompactV2JSON),
+}
+
+/// Trusted key material required to rehydrate or verify a compact record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpectedCompactSignerInput {
+    /// Legacy V1 Ed25519 and ML-DSA-87 public keys.
+    V1(MajikSignerPublicKeys),
+    /// Complete, algorithm-tagged V2 trusted key set.
+    V2(ExpectedSignerV2),
+}
+
 /// Static-only V2-first signature API.
 ///
 /// Use `MajikSignature::sign` for current V2 signing. Call `sign_v1` only
@@ -83,6 +114,16 @@ impl MajikSignature {
         options: Option<&SignOptionsV2>,
     ) -> R<MajikSignatureRecordV2> {
         Self::V2.sign(content, key, options)
+    }
+
+    /// Sign a reader with the current V2 protocol without materializing the full content.
+    pub fn sign_stream<Rd: Read>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<MajikSignatureRecordV2> {
+        Self::V2.sign_stream(reader, key, options, streaming)
     }
 
     /// Explicitly create a legacy V1 signature record.
@@ -154,6 +195,37 @@ impl MajikSignature {
         }
     }
 
+    /// Verify a versioned record against a reader using its matching trusted-key model.
+    pub fn verify_stream<Rd: Read>(
+        reader: &mut Rd,
+        signature: &MajikSignatureRecordInput,
+        expected_signer: &ExpectedSignerInput,
+        now: Option<Timestamp>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<VerificationOutput> {
+        match (signature, expected_signer) {
+            (MajikSignatureRecordInput::V1(record), ExpectedSignerInput::V1(keys)) => {
+                MajikSignatureV1Record::verify_reader_with_options(reader, record, keys, now, streaming)
+                    .map(VerificationOutput::V1)
+            }
+            (MajikSignatureRecordInput::V2(record), ExpectedSignerInput::V2(keys)) => {
+                record.verify_reader_with_options(reader, keys, now, streaming).map(VerificationOutput::V2)
+            }
+            (MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V1 signature records require V1 trusted public keys",
+                    Some("expectedSigner"),
+                ))
+            }
+            (MajikSignatureRecordInput::V2(_), ExpectedSignerInput::V1(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V2 signature records require an algorithm-tagged V2 trusted signer",
+                    Some("expectedSigner"),
+                ))
+            }
+        }
+    }
+
     /// Parse a typed V1 JSON model explicitly.
     pub fn from_v1_json(json: &MajikSignatureJSON) -> R<MajikSignatureV1Record> {
         MajikSignatureV1Record::from_json(json)
@@ -172,8 +244,189 @@ impl MajikSignature {
         Self::V2.expected_signer_from_key(key)
     }
 
+    /// Normalize a typed V1 record into the current V2 model without re-signing.
+    pub fn migrate_v1_to_v2(signature: &MajikSignatureV1Record) -> R<MajikSignatureRecordV2> {
+        let json = signature.to_json();
+        MajikSignatureRecordV2::from_legacy_json(&json)
+    }
+
+    /// Normalize a V1 JSON record into the current V2 model without re-signing.
+    pub fn migrate_v1_to_v2_json(signature: &MajikSignatureJSON) -> R<MajikSignatureRecordV2> {
+        MajikSignatureRecordV2::from_legacy_json(signature)
+    }
+
+    /// Rehydrate a version-tagged compact record using independently trusted keys.
+    pub fn from_compact(
+        compact: MajikCompactSignatureInput,
+        trusted_signer: ExpectedCompactSignerInput,
+    ) -> R<MajikSignatureRecordInput> {
+        match (compact, trusted_signer) {
+            (MajikCompactSignatureInput::V1(compact), ExpectedCompactSignerInput::V1(keys)) => {
+                MajikSignatureV1Record::from_compact(&compact, &keys.ed_public_key, &keys.ml_dsa_public_key)
+                    .map(MajikSignatureRecordInput::V1)
+            }
+            (MajikCompactSignatureInput::V2(compact), ExpectedCompactSignerInput::V2(keys)) => {
+                MajikSignatureRecordV2::from_compact(compact, &keys).map(MajikSignatureRecordInput::V2)
+            }
+            (MajikCompactSignatureInput::V1(_), ExpectedCompactSignerInput::V2(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V1 compact signatures require V1 trusted public keys",
+                    Some("expectedSigner"),
+                ))
+            }
+            (MajikCompactSignatureInput::V2(_), ExpectedCompactSignerInput::V1(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V2 compact signatures require an algorithm-tagged V2 trusted signer",
+                    Some("expectedSigner"),
+                ))
+            }
+        }
+    }
+
+    /// Verify a compact record without trusting any public key carried in the record.
+    pub fn verify_compact(
+        content: &[u8],
+        compact: MajikCompactSignatureInput,
+        trusted_signer: ExpectedCompactSignerInput,
+        now: Option<Timestamp>,
+    ) -> R<VerificationOutput> {
+        match (compact, trusted_signer) {
+            (MajikCompactSignatureInput::V1(compact), ExpectedCompactSignerInput::V1(keys)) => {
+                MajikSignatureV1Record::verify_compact(content, &compact, &keys).map(VerificationOutput::V1)
+            }
+            (MajikCompactSignatureInput::V2(compact), ExpectedCompactSignerInput::V2(keys)) => {
+                let record = MajikSignatureRecordV2::from_compact(compact, &keys)?;
+                record.verify(content, &keys, now).map(VerificationOutput::V2)
+            }
+            (MajikCompactSignatureInput::V1(_), ExpectedCompactSignerInput::V2(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V1 compact verification requires V1 trusted public keys",
+                    Some("expectedSigner"),
+                ))
+            }
+            (MajikCompactSignatureInput::V2(_), ExpectedCompactSignerInput::V1(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V2 compact verification requires an algorithm-tagged V2 trusted signer",
+                    Some("expectedSigner"),
+                ))
+            }
+        }
+    }
+
+    /// Derive a V2 trusted signer using an explicitly selected algorithm subset.
+    pub fn expected_signer_from_key_with_algorithms(
+        key: &MajikKey,
+        algorithms: &[String],
+    ) -> R<ExpectedSignerV2> {
+        ExpectedSignerV2::from_majik_key(key, algorithms)
+    }
+
+    /// Sign a supported file and embed a new V2 signature envelope.
+    pub fn sign_file(
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&SignFileV2Options>,
+    ) -> R<SignFileV2Result> {
+        MajikSignatureEmbedV2::sign_file(file, key, options)
+    }
+
+    /// Sign a supported file and return detached V2 evidence without mutating the file.
+    pub fn sign_file_detached(
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&SignFileV2Options>,
+    ) -> R<SignFileDetachedV2Result> {
+        MajikSignatureEmbedV2::sign_file_detached(file, key, options)
+    }
+
+    /// Extract and verify an embedded V2 envelope against the supplied trust options.
+    pub fn verify_file(file: &[u8], options: Option<&VerifyFileV2Options>) -> R<FileVerificationV2> {
+        MajikSignatureEmbedV2::verify_file(file, options)
+    }
+
+    /// Verify file bytes against a separately supplied V2 envelope.
+    pub fn verify_file_detached(
+        file: &[u8],
+        envelope: &EnvelopeInputV2,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileVerificationV2> {
+        MajikSignatureEmbedV2::verify_file_detached(file, envelope, options)
+    }
+
+    /// Extract a V2 envelope without asserting signer trust.
+    pub fn extract_envelope(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<(MultiSigEnvelopeV2JSON, String, String)>> {
+        MajikSignatureEmbedV2::extract_envelope(file, mime_type, force_fallback)
+    }
+
+    /// Add or update an envelope integrity seal without re-signing signer records.
+    pub fn seal_file(
+        file: &[u8],
+        sealed_by: &str,
+        timestamp: Option<&str>,
+        mime_type: Option<&str>,
+        force_fallback: bool,
+        hash_algorithm: Option<HashAlgorithmId>,
+    ) -> R<(Vec<u8>, MultiSigEnvelopeV2JSON, String, String)> {
+        MajikSignatureEmbedV2::seal_file(
+            file,
+            sealed_by,
+            timestamp,
+            mime_type,
+            force_fallback,
+            hash_algorithm,
+        )
+    }
+
+    /// Create a detached V2 file signature bound to an authoritative SignRoom context.
+    pub fn sign_session_file(
+        file: &[u8],
+        key: &MajikKey,
+        options: &SessionFileSignOptionsV2,
+    ) -> R<SessionFileSignResultV2> {
+        crate::protocol::v2::session::MajikSignatureSessionV2::sign_file(file, key, options)
+    }
+
+    /// Verify detached V2 SignRoom evidence against supplied contexts and trusted keys.
+    pub fn verify_session_file(
+        file: &[u8],
+        envelope: &EnvelopeInputV2,
+        options: &SessionFileVerifyOptionsV2,
+    ) -> R<SessionFileVerificationResultV2> {
+        crate::protocol::v2::session::MajikSignatureSessionV2::verify_file(file, envelope, options)
+    }
+
+    /// Issue a V2 timestamp token for a prepared content/signature digest request.
+    pub fn sign_tsa(
+        request: &MajikTsaRequestV2,
+        key: &MajikKey,
+        tsa: TsaIdentityV2,
+        options: Option<&SignTsaOptionsV2>,
+    ) -> R<MajikTimestampV2> {
+        MajikSignatureRecordV2::sign_tsa(request, key, tsa, options)
+    }
+
+    /// Verify an attached V2 TSA token; signer trust is optional but explicit.
+    pub fn verify_tsa(
+        signature: &MajikSignatureRecordV2,
+        trusted_tsa_signer: Option<&ExpectedSignerV2>,
+    ) -> R<TsaVerificationResultV2> {
+        signature.verify_tsa(trusted_tsa_signer)
+    }
+
     /// Parse a versioned signature JSON string without guessing its protocol.
     pub fn from_json_str(input: &str) -> R<MajikSignatureRecordInput> {
+        if input.len() > MAX_SIGNATURE_RECORD_JSON_BYTES {
+            return Err(MajikSignatureError::validation(
+                format!(
+                    "Signature JSON exceeds the maximum supported size of {MAX_SIGNATURE_RECORD_JSON_BYTES} bytes"
+                ),
+                Some("input"),
+            ));
+        }
         let value: Value = serde_json::from_str(input).map_err(|error| {
             MajikSignatureError::serialization_with_cause("Signature payload is not valid JSON", error)
         })?;

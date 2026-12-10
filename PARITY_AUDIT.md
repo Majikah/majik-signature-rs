@@ -1,5 +1,13 @@
 # TypeScript ↔ Rust Full Parity Audit
 
+> **Historical audit — not the current Stage 1 status.** This document records an earlier
+> TypeScript 2.0.0 / Rust branch comparison before the V2, streaming, CLI, policy,
+> SignRoom, migration, MJKSMAP, Office hardening, and current API-parity work in PR #17.
+> Its P0 findings describe that earlier snapshot and are not a current inventory of
+> missing features. For current coverage and acceptance status, use
+> [STAGE_1_PARITY.md](STAGE_1_PARITY.md) and [TEST_PARITY.md](TEST_PARITY.md).
+
+
 **Comparison target**
 - TypeScript source of truth: `Majikah/majik-signature` branch `main` (package 2.0.0)
 - Rust port: `Majikah/majik-signature-rs` branch `test/security-parity-hardening` (crate 2.0.0)

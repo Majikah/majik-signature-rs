@@ -165,9 +165,28 @@ pub type V2HashAlgorithm = HashAlgorithmId;
 
 // ─── V2 envelope policy / envelope contracts ────────────────────────────────
 
+/// Tracks whether a variant-specific field was present. Unlike `Option<T>`,
+/// an explicit JSON `null` is not treated as the same thing as an omitted field.
+struct Present<T>(Option<T>);
+
+impl<T> Default for Present<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Present<T> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        T::deserialize(deserializer).map(|value| Self(Some(value)))
+    }
+}
+
 /// Who may append a signer to a V2 envelope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "mode", rename_all = "lowercase")]
 pub enum EnvelopeSignerRuleV2 {
     /// Any signer with an accepted algorithm profile may append.
     Open,
@@ -178,9 +197,35 @@ pub enum EnvelopeSignerRuleV2 {
     },
 }
 
+impl<'de> Deserialize<'de> for EnvelopeSignerRuleV2 {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct StrictSignerRule {
+            mode: String,
+            #[serde(default)]
+            allowed_signers: Present<Vec<ExpectedSignerV2>>,
+        }
+
+        let value = StrictSignerRule::deserialize(deserializer)?;
+        match (value.mode.as_str(), value.allowed_signers.0) {
+            ("open", None) => Ok(Self::Open),
+            ("open", Some(_)) => {
+                Err(serde::de::Error::custom("Open signer policy must not contain allowedSigners"))
+            }
+            ("allowlist", Some(allowed_signers)) => Ok(Self::Allowlist { allowed_signers }),
+            ("allowlist", None) => Err(serde::de::Error::missing_field("allowedSigners")),
+            _ => Err(serde::de::Error::unknown_variant(&value.mode, &["open", "allowlist"])),
+        }
+    }
+}
+
 /// Which registered signature algorithms may be used by envelope signers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "mode", rename_all = "lowercase")]
 pub enum EnvelopeAlgorithmRuleV2 {
     /// Every signer must use the issuer's exact algorithm set.
     Issuer,
@@ -191,6 +236,36 @@ pub enum EnvelopeAlgorithmRuleV2 {
     },
     /// Any registered algorithm set may be used.
     Open,
+}
+
+impl<'de> Deserialize<'de> for EnvelopeAlgorithmRuleV2 {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct StrictAlgorithmRule {
+            mode: String,
+            #[serde(default)]
+            allowed_algorithms: Present<Vec<String>>,
+        }
+
+        let value = StrictAlgorithmRule::deserialize(deserializer)?;
+        match (value.mode.as_str(), value.allowed_algorithms.0) {
+            ("issuer", None) => Ok(Self::Issuer),
+            ("issuer", Some(_)) => {
+                Err(serde::de::Error::custom("Issuer algorithm policy must not contain allowedAlgorithms"))
+            }
+            ("open", None) => Ok(Self::Open),
+            ("open", Some(_)) => {
+                Err(serde::de::Error::custom("Open algorithm policy must not contain allowedAlgorithms"))
+            }
+            ("allowlist", Some(allowed_algorithms)) => Ok(Self::Allowlist { allowed_algorithms }),
+            ("allowlist", None) => Err(serde::de::Error::missing_field("allowedAlgorithms")),
+            _ => Err(serde::de::Error::unknown_variant(&value.mode, &["issuer", "allowlist", "open"])),
+        }
+    }
 }
 
 /// Complete issuer-authenticated V2 envelope policy.

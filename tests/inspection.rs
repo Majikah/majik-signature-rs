@@ -15,8 +15,8 @@ use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapEntryV2};
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::utils::{
-    inspect_majik_artifact, inspect_majik_artifact_json, MajikArtifactEncoding, MajikArtifactKind,
-    MajikArtifactValidation,
+    inspect_majik_artifact, inspect_majik_artifact_json, inspect_majik_artifact_json_str,
+    MajikArtifactEncoding, MajikArtifactKind, MajikArtifactValidation,
 };
 use serde_json::{json, Value};
 
@@ -166,6 +166,47 @@ fn inspects_v1_and_v2_binary_containers_without_confusing_container_and_schema_v
     assert_eq!(inspect_majik_artifact(&v2_mjksmap, true).schema_version, Some(2));
     assert_eq!(inspect_majik_artifact(&v1_mjksmap, true).validation, MajikArtifactValidation::Valid);
     assert_eq!(inspect_majik_artifact(&v2_mjksmap, true).validation, MajikArtifactValidation::Valid);
+}
+
+#[test]
+fn inspects_json_text_with_json_encoding_and_structural_validation() {
+    let key = new_key("inspection-json-text");
+    let content = b"inspect serialized JSON rather than a parsed object";
+
+    let v1 = MajikSignatureV1::sign(content, &key, None).unwrap();
+    let v2 = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    let v1_text = serde_json::to_string(&v1.to_json()).unwrap();
+    let v2_text = serde_json::to_string(&v2.to_json()).unwrap();
+
+    let v1_header = inspect_majik_artifact_json_str(&v1_text, false);
+    assert_eq!(v1_header.kind, MajikArtifactKind::Signature);
+    assert_eq!(v1_header.schema_version, Some(1));
+    assert_eq!(v1_header.encoding, MajikArtifactEncoding::Json);
+    assert_eq!(v1_header.validation, MajikArtifactValidation::NotRequested);
+    assert!(v1_header.supported);
+
+    let v1_validated = inspect_majik_artifact_json_str(&v1_text, true);
+    assert_eq!(v1_validated.validation, MajikArtifactValidation::Valid);
+    assert_eq!(v1_validated.encoding, MajikArtifactEncoding::Json);
+
+    let v2_validated = inspect_majik_artifact_json_str(&v2_text, true);
+    assert_eq!(v2_validated.kind, MajikArtifactKind::Signature);
+    assert_eq!(v2_validated.schema_version, Some(2));
+    assert_eq!(v2_validated.validation, MajikArtifactValidation::Valid);
+    assert_eq!(v2_validated.encoding, MajikArtifactEncoding::Json);
+
+    let malformed = inspect_majik_artifact_json_str("{\"version\":", false);
+    assert_eq!(malformed.kind, MajikArtifactKind::Unknown);
+    assert_eq!(malformed.encoding, MajikArtifactEncoding::Json);
+    assert_eq!(malformed.validation, MajikArtifactValidation::Invalid);
+    assert!(!malformed.supported);
+    assert!(malformed.error.is_some());
+
+    let non_object = inspect_majik_artifact_json_str("[]", true);
+    assert_eq!(non_object.kind, MajikArtifactKind::Unknown);
+    assert_eq!(non_object.encoding, MajikArtifactEncoding::Json);
+    assert_eq!(non_object.validation, MajikArtifactValidation::Invalid);
+    assert_eq!(non_object.error.as_deref(), Some("JSON root must be an object"));
 }
 
 #[test]

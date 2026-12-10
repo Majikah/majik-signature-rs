@@ -8,6 +8,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -81,6 +82,9 @@ async function main() {
     ...process.env,
     MAJIK_KEY_PASSPHRASE: process.env.MAJIK_KEY_PASSPHRASE || "interop-test-only-passphrase",
   };
+  const requireFromTsSdk = createRequire(join(tsSdkDir, "package.json"));
+  const nobleFalconPath = requireFromTsSdk.resolve("@noble/post-quantum/falcon.js");
+  const { falcon512padded, falcon1024padded } = await import(pathToFileURL(nobleFalconPath).href);
 
   const runMjksig = (args) => run(
     "npx",
@@ -89,6 +93,57 @@ async function main() {
     env,
     `TypeScript mjksig ${args[0] ?? "command"}`,
   );
+
+  const falconResults = [];
+  for (const [variant, primitive, header] of [
+    ["512", falcon512padded, 0x39],
+    ["1024", falcon1024padded, 0x3a],
+  ]) {
+    const message = new Uint8Array(await readFile(join(interopDir, `typescript-falcon-${variant}-message.bin`)));
+    const publicKey = new Uint8Array(await readFile(join(interopDir, `typescript-falcon-${variant}-public-key.bin`)));
+    const rustSignature = new Uint8Array(
+      await readFile(join(rustOutputDir, `rust-generated-falcon-${variant}-signature.bin`)),
+    );
+    if (rustSignature.length !== primitive.lengths.signature || rustSignature[0] !== header) {
+      throw new Error(`Rust Falcon-${variant} signature did not use the expected fixed padded Round 3 encoding.`);
+    }
+    if (!primitive.verify(rustSignature, message, publicKey)) {
+      throw new Error(`Noble rejected the Rust-generated Falcon-${variant} Round 3 signature.`);
+    }
+    falconResults.push({ variant, verified: true, signatureLength: rustSignature.length });
+  }
+
+
+  const nobleMlDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/ml-dsa.js");
+  const { ml_dsa44, ml_dsa65, ml_dsa87 } = await import(pathToFileURL(nobleMlDsaPath).href);
+  const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
+  const { slh_dsa_sha2_128s, slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_sha2_192f, slh_dsa_sha2_256s, slh_dsa_sha2_256f, slh_dsa_shake_128s, slh_dsa_shake_128f, slh_dsa_shake_192s, slh_dsa_shake_192f, slh_dsa_shake_256s, slh_dsa_shake_256f } = await import(pathToFileURL(nobleSlhDsaPath).href);
+  const postQuantumResults = [];
+  for (const [variant, primitive] of [
+    ["ml-dsa-44", ml_dsa44],
+    ["ml-dsa-65", ml_dsa65],
+    ["ml-dsa-87", ml_dsa87],
+    ["slh-dsa-sha2-128s", slh_dsa_sha2_128s],
+    ["slh-dsa-sha2-128f", slh_dsa_sha2_128f],
+    ["slh-dsa-sha2-192s", slh_dsa_sha2_192s],
+    ["slh-dsa-sha2-192f", slh_dsa_sha2_192f],
+    ["slh-dsa-sha2-256s", slh_dsa_sha2_256s],
+    ["slh-dsa-sha2-256f", slh_dsa_sha2_256f],
+    ["slh-dsa-shake-128s", slh_dsa_shake_128s],
+    ["slh-dsa-shake-128f", slh_dsa_shake_128f],
+    ["slh-dsa-shake-192s", slh_dsa_shake_192s],
+    ["slh-dsa-shake-192f", slh_dsa_shake_192f],
+    ["slh-dsa-shake-256s", slh_dsa_shake_256s],
+    ["slh-dsa-shake-256f", slh_dsa_shake_256f],
+  ]) {
+    const message = new Uint8Array(await readFile(join(interopDir, `typescript-${variant}-message.bin`)));
+    const publicKey = new Uint8Array(await readFile(join(interopDir, `typescript-${variant}-public-key.bin`)));
+    const rustSignature = new Uint8Array(await readFile(join(rustOutputDir, `rust-generated-${variant}-signature.bin`)));
+    if (!primitive.verify(rustSignature, message, publicKey)) {
+      throw new Error(`Noble rejected the Rust-generated ${variant} signature.`);
+    }
+    postQuantumResults.push({ algorithm: variant, verified: true, signatureLength: rustSignature.length });
+  }
 
   const detachedVerify = parseJsonOutput(
     runMjksig([
@@ -197,6 +252,8 @@ async function main() {
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded-formats.json"), JSON.stringify(embeddedFormatResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-signroom.json"), JSON.stringify(sessionVerification, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-falcon-round3.json"), JSON.stringify(falconResults, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-post-quantum.json"), JSON.stringify(postQuantumResults, null, 2) + "\n"),
   ]);
 
   await rm(tarball, { force: true });
@@ -212,6 +269,8 @@ async function main() {
       "TypeScript CLI verified Rust-generated embedded V2 PDF, PNG, and Office files.",
       "Rust verified TypeScript-generated embedded V2 PDF, PNG, and Office files.",
       "TypeScript SDK verified Rust-generated V2 SignRoom session and trusted signature-scoped TSA attestation.",
+      "Noble verified Rust-generated Falcon-512 and Falcon-1024 padded Round 3 signatures with TypeScript-generated keys.",
+      "Noble verified Rust-generated ML-DSA-44/65/87 and all twelve SLH-DSA SHA2/SHAKE signatures with TypeScript-generated keys.",
     ],
   }, null, 2) + "\n");
 }

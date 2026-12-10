@@ -5,9 +5,10 @@
 //! immutable entry replacement, file-hash resolution, and a canonical SHA3-512
 //! root commitment.
 //!
-//! The binary MJKSMAP v2 CBOR container conversion and V1 logical-schema
-//! migration remain separate work. This module does not label a JSON manifest
-//! as a valid CBOR container.
+//! The logical JSON schema, framed CBOR container, and V1-to-V2 logical
+//! migration are separate layers. Writers emit the current CBOR container;
+//! readers accept supported legacy JSON/CBOR and current CBOR encodings.
+//! Container version and logical schema version are validated independently.
 
 use std::collections::HashSet;
 

@@ -218,6 +218,70 @@ async function main() {
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
   const requireFromTsSdk = createRequire(packagePath);
   const { zipSync, strToU8 } = requireFromTsSdk("fflate");
+  const nobleFalconPath = requireFromTsSdk.resolve("@noble/post-quantum/falcon.js");
+  const { falcon512padded, falcon1024padded } = await import(pathToFileURL(nobleFalconPath).href);
+  const falconMessage = Buffer.from("Majik Signature Falcon Round 3 padded cross-language fixture.");
+  const falconCases = [
+    ["512", falcon512padded, new Uint8Array(48).fill(0x51)],
+    ["1024", falcon1024padded, new Uint8Array(48).fill(0xa2)],
+  ];
+  for (const [variant, primitive, seed] of falconCases) {
+    const { publicKey, secretKey } = primitive.keygen(seed);
+    const signature = primitive.sign(falconMessage, secretKey);
+    if (!primitive.verify(signature, falconMessage, publicKey)) {
+      throw new Error(`Noble Falcon-${variant} generated a signature that did not verify locally.`);
+    }
+    if (signature.length !== primitive.lengths.signature) {
+      throw new Error(`Noble Falcon-${variant} did not return its fixed padded signature length.`);
+    }
+    await Promise.all([
+      writeFile(join(outputDir, `typescript-falcon-${variant}-message.bin`), falconMessage),
+      writeFile(join(outputDir, `typescript-falcon-${variant}-public-key.bin`), publicKey),
+      writeFile(join(outputDir, `typescript-falcon-${variant}-private-key.bin`), secretKey),
+      writeFile(join(outputDir, `typescript-falcon-${variant}-signature.bin`), signature),
+    ]);
+  }
+
+  // Exercise the same Noble post-quantum primitives registered by the TypeScript
+  // SDK. Seeds are deterministic test-only material; private-key files are
+  // deleted by the Rust interop test after each primitive has been exercised.
+  const nobleMlDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/ml-dsa.js");
+  const { ml_dsa44, ml_dsa65, ml_dsa87 } = await import(pathToFileURL(nobleMlDsaPath).href);
+  const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
+  const { slh_dsa_sha2_128s, slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_sha2_192f, slh_dsa_sha2_256s, slh_dsa_sha2_256f, slh_dsa_shake_128s, slh_dsa_shake_128f, slh_dsa_shake_192s, slh_dsa_shake_192f, slh_dsa_shake_256s, slh_dsa_shake_256f } = await import(pathToFileURL(nobleSlhDsaPath).href);
+  const pqMessage = Buffer.from("Majik Signature pinned-source ML-DSA and SLH-DSA compatibility fixture.");
+  const pqCases = [
+    ["ml-dsa-44", ml_dsa44, 0x44],
+    ["ml-dsa-65", ml_dsa65, 0x65],
+    ["ml-dsa-87", ml_dsa87, 0x87],
+    ["slh-dsa-sha2-128s", slh_dsa_sha2_128s, 0x28],
+    ["slh-dsa-sha2-128f", slh_dsa_sha2_128f, 0x29],
+    ["slh-dsa-sha2-192s", slh_dsa_sha2_192s, 0x2a],
+    ["slh-dsa-sha2-192f", slh_dsa_sha2_192f, 0x2b],
+    ["slh-dsa-sha2-256s", slh_dsa_sha2_256s, 0x2c],
+    ["slh-dsa-sha2-256f", slh_dsa_sha2_256f, 0x2d],
+    ["slh-dsa-shake-128s", slh_dsa_shake_128s, 0x2e],
+    ["slh-dsa-shake-128f", slh_dsa_shake_128f, 0x2f],
+    ["slh-dsa-shake-192s", slh_dsa_shake_192s, 0x30],
+    ["slh-dsa-shake-192f", slh_dsa_shake_192f, 0x31],
+    ["slh-dsa-shake-256s", slh_dsa_shake_256s, 0x32],
+    ["slh-dsa-shake-256f", slh_dsa_shake_256f, 0x33],
+  ];
+  for (const [algorithm, primitive, seedByte] of pqCases) {
+    const seed = new Uint8Array(primitive.lengths.seed).fill(seedByte);
+    const { publicKey, secretKey } = primitive.keygen(seed);
+    const signature = primitive.sign(pqMessage, secretKey);
+    if (!primitive.verify(signature, pqMessage, publicKey)) {
+      throw new Error(`Noble ${algorithm} generated a signature that did not verify locally.`);
+    }
+    await Promise.all([
+      writeFile(join(outputDir, `typescript-${algorithm}-message.bin`), pqMessage),
+      writeFile(join(outputDir, `typescript-${algorithm}-public-key.bin`), publicKey),
+      writeFile(join(outputDir, `typescript-${algorithm}-private-key.bin`), secretKey),
+      writeFile(join(outputDir, `typescript-${algorithm}-signature.bin`), signature),
+    ]);
+  }
+
   run("npm", ["run", "build"], { cwd: tsSdkDir, env, stage: "TypeScript SDK build" });
   const packedOutput = run(
     "npm",

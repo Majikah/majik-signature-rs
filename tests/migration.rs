@@ -7,11 +7,11 @@ use majik_signature::core::constants::{
     MJKSIG_HEADER_LEN, MJKSIG_JSON_VERSION, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSMAP_HEADER_LEN,
     MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN,
 };
-use majik_signature::core::hash::{bytes_to_base64, hash_content};
+use majik_signature::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
 use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSignatureEnvelopeV1;
 use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureMapV1;
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
-use majik_signature::protocol::v1::types::MjksMapEntry;
+use majik_signature::protocol::v1::types::{MajikTsaIdentity, MjksMapEntry, TsaDigestScope};
 use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
@@ -198,4 +198,89 @@ fn migration_rejects_malformed_truncated_and_unsupported_containers() {
     mismatched_map_length[MJKSMAP_MAGIC_LEN + 2..MJKSMAP_MAGIC_LEN + 6]
         .copy_from_slice(&declared_length.to_be_bytes());
     assert!(migrate_mjksmap_v1_to_v2(&mismatched_map_length).is_err());
+}
+
+#[test]
+fn migration_preserves_legacy_v1_tsa_canonical_payload_and_verification() {
+    let subject_key = new_key("migration-v1-tsa-subject");
+    let tsa_key = new_key("migration-v1-tsa-authority");
+    let content = b"legacy V1 TSA canonical bytes must remain verifiable after migration";
+    let mut legacy = MajikSignatureV1::sign(content, &subject_key, None).unwrap();
+
+    let request = legacy.build_tsa_request_payload_with_scope(Some(TsaDigestScope::Signature));
+    let identity = MajikTsaIdentity {
+        id: "tsa.majikah.solutions".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+    let legacy_token =
+        MajikSignatureV1::sign_tsa(&request, &tsa_key, identity, Some("2026-12-10T08:30:00.000Z")).unwrap();
+    let original_token = legacy_token.clone();
+
+    legacy.add_tsa(legacy_token).unwrap();
+    let legacy_json = legacy.to_json();
+    let original_verification = legacy.verify_tsa().unwrap();
+    assert!(original_verification.valid, "original V1 TSA token: {:?}", original_verification.reason);
+
+    let original_tsa = legacy_json.tsa.as_ref().expect("attached V1 TSA token");
+    let migrated = migrate_signature_v1_to_v2(&legacy_json).unwrap();
+    let migrated_json = migrated.to_json();
+    let migrated_tsa = migrated_json.tsa.as_deref().expect("migrated TSA token");
+
+    assert_eq!(migrated_json.payload_version, 1);
+    assert_eq!(migrated_tsa.version, 2);
+    assert_eq!(migrated_tsa.payload_version, 1);
+    assert_eq!(migrated_tsa.id, original_tsa.id);
+    assert_eq!(migrated_tsa.payload.nonce, original_tsa.payload.nonce);
+    assert_eq!(migrated_tsa.payload.timestamp, original_tsa.payload.timestamp);
+    assert_eq!(migrated_tsa.payload.tsa.id, original_tsa.payload.tsa.id);
+    assert_eq!(migrated_tsa.payload.tsa.signer_fingerprint, original_tsa.payload.tsa.signer_fingerprint);
+    assert_eq!(migrated_tsa.payload.digest.scope, original_tsa.payload.digest.scope);
+    assert_eq!(migrated_tsa.payload.digest.hash.alg, "hash:sha-256");
+    assert_eq!(
+        hex::decode(&migrated_tsa.payload.digest.hash.hash).unwrap(),
+        base64_to_bytes(&original_tsa.payload.digest.value).unwrap()
+    );
+
+    // The legacy token's two primitive signatures are copied, not regenerated.
+    let migrated_ed = migrated_tsa
+        .signature
+        .signatures
+        .iter()
+        .find(|entry| entry.alg == "classic:ed25519")
+        .expect("migrated TSA Ed25519 signature");
+    let migrated_ml_dsa = migrated_tsa
+        .signature
+        .signatures
+        .iter()
+        .find(|entry| entry.alg == "pq:ml-dsa-87")
+        .expect("migrated TSA ML-DSA signature");
+    assert_eq!(migrated_ed.signature, original_tsa.signature.ed_signature);
+    assert_eq!(migrated_ml_dsa.signature, original_tsa.signature.ml_dsa_signature);
+
+    let migrated_record_result = migrated.verify(content, &expected_signer(&subject_key), None).unwrap();
+    assert!(
+        migrated_record_result.valid,
+        "migrated V1 subject signature: {:?}",
+        migrated_record_result.reason
+    );
+
+    let migrated_tsa_result = migrated.verify_tsa(Some(&expected_signer(&tsa_key))).unwrap();
+    assert!(migrated_tsa_result.valid, "migrated V1 TSA canonical payload: {:?}", migrated_tsa_result.reason);
+    assert!(migrated_tsa_result.trusted);
+
+    // A CBOR round trip must retain the legacy payload-version discriminator and
+    // continue reconstructing the original V1 TSA bytes.
+    let restored = MajikSignatureRecordV2::from_cbor(&migrated.to_cbor().unwrap()).unwrap();
+    assert_eq!(restored.to_json().tsa.as_deref().unwrap().payload_version, 1);
+    let restored_tsa_result = restored.verify_tsa(Some(&expected_signer(&tsa_key))).unwrap();
+    assert!(
+        restored_tsa_result.valid,
+        "CBOR-round-tripped legacy TSA token: {:?}",
+        restored_tsa_result.reason
+    );
+    assert!(restored_tsa_result.trusted);
+
+    // The original V1 token is unchanged by migration.
+    assert_eq!(original_token.signature.ed_signature, original_tsa.signature.ed_signature);
+    assert_eq!(original_token.signature.ml_dsa_signature, original_tsa.signature.ml_dsa_signature);
 }

@@ -56,7 +56,7 @@ fn default_v2_signature_is_hybrid_and_verifies_against_trusted_keys() {
         record.algorithms(),
         DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect::<Vec<_>>()
     );
-    assert_eq!(SignatureHandlerRegistry::list().len(), 16);
+    assert_eq!(SignatureHandlerRegistry::list().len(), 18);
 
     let trusted =
         ExpectedSignerV2::from_majik_key(&key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();
@@ -124,10 +124,20 @@ fn ml_dsa_and_slh_dsa_v2_records_sign_and_verify() {
 }
 
 #[test]
-fn unsupported_algorithms_fail_closed_without_fallback() {
-    // Round-3 Falcon remains deliberately unsupported in this Rust build.
-    let unsupported = vec!["pq:falcon-512".to_string()];
-    assert!(SignatureHandlerRegistry::resolve(&unsupported).is_err());
+fn falcon_round3_is_supported_but_is_not_added_to_the_default_profile() {
+    assert_eq!(DEFAULT_SIGNATURE_ALGORITHMS, ["classic:ed25519", "pq:ml-dsa-87"]);
+    assert_eq!(
+        SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap(),
+        vec!["pq:falcon-512"]
+    );
+    assert_eq!(
+        SignatureHandlerRegistry::resolve(&["pq:falcon-1024".to_string()]).unwrap(),
+        vec!["pq:falcon-1024"]
+    );
+
+    // FN-DSA is a different identifier and must not be used as a fallback.
+    assert!(SignatureHandlerRegistry::resolve(&["pq:fn-dsa-512".to_string()]).is_err());
+    assert!(SignatureHandlerRegistry::resolve(&["pq:fn-dsa-1024".to_string()]).is_err());
 
     let explicit_empty = Some(SignOptionsV2 { algorithms: Some(Vec::new()), ..Default::default() });
     let key = create_key();
@@ -238,22 +248,40 @@ fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
     assert!(sealed.verify_seal().valid);
 
     let seal = sealed.to_json().seal.unwrap();
-    let anchored = sealed
-        .with_chain_anchor(ChainAnchorV2 {
-            version: 2,
-            id: "anchor-test-1".into(),
-            chain: "solana".into(),
-            network: "devnet".into(),
-            digest: seal.hash.clone(),
-            memo: format!("majik-notary-v-1:{}", seal.hash.hash),
-            tx_signature: "test-transaction-signature".into(),
-            slot: None,
-            block_time: None,
-            confirmed_at: None,
-            status: MajikChainAnchorStatus::Pending,
-        })
-        .unwrap();
-    assert_eq!(anchored.to_json().chain_anchors.unwrap().len(), 1);
+    let correct_anchor = ChainAnchorV2 {
+        version: 2,
+        id: "anchor-test-1".into(),
+        chain: "solana".into(),
+        network: "devnet".into(),
+        digest: seal.hash.clone(),
+        memo: format!("majik-notary-v-1:{}", seal.hash.hash),
+        tx_signature: "test-transaction-signature".into(),
+        slot: None,
+        block_time: None,
+        confirmed_at: None,
+        status: MajikChainAnchorStatus::Pending,
+    };
+    let mut mismatched_anchor = correct_anchor.clone();
+    mismatched_anchor.digest.hash = "00".repeat(64);
+    let mismatch_error = sealed.with_chain_anchor(mismatched_anchor).unwrap_err();
+    assert!(mismatch_error.to_string().contains("does not match the current seal"));
+
+    let anchored = sealed.with_chain_anchor(correct_anchor.clone()).unwrap();
+    assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
+    assert_eq!(
+        anchored.to_json().chain_anchors.as_ref().unwrap()[0].tx_signature,
+        "test-transaction-signature"
+    );
+
+    let replacement_anchor =
+        ChainAnchorV2 { tx_signature: "replacement-transaction-signature".into(), ..correct_anchor };
+    let reanchored = anchored.with_chain_anchor(replacement_anchor).unwrap();
+    assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
+    assert_eq!(reanchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
+    assert_eq!(
+        reanchored.to_json().chain_anchors.as_ref().unwrap()[0].tx_signature,
+        "replacement-transaction-signature"
+    );
 
     let mut tampered_json = sealed.to_json();
     tampered_json.seal.as_mut().unwrap().hash.hash = "00".repeat(64);
@@ -292,4 +320,232 @@ fn v2_envelope_rejects_a_broken_revision_link() {
         })
         .unwrap_err();
     assert!(error.to_string().contains("does not link"));
+}
+
+#[test]
+fn v2_tsa_preserves_independent_content_signature_and_token_hash_algorithms() {
+    use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
+
+    let signer_key = create_key();
+    let tsa_key = create_key();
+    let content = b"V2 TSA selected digest algorithms";
+    let subject_options =
+        SignOptionsV2 { hash_algorithm: Some(HashAlgorithmId::Sha3_512), ..SignOptionsV2::default() };
+    let subject = MajikSignatureRecordV2::sign(content, &signer_key, Some(&subject_options)).unwrap();
+    let tsa_trust =
+        ExpectedSignerV2::from_majik_key(&tsa_key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string))
+            .unwrap();
+    let identity = TsaIdentityV2 {
+        id: "selected-algorithm-tsa".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+    let tsa_options = SignTsaOptionsV2 {
+        timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+        hash_algorithm: Some(HashAlgorithmId::Sha3_256),
+        ..SignTsaOptionsV2::default()
+    };
+
+    let content_request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    assert_eq!(content_request.digest.hash.alg, HashAlgorithmId::Sha3_512.as_str());
+
+    let content_token =
+        MajikSignatureRecordV2::sign_tsa(&content_request, &tsa_key, identity.clone(), Some(&tsa_options))
+            .unwrap();
+    assert_eq!(content_token.payload.digest.hash.alg, HashAlgorithmId::Sha3_512.as_str());
+    assert_eq!(content_token.signature.content_hash.alg, HashAlgorithmId::Sha3_256.as_str());
+
+    let content_attested = subject.with_tsa(content_token, Some(&tsa_trust)).unwrap();
+    let content_result = content_attested.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(content_result.valid, "{:?}", content_result.reason);
+    assert!(content_result.trusted);
+
+    let signature_request = subject
+        .build_tsa_request_payload(Some(TsaDigestScope::Signature), Some(HashAlgorithmId::Sha384))
+        .unwrap();
+    assert_eq!(signature_request.digest.hash.alg, HashAlgorithmId::Sha384.as_str());
+
+    let signature_token =
+        MajikSignatureRecordV2::sign_tsa(&signature_request, &tsa_key, identity, Some(&tsa_options)).unwrap();
+    assert_eq!(signature_token.payload.digest.hash.alg, HashAlgorithmId::Sha384.as_str());
+    assert_eq!(signature_token.signature.content_hash.alg, HashAlgorithmId::Sha3_256.as_str());
+
+    let signature_attested = subject.with_tsa(signature_token, Some(&tsa_trust)).unwrap();
+    let signature_result = signature_attested.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(signature_result.valid, "{:?}", signature_result.reason);
+    assert!(signature_result.trusted);
+
+    let encoded = signature_attested.to_cbor().unwrap();
+    let decoded = MajikSignatureRecordV2::from_cbor(&encoded).unwrap();
+    let round_trip = decoded.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(round_trip.valid, "{:?}", round_trip.reason);
+    assert_eq!(round_trip.digest.unwrap().hash.alg, HashAlgorithmId::Sha384.as_str());
+}
+
+#[test]
+fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
+    use base64::engine::general_purpose::STANDARD as B64;
+    use base64::Engine as _;
+    use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
+
+    let signer_key = create_key();
+    // Use a different valid BIP-39 mnemonic: create_key() deliberately returns
+    // the same deterministic mnemonic-derived key in this integration-test module.
+    const TSA_MNEMONIC: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let tsa_key = MajikKey::create(
+        TSA_MNEMONIC,
+        PASSPHRASE,
+        Some("Distinct TSA protocol test key"),
+        &MajikKeyCreateOptions::default(),
+    )
+    .unwrap();
+    assert_ne!(signer_key.fingerprint(), tsa_key.fingerprint());
+    let subject = MajikSignatureRecordV2::sign(b"TSA validation matrix", &signer_key, None).unwrap();
+    let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    let identity =
+        TsaIdentityV2 { id: "bounded-tsa".into(), signer_fingerprint: tsa_key.fingerprint().to_string() };
+
+    let generated = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), None).unwrap();
+    let decoded_nonce = B64.decode(&generated.payload.nonce).unwrap();
+    assert_eq!(decoded_nonce.len(), 32);
+    assert_eq!(B64.encode(&decoded_nonce), generated.payload.nonce);
+
+    let invalid_nonces = ["!not-base64".to_string(), "AA==".to_string(), {
+        let mut value = B64.encode([0_u8; 32]).into_bytes();
+        let last_data_byte = value.len() - 2;
+        value[last_data_byte] = b'B';
+        String::from_utf8(value).unwrap()
+    }];
+    for nonce in invalid_nonces {
+        let options = SignTsaOptionsV2 { nonce: Some(nonce), ..SignTsaOptionsV2::default() };
+        let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&options))
+            .unwrap_err();
+        assert_eq!(error.field(), Some("nonce"));
+    }
+
+    let bad_timestamp = SignTsaOptionsV2 {
+        timestamp: Some("2026-02-30T00:00:00.000Z".into()),
+        ..SignTsaOptionsV2::default()
+    };
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&bad_timestamp))
+        .unwrap_err();
+    assert_eq!(error.field(), Some("timestamp"));
+
+    let blank_id = SignTsaOptionsV2 { id: Some("  ".into()), ..SignTsaOptionsV2::default() };
+    let error =
+        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&blank_id)).unwrap_err();
+    assert_eq!(error.field(), Some("id"));
+
+    let oversized_id = SignTsaOptionsV2 { id: Some("x".repeat(4096)), ..SignTsaOptionsV2::default() };
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&oversized_id))
+        .unwrap_err();
+    assert_eq!(error.field(), Some("id"));
+
+    let blank_identity =
+        TsaIdentityV2 { id: " ".into(), signer_fingerprint: tsa_key.fingerprint().to_string() };
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, blank_identity, None).unwrap_err();
+    assert_eq!(error.field(), Some("tsa"));
+
+    let mismatched_identity =
+        TsaIdentityV2 { id: "valid-id".into(), signer_fingerprint: signer_key.fingerprint().to_string() };
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, mismatched_identity, None).unwrap_err();
+    assert_eq!(error.field(), Some("tsa"));
+}
+
+#[test]
+fn signature_valid_until_is_inclusive_and_expires_after_the_boundary() {
+    let key = create_key();
+    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string);
+    let trusted = ExpectedSignerV2::from_majik_key(&key, &algorithms).unwrap();
+    let valid_until = "2030-01-01T00:00:00.000Z";
+    let record = MajikSignatureRecordV2::sign(
+        b"V2 validUntil inclusive-boundary fixture",
+        &key,
+        Some(&SignOptionsV2 {
+            timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+            valid_until: Some(valid_until.into()),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+
+    let before: jiff::Timestamp = "2029-12-31T23:59:59.999Z".parse().unwrap();
+    let exact: jiff::Timestamp = valid_until.parse().unwrap();
+    let after: jiff::Timestamp = "2030-01-01T00:00:00.001Z".parse().unwrap();
+
+    let before_result =
+        record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(before)).unwrap();
+    assert!(before_result.valid);
+    assert_eq!(before_result.expired, Some(false));
+
+    let exact_result =
+        record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(exact)).unwrap();
+    assert!(exact_result.valid, "validUntil is inclusive at its exact timestamp");
+    assert_eq!(exact_result.expired, Some(false));
+
+    let after_result =
+        record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(after)).unwrap();
+    assert!(!after_result.valid);
+    assert_eq!(after_result.expired, Some(true));
+    assert!(after_result.reason.as_deref().is_some_and(|reason| reason.contains(valid_until)));
+}
+
+#[test]
+fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
+    use base64::engine::general_purpose::STANDARD as B64;
+    use base64::Engine as _;
+    use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::types::TsaIdentityV2;
+
+    const TSA_MNEMONIC: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let signer_key = create_key();
+    let tsa_key = MajikKey::create(
+        TSA_MNEMONIC,
+        PASSPHRASE,
+        Some("TSA nonce and nesting test key"),
+        &MajikKeyCreateOptions::default(),
+    )
+    .unwrap();
+    assert_ne!(signer_key.fingerprint(), tsa_key.fingerprint());
+
+    let subject = MajikSignatureRecordV2::sign(
+        b"TSA nonce uniqueness and nested attestation limits",
+        &signer_key,
+        None,
+    )
+    .unwrap();
+    let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    let identity = TsaIdentityV2 {
+        id: "tsa-nonce-uniqueness".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+
+    let first = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), None).unwrap();
+    let second = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity, None).unwrap();
+    assert_ne!(first.payload.nonce, second.payload.nonce);
+    assert_ne!(first.id, second.id);
+    assert_eq!(B64.decode(&first.payload.nonce).unwrap().len(), 32);
+    assert_eq!(B64.decode(&second.payload.nonce).unwrap().len(), 32);
+
+    let trust = ExpectedSignerV2::from_majik_key(&tsa_key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string))
+        .unwrap();
+    let attested = subject.with_tsa(first.clone(), Some(&trust)).unwrap();
+    let replacement = attested.with_tsa(second, Some(&trust)).unwrap_err();
+    assert!(replacement.to_string().contains("already attached"));
+
+    // The nested token is structurally wrapped one level deeper per iteration.
+    // Validation is bounded before callers can recurse through attacker-controlled TSA records.
+    let mut nested = first;
+    for _ in 0..9 {
+        let mut wrapper = nested.clone();
+        let mut signed_record = (*wrapper.signature).clone();
+        signed_record.tsa = Some(Box::new(nested));
+        wrapper.signature = Box::new(signed_record);
+        nested = wrapper;
+    }
+    let mut record = subject.to_json();
+    record.tsa = Some(Box::new(nested));
+    let error = MajikSignatureRecordV2::from_json(record).unwrap_err();
+    assert!(error.to_string().contains("Nested TSA signature depth"), "{error}");
 }

@@ -17,6 +17,7 @@
 //! The DOS timestamp is written in **UTC** (fflate uses the local zone, which makes its own
 //! output machine-dependent unless the machine runs in UTC).
 
+use std::collections::HashSet;
 use std::io::{Cursor, Read};
 
 use crate::core::embed::constants::CANONICAL_MTIME;
@@ -144,9 +145,241 @@ fn read_declared_entry<Rd: Read>(reader: &mut Rd, declared_size: u64) -> MajikSi
     Ok(data)
 }
 
+fn zip_u16(bytes: &[u8], offset: usize) -> MajikSignatureResult<u16> {
+    let end = offset.checked_add(2).ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
+    let value = bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
+    Ok(u16::from_le_bytes([value[0], value[1]]))
+}
+
+fn zip_u32(bytes: &[u8], offset: usize) -> MajikSignatureResult<u32> {
+    let end = offset.checked_add(4).ok_or_else(|| MajikSignatureError::new("ZIP header offset overflow"))?;
+    let value = bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP header is truncated"))?;
+    Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
+}
+
+fn zip_range(bytes: &[u8], offset: usize, length: usize) -> MajikSignatureResult<&[u8]> {
+    let end =
+        offset.checked_add(length).ok_or_else(|| MajikSignatureError::new("ZIP record range overflow"))?;
+    bytes.get(offset..end).ok_or_else(|| MajikSignatureError::new("ZIP record is truncated"))
+}
+
+/// Cross-check ZIP32 central-directory records against local file headers before
+/// entry names are exposed or compressed data is inflated.
+///
+/// ZIP64 is intentionally rejected: configured input and expansion limits are
+/// below ZIP32 limits, and accepting unparsed ZIP64 descriptors would make the
+/// structural checks incomplete.
+fn validate_zip_structure(bytes: &[u8]) -> MajikSignatureResult<()> {
+    if bytes.len() < 22 {
+        return Err(MajikSignatureError::new("ZIP end-of-central-directory record is missing"));
+    }
+
+    let first_candidate = bytes.len().saturating_sub(22 + u16::MAX as usize);
+    let last_candidate = bytes.len() - 22;
+    let mut eocd_offset = None;
+    for offset in (first_candidate..=last_candidate).rev() {
+        if zip_range(bytes, offset, 4).ok() == Some(&b"PK\x05\x06"[..]) {
+            let comment_len = zip_u16(bytes, offset + 20)? as usize;
+            if offset
+                .checked_add(22)
+                .and_then(|end| end.checked_add(comment_len))
+                .is_some_and(|end| end <= bytes.len())
+            {
+                eocd_offset = Some(offset);
+                break;
+            }
+        }
+    }
+    let eocd = eocd_offset
+        .ok_or_else(|| MajikSignatureError::new("ZIP end-of-central-directory record is malformed"))?;
+
+    let disk_number = zip_u16(bytes, eocd + 4)?;
+    let central_disk = zip_u16(bytes, eocd + 6)?;
+    let entries_on_disk = zip_u16(bytes, eocd + 8)?;
+    let entry_count = zip_u16(bytes, eocd + 10)?;
+    let central_size = zip_u32(bytes, eocd + 12)?;
+    let central_offset = zip_u32(bytes, eocd + 16)?;
+
+    if disk_number != 0 || central_disk != 0 || entries_on_disk != entry_count {
+        return Err(MajikSignatureError::new("Multi-disk ZIP archives are not supported"));
+    }
+    if entry_count == u16::MAX || central_size == u32::MAX || central_offset == u32::MAX {
+        return Err(MajikSignatureError::new("ZIP64 archives are not supported"));
+    }
+    if entry_count as usize > MAX_ZIP_ENTRIES {
+        return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
+    }
+
+    let central_start = central_offset as usize;
+    let central_end = central_start
+        .checked_add(central_size as usize)
+        .ok_or_else(|| MajikSignatureError::new("ZIP central-directory range overflow"))?;
+    if central_end != eocd {
+        return Err(MajikSignatureError::new(
+            "ZIP central directory does not end immediately before the end record",
+        ));
+    }
+
+    let mut seen_names = HashSet::new();
+    seen_names
+        .try_reserve(entry_count as usize)
+        .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP name index: {error}")))?;
+    let mut local_ranges: Vec<(usize, usize)> = Vec::new();
+    local_ranges.try_reserve_exact(entry_count as usize).map_err(|error| {
+        MajikSignatureError::new(format!("Unable to reserve ZIP local-record ranges: {error}"))
+    })?;
+
+    let mut cursor = central_start;
+    for _ in 0..entry_count {
+        if zip_range(bytes, cursor, 4)? != b"PK\x01\x02" {
+            return Err(MajikSignatureError::new("ZIP central-directory entry signature is invalid"));
+        }
+        let flags = zip_u16(bytes, cursor + 8)?;
+        let method = zip_u16(bytes, cursor + 10)?;
+        let crc = zip_u32(bytes, cursor + 16)?;
+        let compressed_size = zip_u32(bytes, cursor + 20)?;
+        let uncompressed_size = zip_u32(bytes, cursor + 24)?;
+        let name_len = zip_u16(bytes, cursor + 28)? as usize;
+        let extra_len = zip_u16(bytes, cursor + 30)? as usize;
+        let comment_len = zip_u16(bytes, cursor + 32)? as usize;
+        let disk_start = zip_u16(bytes, cursor + 34)?;
+        let local_offset = zip_u32(bytes, cursor + 42)?;
+
+        if disk_start != 0 {
+            return Err(MajikSignatureError::new("ZIP entries spanning multiple disks are not supported"));
+        }
+        if compressed_size == u32::MAX || uncompressed_size == u32::MAX || local_offset == u32::MAX {
+            return Err(MajikSignatureError::new("ZIP64 entries are not supported"));
+        }
+        if name_len == 0 {
+            return Err(MajikSignatureError::new("ZIP entry name cannot be empty"));
+        }
+
+        let name_offset = cursor
+            .checked_add(46)
+            .ok_or_else(|| MajikSignatureError::new("ZIP central-directory offset overflow"))?;
+        let name = zip_range(bytes, name_offset, name_len)?;
+        if !seen_names.insert(name.to_vec()) {
+            return Err(MajikSignatureError::new(format!(
+                "ZIP archive contains duplicate entry name: {}",
+                decode_name(name)
+            )));
+        }
+
+        let next_central = name_offset
+            .checked_add(name_len)
+            .and_then(|value| value.checked_add(extra_len))
+            .and_then(|value| value.checked_add(comment_len))
+            .ok_or_else(|| MajikSignatureError::new("ZIP central-directory record overflow"))?;
+        if next_central > central_end {
+            return Err(MajikSignatureError::new("ZIP central-directory record exceeds its declared range"));
+        }
+
+        let local = local_offset as usize;
+        if local >= central_start || zip_range(bytes, local, 4)? != b"PK\x03\x04" {
+            return Err(MajikSignatureError::new("ZIP local-file header offset or signature is invalid"));
+        }
+        let local_flags = zip_u16(bytes, local + 6)?;
+        let local_method = zip_u16(bytes, local + 8)?;
+        let local_crc = zip_u32(bytes, local + 14)?;
+        let local_compressed_size = zip_u32(bytes, local + 18)?;
+        let local_uncompressed_size = zip_u32(bytes, local + 22)?;
+        let local_name_len = zip_u16(bytes, local + 26)? as usize;
+        let local_extra_len = zip_u16(bytes, local + 28)? as usize;
+        let local_name_offset = local
+            .checked_add(30)
+            .ok_or_else(|| MajikSignatureError::new("ZIP local-header offset overflow"))?;
+        let local_name = zip_range(bytes, local_name_offset, local_name_len)?;
+
+        if local_name != name {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file name does not match its central-directory name",
+            ));
+        }
+        if local_flags != flags || local_method != method {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file flags or compression method do not match the central directory",
+            ));
+        }
+
+        let has_data_descriptor = flags & 0x0008 != 0;
+        if !has_data_descriptor
+            && (local_crc != crc
+                || local_compressed_size != compressed_size
+                || local_uncompressed_size != uncompressed_size)
+        {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file CRC or sizes do not match the central directory",
+            ));
+        }
+        if has_data_descriptor
+            && ((local_crc != 0 && local_crc != crc)
+                || (local_compressed_size != 0 && local_compressed_size != compressed_size)
+                || (local_uncompressed_size != 0 && local_uncompressed_size != uncompressed_size))
+        {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file descriptor placeholders do not match central sizes",
+            ));
+        }
+
+        let data_start = local_name_offset
+            .checked_add(local_name_len)
+            .and_then(|value| value.checked_add(local_extra_len))
+            .ok_or_else(|| MajikSignatureError::new("ZIP local-file data offset overflow"))?;
+        let data_end = data_start
+            .checked_add(compressed_size as usize)
+            .ok_or_else(|| MajikSignatureError::new("ZIP compressed-data range overflow"))?;
+        if data_end > central_start {
+            return Err(MajikSignatureError::new("ZIP compressed data overlaps the central directory"));
+        }
+
+        let record_end = if has_data_descriptor {
+            let mut descriptor = data_end;
+            if zip_range(bytes, descriptor, 4).ok() == Some(&0x0807_4b50u32.to_le_bytes()[..]) {
+                descriptor = descriptor
+                    .checked_add(4)
+                    .ok_or_else(|| MajikSignatureError::new("ZIP descriptor offset overflow"))?;
+            }
+            let descriptor_crc = zip_u32(bytes, descriptor)?;
+            let descriptor_compressed = zip_u32(bytes, descriptor + 4)?;
+            let descriptor_uncompressed = zip_u32(bytes, descriptor + 8)?;
+            if descriptor_crc != crc
+                || descriptor_compressed != compressed_size
+                || descriptor_uncompressed != uncompressed_size
+            {
+                return Err(MajikSignatureError::new("ZIP data descriptor does not match central sizes"));
+            }
+            descriptor
+                .checked_add(12)
+                .ok_or_else(|| MajikSignatureError::new("ZIP descriptor range overflow"))?
+        } else {
+            data_end
+        };
+        if record_end > central_start {
+            return Err(MajikSignatureError::new("ZIP local record overlaps the central directory"));
+        }
+        local_ranges.push((local, record_end));
+        cursor = next_central;
+    }
+
+    if cursor != central_end {
+        return Err(MajikSignatureError::new("ZIP central-directory size does not match its entries"));
+    }
+    local_ranges.sort_unstable_by_key(|range| range.0);
+    for pair in local_ranges.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(MajikSignatureError::new(
+                "ZIP local-file records overlap or reuse a local-header offset",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Entry names, in central-directory order, without decompressing anything.
 pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
     validate_zip_input_len(bytes.len())?;
+    validate_zip_structure(bytes)?;
     let archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
@@ -154,10 +387,20 @@ pub fn list_names(bytes: &[u8]) -> MajikSignatureResult<Vec<String>> {
     let mut out = Vec::new();
     out.try_reserve_exact(archive.len())
         .map_err(|error| MajikSignatureError::new(format!("Unable to reserve ZIP entry names: {error}")))?;
+    let mut seen = HashSet::new();
+    seen.try_reserve(archive.len()).map_err(|error| {
+        MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}"))
+    })?;
     let mut archive = archive;
     for i in 0..archive.len() {
         let file = archive.by_index_raw(i).map_err(zip_err)?;
-        out.push(decode_name(file.name_raw()));
+        let name = decode_name(file.name_raw());
+        if !seen.insert(name.clone()) {
+            return Err(MajikSignatureError::new(format!(
+                "ZIP archive contains duplicate entry name: {name}"
+            )));
+        }
+        out.push(name);
     }
     Ok(out)
 }
@@ -169,6 +412,7 @@ pub fn unzip_filtered(
     mut want: impl FnMut(&str, u64) -> bool,
 ) -> MajikSignatureResult<ZipEntries> {
     validate_zip_input_len(bytes.len())?;
+    validate_zip_structure(bytes)?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
@@ -177,6 +421,10 @@ pub fn unzip_filtered(
     out.entries.try_reserve(archive.len()).map_err(|error| {
         MajikSignatureError::new(format!("Unable to reserve ZIP entry collection: {error}"))
     })?;
+    let mut seen = HashSet::new();
+    seen.try_reserve(archive.len()).map_err(|error| {
+        MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}"))
+    })?;
     let mut selected_total = 0u64;
 
     for i in 0..archive.len() {
@@ -184,6 +432,11 @@ pub fn unzip_filtered(
             let file = archive.by_index_raw(i).map_err(zip_err)?;
             (decode_name(file.name_raw()), file.size())
         };
+        if !seen.insert(name.clone()) {
+            return Err(MajikSignatureError::new(format!(
+                "ZIP archive contains duplicate entry name: {name}"
+            )));
+        }
         if !want(&name, size) {
             continue;
         }
@@ -198,6 +451,7 @@ pub fn unzip_filtered(
 /// Read every entry, refusing archives whose declared total exceeds the limit.
 pub fn unzip_bounded(bytes: &[u8]) -> MajikSignatureResult<ZipEntries> {
     validate_zip_input_len(bytes.len())?;
+    validate_zip_structure(bytes)?;
     let mut total = 0u64;
     // Validate count and aggregate expansion before inflating the first entry.
     {
@@ -205,9 +459,19 @@ pub fn unzip_bounded(bytes: &[u8]) -> MajikSignatureResult<ZipEntries> {
         if archive.len() > MAX_ZIP_ENTRIES {
             return Err(MajikSignatureError::new("Archive contains too many ZIP entries"));
         }
+        let mut seen = HashSet::new();
+        seen.try_reserve(archive.len()).map_err(|error| {
+            MajikSignatureError::new(format!("Unable to reserve ZIP entry-name index: {error}"))
+        })?;
         for i in 0..archive.len() {
-            let size = archive.by_index_raw(i).map_err(zip_err)?.size();
-            total = checked_total_size(total, size, MAX_UNZIPPED_BYTES)?;
+            let file = archive.by_index_raw(i).map_err(zip_err)?;
+            let name = decode_name(file.name_raw());
+            if !seen.insert(name.clone()) {
+                return Err(MajikSignatureError::new(format!(
+                    "ZIP archive contains duplicate entry name: {name}"
+                )));
+            }
+            total = checked_total_size(total, file.size(), MAX_UNZIPPED_BYTES)?;
         }
     }
     unzip_filtered(bytes, |_, _| true)
@@ -421,5 +685,80 @@ mod input_budget_tests {
         assert!(validate_zip_input_len(0).is_ok());
         assert!(validate_zip_input_len(MAX_ZIP_INPUT_BYTES as usize).is_ok());
         assert!(validate_zip_input_len(MAX_ZIP_INPUT_BYTES as usize + 1).is_err());
+    }
+}
+
+#[cfg(test)]
+mod adversarial_directory_tests {
+    use super::*;
+
+    fn read_u16(bytes: &[u8], offset: usize) -> usize {
+        u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as usize
+    }
+
+    fn read_u32(bytes: &[u8], offset: usize) -> usize {
+        u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as usize
+    }
+
+    fn two_entry_archive() -> Vec<u8> {
+        let mut entries = ZipEntries::new();
+        entries.set("a.txt".into(), b"one".to_vec());
+        entries.set("b.txt".into(), b"two".to_vec());
+        zip_stored(&entries).unwrap()
+    }
+
+    fn entry_name_offsets(bytes: &[u8], wanted_name: &[u8]) -> (usize, usize, usize) {
+        let eocd = bytes.len() - 22;
+        let central = read_u32(bytes, eocd + 16);
+        let entry_count = read_u16(bytes, eocd + 10);
+        let mut cursor = central;
+        for _ in 0..entry_count {
+            assert_eq!(&bytes[cursor..cursor + 4], b"PK\x01\x02");
+            let name_len = read_u16(bytes, cursor + 28);
+            let extra_len = read_u16(bytes, cursor + 30);
+            let comment_len = read_u16(bytes, cursor + 32);
+            let name_offset = cursor + 46;
+            if &bytes[name_offset..name_offset + name_len] == wanted_name {
+                let local = read_u32(bytes, cursor + 42);
+                return (local + 30, name_offset, name_len);
+            }
+            cursor += 46 + name_len + extra_len + comment_len;
+        }
+        panic!("ZIP fixture entry not found");
+    }
+
+    #[test]
+    fn rejects_duplicate_names_even_when_local_and_central_headers_agree() {
+        let mut bytes = two_entry_archive();
+        let (first_local_name, first_central_name, name_len) = entry_name_offsets(&bytes, b"a.txt");
+        let (second_local_name, second_central_name, second_name_len) = entry_name_offsets(&bytes, b"b.txt");
+        assert_eq!(name_len, second_name_len);
+        let first_name = bytes[first_local_name..first_local_name + name_len].to_vec();
+        bytes[second_local_name..second_local_name + name_len].copy_from_slice(&first_name);
+        bytes[second_central_name..second_central_name + name_len].copy_from_slice(&first_name);
+        assert_eq!(&bytes[first_central_name..first_central_name + name_len], &first_name);
+
+        let error = unzip_bounded(&bytes).unwrap_err().to_string();
+        assert!(error.contains("duplicate entry name"), "{error}");
+        assert!(list_names(&bytes).unwrap_err().to_string().contains("duplicate entry name"));
+    }
+
+    #[test]
+    fn rejects_local_and_central_directory_name_disagreement() {
+        let mut bytes = two_entry_archive();
+        let (local_name, central_name, name_len) = entry_name_offsets(&bytes, b"b.txt");
+        bytes[local_name] ^= 0x20;
+        assert_ne!(&bytes[local_name..local_name + name_len], &bytes[central_name..central_name + name_len]);
+        let error = unzip_bounded(&bytes).unwrap_err().to_string();
+        assert!(error.contains("local-file name does not match"), "{error}");
+    }
+
+    #[test]
+    fn rejects_central_entries_that_reuse_another_entry_local_offset() {
+        let mut bytes = two_entry_archive();
+        let (_, second_central_name, _) = entry_name_offsets(&bytes, b"b.txt");
+        let second_central = second_central_name - 46;
+        bytes[second_central + 42..second_central + 46].copy_from_slice(&0u32.to_le_bytes());
+        assert!(unzip_bounded(&bytes).is_err());
     }
 }

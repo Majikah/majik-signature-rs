@@ -3,6 +3,7 @@ use base64::Engine as _;
 use ciborium::value::Value;
 use jiff::Timestamp;
 use majik_key::{KeyId, MajikKey};
+use std::io::Read;
 use zeroize::Zeroizing;
 
 use crate::core::cbor::{decode_cbor, encode_cbor};
@@ -11,16 +12,20 @@ use crate::core::constants::{
     MAX_TSA_SIGNATURE_NESTING,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use crate::core::hash::streaming::{hash_reader_with_algorithm, StreamingHashOptions};
 use crate::core::hash::{bytes_to_base64, HashAlgorithmId, HashValidator, MajikHash, MajikHashJSON};
 use crate::core::payload::{
-    build_signature_attestation_bytes_v2, build_signing_payload, build_signing_payload_v2,
-    build_tsa_canonical_bytes_v2, PayloadFields, PayloadFieldsV2,
+    build_signature_attestation_bytes, build_signature_attestation_bytes_v2, build_signing_payload,
+    build_signing_payload_v2, build_tsa_canonical_bytes, build_tsa_canonical_bytes_v2, PayloadFields,
+    PayloadFieldsV2,
 };
 use crate::core::signature::{MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator};
 use crate::core::time::now_iso;
 use crate::core::validator::CoreSignatureValidator;
 use crate::protocol::v1::types::TsaDigestScope;
-use crate::protocol::v1::types::{MajikSignatureJSON, MajikTimestamp};
+use crate::protocol::v1::types::{
+    MajikSignatureJSON, MajikTimestamp, MajikTsaIdentity, MajikTsaPayload, TsaDigest,
+};
 use crate::protocol::v2::types::{
     ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaPayloadV2,
     MajikTsaRequestV2, SignOptionsV2, SignTsaOptionsV2, SignatureEntry, SignerKeyEntry, TsaDigestV2,
@@ -90,6 +95,124 @@ fn build_record_signing_payload(record: &MajikSignatureV2JSON) -> R<Vec<u8>> {
     }))
 }
 
+fn legacy_sha256_to_base64(value: &MajikHashJSON, field: &str) -> R<String> {
+    let hash = MajikHash::from_json(value)?;
+    if hash.alg() != HashAlgorithmId::Sha256 {
+        return Err(MajikSignatureError::validation(
+            format!("{field} on a migrated V1 record must use SHA-256"),
+            Some(field),
+        ));
+    }
+    Ok(hash.to_base64())
+}
+
+/// Reconstruct the original V1 signing record for legacy signature-scope
+/// TSA attestations. Migrated V1 records retain their original wire semantics.
+fn legacy_signature_json_from_v2(record: &MajikSignatureV2JSON) -> R<MajikSignatureJSON> {
+    if record.payload_version != 1 || record.policy_hash.is_some() {
+        return Err(MajikSignatureError::validation(
+            "A legacy V1 signature attestation requires payloadVersion 1 without a V2 policy hash",
+            Some("payloadVersion"),
+        ));
+    }
+    if record.keys.len() != 2 || record.signatures.len() != 2 {
+        return Err(MajikSignatureError::validation(
+            "A migrated V1 signature must retain its Ed25519 and ML-DSA-87 key/signature pair",
+            Some("signatures"),
+        ));
+    }
+    let ed_public_key = record
+        .keys
+        .iter()
+        .find(|entry| entry.id == "classic:ed25519")
+        .map(|entry| entry.public_key.clone())
+        .ok_or_else(|| {
+            MajikSignatureError::validation("Migrated V1 record is missing its Ed25519 key", Some("keys"))
+        })?;
+    let ml_dsa_public_key = record
+        .keys
+        .iter()
+        .find(|entry| entry.id == "pq:ml-dsa-87")
+        .map(|entry| entry.public_key.clone())
+        .ok_or_else(|| {
+            MajikSignatureError::validation("Migrated V1 record is missing its ML-DSA-87 key", Some("keys"))
+        })?;
+    let ed_signature = record
+        .signatures
+        .iter()
+        .find(|entry| entry.alg == "classic:ed25519")
+        .map(|entry| entry.signature.clone())
+        .ok_or_else(|| {
+            MajikSignatureError::validation(
+                "Migrated V1 record is missing its Ed25519 signature",
+                Some("signatures"),
+            )
+        })?;
+    let ml_dsa_signature = record
+        .signatures
+        .iter()
+        .find(|entry| entry.alg == "pq:ml-dsa-87")
+        .map(|entry| entry.signature.clone())
+        .ok_or_else(|| {
+            MajikSignatureError::validation(
+                "Migrated V1 record is missing its ML-DSA-87 signature",
+                Some("signatures"),
+            )
+        })?;
+
+    Ok(MajikSignatureJSON {
+        version: 1,
+        signer_id: record.signer_id.clone(),
+        signer_ed_public_key: ed_public_key,
+        signer_ml_dsa_public_key: ml_dsa_public_key,
+        content_hash: legacy_sha256_to_base64(&record.content_hash, "contentHash")?,
+        content_type: record.content_type.clone(),
+        timestamp: record.timestamp.clone(),
+        ed_signature,
+        ml_dsa_signature,
+        allowlist_hash: record
+            .allowlist_hash
+            .as_ref()
+            .map(|value| legacy_sha256_to_base64(value, "allowlistHash"))
+            .transpose()?,
+        valid_until: record.valid_until.clone(),
+        version_chain_hash: record
+            .version_chain_hash
+            .as_ref()
+            .map(|value| legacy_sha256_to_base64(value, "versionChainHash"))
+            .transpose()?,
+        session_context_hash: record
+            .session_context_hash
+            .as_ref()
+            .map(|value| legacy_sha256_to_base64(value, "sessionContextHash"))
+            .transpose()?,
+        tsa: None,
+    })
+}
+
+fn legacy_tsa_payload_from_v2(timestamp: &MajikTimestampV2) -> R<MajikTsaPayload> {
+    let digest = MajikHash::from_json(&timestamp.payload.digest.hash)?;
+    if digest.alg() != HashAlgorithmId::Sha256 {
+        return Err(MajikSignatureError::validation(
+            "A migrated V1 TSA payload must retain SHA-256",
+            Some("tsa.payload.digest"),
+        ));
+    }
+    Ok(MajikTsaPayload {
+        digest: TsaDigest {
+            algorithm: "SHA-256".to_string(),
+            value: digest.to_base64(),
+            scope: timestamp.payload.digest.scope,
+        },
+        nonce: timestamp.payload.nonce.clone(),
+        timestamp: timestamp.payload.timestamp.clone(),
+        tsa: MajikTsaIdentity {
+            id: timestamp.payload.tsa.id.clone(),
+            signer_fingerprint: timestamp.payload.tsa.signer_fingerprint.clone(),
+        },
+    })
+}
+
 /// Immutable V2 signature record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MajikSignatureRecordV2 {
@@ -102,6 +225,47 @@ impl MajikSignatureRecordV2 {
     /// The default profile is Ed25519 + ML-DSA-87. Private key material is
     /// obtained from the unlocked MajikKey and held in zeroizing buffers.
     pub fn sign(content: &[u8], key: &MajikKey, options: Option<&SignOptionsV2>) -> R<Self> {
+        let defaults = SignOptionsV2::default();
+        let options = options.unwrap_or(&defaults);
+        let hash_algorithm = options.hash_algorithm.unwrap_or_default();
+        Self::sign_digest(MajikHash::digest(content, hash_algorithm), key, Some(options))
+    }
+
+    /// Sign a reader without materializing its complete content.
+    pub fn sign_reader<Rd: Read>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+    ) -> R<Self> {
+        let mut streaming = StreamingHashOptions::default();
+        Self::sign_reader_with_options(reader, key, options, &mut streaming)
+    }
+
+    /// Configurable bounded-memory signing with limits, cancellation, and progress.
+    pub fn sign_reader_with_options<Rd: Read + ?Sized>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<Self> {
+        let defaults = SignOptionsV2::default();
+        let options = options.unwrap_or(&defaults);
+        let algorithm = options.hash_algorithm.unwrap_or_default();
+        let result = hash_reader_with_algorithm(reader, algorithm, streaming)?;
+        Self::sign_digest(result.hash, key, Some(options))
+    }
+
+    /// Alias for the protocol handler's streaming-sign operation.
+    pub fn sign_stream<Rd: Read + ?Sized>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<Self> {
+        Self::sign_reader_with_options(reader, key, options, streaming)
+    }
+
+    fn sign_digest(content_hash: MajikHash, key: &MajikKey, options: Option<&SignOptionsV2>) -> R<Self> {
         if key.is_locked() {
             return Err(MajikSignatureError::key("MajikKey is locked. Call unlock() before signing."));
         }
@@ -111,14 +275,11 @@ impl MajikSignatureRecordV2 {
             crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
         });
         let algorithms = SignatureHandlerRegistry::resolve(&algorithms)?;
-
-        let hash_algorithm = options.hash_algorithm.unwrap_or_default();
-        let content_hash = MajikHash::digest(content, hash_algorithm).to_json();
+        let content_hash = content_hash.to_json();
         let timestamp = options.timestamp.clone().unwrap_or_else(now_iso);
         CoreSignatureValidator::validate_timestamp_for_signing(&timestamp)?;
         CoreSignatureValidator::validate_content_type(options.content_type.as_deref())?;
         CoreSignatureValidator::validate_valid_until(options.valid_until.as_deref())?;
-
         let signer_id = key.fingerprint().to_string();
         if signer_id.is_empty() || signer_id.len() > MAX_SIGNER_ID_CHARS {
             return Err(MajikSignatureError::validation(
@@ -126,7 +287,6 @@ impl MajikSignatureRecordV2 {
                 Some("signerId"),
             ));
         }
-
         let mut keys = Vec::with_capacity(algorithms.len());
         for algorithm in &algorithms {
             let key_id = resolve_key_id(algorithm)?;
@@ -146,7 +306,6 @@ impl MajikSignatureRecordV2 {
             keys.push(SignerKeyEntry { id: algorithm.clone(), public_key: bytes_to_base64(&public_key) });
         }
         keys.sort_by(|left, right| left.id.cmp(&right.id));
-
         let mut unsigned = MajikSignatureV2JSON {
             version: 2,
             payload_version: 2,
@@ -163,7 +322,6 @@ impl MajikSignatureRecordV2 {
             policy_hash: options.policy_hash.as_ref().map(MajikHash::to_json),
             tsa: None,
         };
-
         let payload = build_record_signing_payload(&unsigned)?;
         let mut signatures = Vec::with_capacity(algorithms.len());
         for algorithm in &algorithms {
@@ -574,22 +732,50 @@ impl MajikSignatureRecordV2 {
         }
 
         let declared_digest = MajikHash::from_json(&timestamp.payload.digest.hash)?;
-        let expected_digest = match timestamp.payload.digest.scope.unwrap_or(TsaDigestScope::Content) {
-            TsaDigestScope::Content => self.content_hash()?,
-            TsaDigestScope::Signature => {
-                MajikHash::digest(&build_signature_attestation_bytes_v2(&self.data), declared_digest.alg())
+        let (expected_digest, canonical) = if timestamp.payload_version == 1 {
+            // A migrated V1 TSA token keeps its original V1 digest, attestation,
+            // domain separator, field names, and canonical JSON bytes.
+            if declared_digest.alg() != HashAlgorithmId::Sha256 {
+                return Err(MajikSignatureError::validation(
+                    "A migrated V1 TSA payload must retain SHA-256",
+                    Some("tsa.payload.digest"),
+                ));
             }
+            let scope = timestamp.payload.digest.scope.unwrap_or(TsaDigestScope::Content);
+            let expected = match scope {
+                TsaDigestScope::Content => self.content_hash()?,
+                TsaDigestScope::Signature => {
+                    let legacy_record = legacy_signature_json_from_v2(&self.data)?;
+                    MajikHash::digest(
+                        &build_signature_attestation_bytes(&legacy_record),
+                        HashAlgorithmId::Sha256,
+                    )
+                }
+            };
+            let legacy_payload = legacy_tsa_payload_from_v2(timestamp)?;
+            (expected, build_tsa_canonical_bytes(&legacy_payload))
+        } else {
+            let expected = match timestamp.payload.digest.scope.unwrap_or(TsaDigestScope::Content) {
+                TsaDigestScope::Content => self.content_hash()?,
+                TsaDigestScope::Signature => MajikHash::digest(
+                    &build_signature_attestation_bytes_v2(&self.data),
+                    declared_digest.alg(),
+                ),
+            };
+            (expected, build_tsa_canonical_bytes_v2(&timestamp.payload))
         };
         if !expected_digest.equals(&declared_digest) {
             let reason = if timestamp.payload.digest.scope == Some(TsaDigestScope::Signature) {
-                "TSA digest does not match the canonical V2 signature attestation"
+                if timestamp.payload_version == 1 {
+                    "TSA digest does not match the canonical legacy V1 signature attestation"
+                } else {
+                    "TSA digest does not match the canonical V2 signature attestation"
+                }
             } else {
                 "TSA digest does not match the signed content hash"
             };
             return Ok(base(Some(reason.into())));
         }
-
-        let canonical = build_tsa_canonical_bytes_v2(&timestamp.payload);
         let token_record = Self::from_json((*timestamp.signature).clone())?;
         let embedded_signer = ExpectedSignerV2 {
             signer_id: timestamp.signature.signer_id.clone(),
@@ -614,6 +800,54 @@ impl MajikSignatureRecordV2 {
     /// Re-run structural validation without verifying cryptographic signatures.
     pub fn validate(&self) -> R<()> {
         validate_record_shape(&self.data)
+    }
+
+    /// Verify reader content without materializing the complete input.
+    pub fn verify_reader<Rd: Read>(
+        &self,
+        reader: &mut Rd,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+    ) -> R<VerificationResultV2> {
+        let mut streaming = StreamingHashOptions::default();
+        self.verify_reader_with_options(reader, expected_signer, now, &mut streaming)
+    }
+
+    /// Configurable bounded-memory verification with limits, cancellation, and progress.
+    pub fn verify_reader_with_options<Rd: Read + ?Sized>(
+        &self,
+        reader: &mut Rd,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<VerificationResultV2> {
+        validate_record_shape(&self.data)?;
+        let expected_hash = MajikHash::from_json(&self.data.content_hash)?;
+        let streamed = hash_reader_with_algorithm(reader, expected_hash.alg(), streaming)?;
+        if !expected_hash.equals(&streamed.hash) {
+            return Ok(VerificationResultV2 {
+                valid: false,
+                signer_id: Some(self.data.signer_id.clone()),
+                content_hash: Some(self.data.content_hash.clone()),
+                algorithms: Some(self.algorithms()),
+                timestamp: self.data.timestamp.clone(),
+                content_type: self.data.content_type.clone(),
+                expired: None,
+                reason: Some("Streamed content hash does not match".into()),
+            });
+        }
+        self.verify_commitment(expected_signer, now)
+    }
+
+    /// Alias for the protocol handler's streaming-verify operation.
+    pub fn verify_stream<Rd: Read + ?Sized>(
+        &self,
+        reader: &mut Rd,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> R<VerificationResultV2> {
+        self.verify_reader_with_options(reader, expected_signer, now, streaming)
     }
 
     /// Verify content and every signature using a separately supplied trusted signer.
@@ -900,9 +1134,9 @@ fn validate_record_shape_at_depth(record: &MajikSignatureV2JSON, depth: usize) -
 }
 
 fn validate_timestamp_v2(timestamp: &MajikTimestampV2, depth: usize) -> R<()> {
-    if timestamp.version != 2 || timestamp.payload_version != 2 {
+    if timestamp.version != 2 || !matches!(timestamp.payload_version, 1 | 2) {
         return Err(MajikSignatureError::validation(
-            "V2 TSA token and payload versions must both be 2",
+            "V2 TSA token version must be 2 and payloadVersion must be 1 or 2",
             Some("tsa.version"),
         ));
     }
@@ -928,7 +1162,13 @@ fn validate_timestamp_v2(timestamp: &MajikTimestampV2, depth: usize) -> R<()> {
             Some("tsa.payload.nonce"),
         ));
     }
-    MajikHash::from_json(&timestamp.payload.digest.hash)?;
+    let digest = MajikHash::from_json(&timestamp.payload.digest.hash)?;
+    if timestamp.payload_version == 1 && digest.alg() != HashAlgorithmId::Sha256 {
+        return Err(MajikSignatureError::validation(
+            "A migrated V1 TSA payload must retain SHA-256",
+            Some("tsa.payload.digest"),
+        ));
+    }
     validate_record_shape_at_depth(&timestamp.signature, depth)
 }
 

@@ -30,6 +30,10 @@ fn effective_seal_timestamp(value: Option<&str>) -> String {
     value.map(str::to_string).unwrap_or_else(now_iso)
 }
 
+fn failures_value(failures: &[(String, String)]) -> Value {
+    Value::Array(failures.iter().map(|(path, error)| json!({ "path": path, "error": error })).collect())
+}
+
 fn result(command: &str, data: Value, ok: bool, message: &str) -> CliResult {
     let data = match data {
         Value::Object(map) => map,
@@ -290,7 +294,7 @@ fn sign_folder_embedded(
         json!({
             "mode": "embedded", "schemaVersion": 2, "input": path_s(input_dir),
             "output": path_s(&output_dir), "signerId": key.fingerprint(),
-            "files": count, "bytes": bytes, "failures": failures,
+            "files": count, "bytes": bytes, "failures": failures_value(&failures),
             "sealed": options.seal, "algorithms": algorithms(options),
         }),
         failures.is_empty(),
@@ -347,7 +351,7 @@ fn sign_folder_detached(
         json!({
             "mode": "detached", "schemaVersion": 2, "input": path_s(input_dir),
             "output": path_s(&output_dir), "signerId": key.fingerprint(),
-            "files": files.len(), "failures": failures, "sealed": options.seal,
+            "files": files.len(), "failures": failures_value(&failures), "sealed": options.seal,
             "algorithms": algorithms(options),
         }),
         failures.is_empty(),
@@ -453,7 +457,7 @@ fn sign_folder_map(
             "mode": "map", "schemaVersion": 2, "input": path_s(input_dir),
             "map": path_s(&map_path), "bundle": bundle_path.as_deref().map(path_s),
             "signerId": key.fingerprint(), "algorithms": selected,
-            "files": files.len(), "entries": map.size(), "failures": failures,
+            "files": files.len(), "entries": map.size(), "failures": failures_value(&failures),
             "sealed": options.seal,
         }),
         failures.is_empty(),
@@ -532,7 +536,7 @@ fn cosign_folder_map(input_dir: &Path, options: &SignCliOptions, key: &MajikKey)
             "mode": "cosign-map", "schemaVersion": 2, "input": path_s(input_dir),
             "map": path_s(&output_map_path), "bundle": bundle_path.as_deref().map(path_s),
             "signerId": key.fingerprint(), "algorithms": selected,
-            "files": files.len(), "updatedEntries": updated, "failures": failures,
+            "files": files.len(), "updatedEntries": updated, "failures": failures_value(&failures),
             "sealed": options.seal,
         }),
         failures.is_empty(),
@@ -738,16 +742,17 @@ fn verify_map_folder(
     let mut accounted = HashSet::new();
     let mut results = Vec::new();
     for file in &files {
-        let Some(entry) = map.get_by_path(&file.relative_path)?.cloned() else {
-            results.push(json!({"path": file.relative_path, "status": "not_in_map", "reason": "The file is not present in the supplied .mjksmap."}));
+        let resolved = map.resolve(&file.relative_path, &file.bytes)?;
+        let Some(entry) = resolved.entry else {
+            results.push(json!({"path": file.relative_path, "status": "not_in_map", "reason": "The file is not represented by the supplied .mjksmap."}));
             continue;
         };
         accounted.insert(entry.path.clone());
-        let resolved = map.resolve(&entry.path, &file.bytes)?;
         if resolved.hash_matches != Some(true) {
-            results.push(json!({"path": file.relative_path, "status": "tampered", "reason": "The file bytes do not match the algorithm-tagged digest in the manifest."}));
+            results.push(json!({"path": file.relative_path, "status": "tampered", "reason": "The file content does not match the content hash recorded in the map."}));
             continue;
         }
+
         let envelope = MajikSignatureEnvelopeV2::from_json(entry.envelope.clone())?;
         let expected = if let Some(key) = trusted {
             match trusted_signer_for_envelope(&envelope, key)? {
@@ -776,14 +781,15 @@ fn verify_map_folder(
         let valid = verification.valid && order_ok;
         let identity_trusted = !verification.results.is_empty()
             && verification.results.iter().all(|entry| entry.key_source == VerificationKeySourceV2::Caller);
-        results.push(json!({
+        let file_result = json!({
             "path": file.relative_path,
             "status": if valid { "verified" } else { "invalid" },
             "signatures": verification_results_json(&verification),
             "trusted": identity_trusted,
             "order": order,
             "reason": if valid { None } else { verification.reason.or_else(|| Some("V2 signing order or cryptographic verification failed.".into())) },
-        }));
+        });
+        results.push(file_result);
     }
     let missing = map
         .entries()

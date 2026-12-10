@@ -362,7 +362,7 @@ impl MajikSignature {
     }
 
     /// Configurable reader-based verification with progress, cancellation and input limits.
-    pub fn verify_reader_with_options<S: SignatureLike + ?Sized, Rd: Read>(
+    pub fn verify_reader_with_options<S: SignatureLike + ?Sized, Rd: Read + ?Sized>(
         reader: &mut Rd,
         signature: &S,
         public_keys: &MajikSignerPublicKeys,

@@ -1660,23 +1660,24 @@ impl MajikSignatureEnvelopeV2 {
                 ));
             }
         }
-        if self.records.len() >= MAX_SIGNATURES_PER_ENVELOPE {
+        let mut next = self.json.clone();
+        // TypeScript withSignature() replaces a prior record from the same
+        // signer. Rebuild the aggregate algorithm set from the resulting
+        // records so algorithms used only by the replaced record are removed.
+        next.signatures.retain(|entry| entry.signer_id != signature.signer_id());
+        if next.signatures.len() >= MAX_SIGNATURES_PER_ENVELOPE {
             return Err(MajikSignatureError::validation(
                 "V2 envelope signature count exceeds the configured limit",
                 Some("signatures"),
             ));
         }
-        if self.records.iter().any(|entry| entry.signer_id() == signature.signer_id()) {
-            return Err(MajikSignatureError::validation(
-                "V2 envelope already contains a signature from this signer",
-                Some("signatures"),
-            ));
-        }
-
-        let mut next = self.json.clone();
         next.signatures.push(signature_json);
-        let mut algorithms = self.json.alg.clone();
-        algorithms.extend(signature.algorithms());
+        next.signatures.sort_by(|left, right| left.signer_id.cmp(&right.signer_id));
+        let mut algorithms = next
+            .signatures
+            .iter()
+            .flat_map(|record| record.signatures.iter().map(|entry| entry.alg.clone()))
+            .collect::<Vec<_>>();
         algorithms.sort();
         algorithms.dedup();
         next.alg = algorithms;

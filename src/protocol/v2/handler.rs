@@ -6,7 +6,8 @@ use majik_key::MajikKey;
 use crate::core::errors::MajikSignatureResult;
 use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::protocol::protocol_handler::{
-    ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput, ProtocolVerifyInput, ProtocolVersion,
+    ProtocolExpectedSignerInput, ProtocolHandler, ProtocolSignInput, ProtocolSignStreamInput,
+    ProtocolVerifyInput, ProtocolVerifyStreamInput, ProtocolVersion,
 };
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
@@ -35,6 +36,29 @@ impl MajikSignatureV2 {
         MajikSignatureRecordV2::sign(content, key, options)
     }
 
+    /// Sign reader content without materializing the complete input.
+    pub fn sign_stream(
+        &self,
+        reader: &mut dyn std::io::Read,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+        streaming: &mut crate::core::hash::streaming::StreamingHashOptions<'_>,
+    ) -> MajikSignatureResult<MajikSignatureRecordV2> {
+        MajikSignatureRecordV2::sign_stream(reader, key, options, streaming)
+    }
+
+    /// Verify reader content against a V2 record and independently trusted signer.
+    pub fn verify_stream(
+        &self,
+        reader: &mut dyn std::io::Read,
+        signature: &MajikSignatureRecordV2,
+        signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+        streaming: &mut crate::core::hash::streaming::StreamingHashOptions<'_>,
+    ) -> MajikSignatureResult<VerificationResultV2> {
+        signature.verify_stream(reader, signer, now, streaming)
+    }
+
     /// Parse and structurally validate a V2 JSON record.
     pub fn from_json(&self, input: MajikSignatureV2JSON) -> MajikSignatureResult<MajikSignatureRecordV2> {
         MajikSignatureRecordV2::from_json(input)
@@ -56,6 +80,217 @@ impl MajikSignatureV2 {
     ) -> MajikSignatureResult<VerificationResultV2> {
         signature.verify(content, signer, now)
     }
+    /// Sign and embed a complete V2 envelope in a supported file.
+    pub fn sign_file(
+        &self,
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&crate::protocol::v2::embed::SignFileV2Options>,
+    ) -> MajikSignatureResult<crate::protocol::v2::embed::SignFileV2Result> {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::sign_file(file, key, options)
+    }
+
+    /// Sign a file and return its V2 envelope as a detached MJKSIG sidecar.
+    pub fn sign_file_detached(
+        &self,
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&crate::protocol::v2::embed::SignFileV2Options>,
+    ) -> MajikSignatureResult<crate::protocol::v2::embed::SignFileDetachedV2Result> {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::sign_file_detached(file, key, options)
+    }
+
+    /// Extract and verify every V2 signer record in an embedded file.
+    pub fn verify_file(
+        &self,
+        file: &[u8],
+        options: Option<&crate::protocol::v2::embed::VerifyFileV2Options>,
+    ) -> MajikSignatureResult<crate::protocol::v2::embed::FileVerificationV2> {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file(file, options)
+    }
+
+    /// Verify a V2 file against an explicitly supplied detached envelope.
+    pub fn verify_file_detached(
+        &self,
+        file: &[u8],
+        envelope: &crate::protocol::v2::embed::EnvelopeInputV2,
+        options: Option<&crate::protocol::v2::embed::VerifyFileV2Options>,
+    ) -> MajikSignatureResult<crate::protocol::v2::embed::FileVerificationV2> {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file_detached(file, envelope, options)
+    }
+
+    /// Extract a V2 envelope from a file, migrating a supported legacy V1 envelope on read.
+    pub fn extract_envelope(
+        &self,
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> MajikSignatureResult<Option<(crate::protocol::v2::types::MultiSigEnvelopeV2JSON, String, String)>>
+    {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::extract_envelope(file, mime_type, force_fallback)
+    }
+
+    /// Seal an embedded V2 envelope without changing any signer record.
+    pub fn seal_file(
+        &self,
+        file: &[u8],
+        sealed_by: &str,
+        timestamp: Option<&str>,
+        mime_type: Option<&str>,
+        force_fallback: bool,
+        hash_algorithm: Option<crate::core::hash::HashAlgorithmId>,
+    ) -> MajikSignatureResult<(Vec<u8>, crate::protocol::v2::types::MultiSigEnvelopeV2JSON, String, String)>
+    {
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::seal_file(
+            file,
+            sealed_by,
+            timestamp,
+            mime_type,
+            force_fallback,
+            hash_algorithm,
+        )
+    }
+
+    /// Issue a V2 TSA token for the requested content or signature-attestation digest.
+    pub fn sign_tsa(
+        &self,
+        request: &crate::protocol::v2::types::MajikTsaRequestV2,
+        key: &MajikKey,
+        tsa: crate::protocol::v2::types::TsaIdentityV2,
+        options: Option<&crate::protocol::v2::types::SignTsaOptionsV2>,
+    ) -> MajikSignatureResult<crate::protocol::v2::types::MajikTimestampV2> {
+        MajikSignatureRecordV2::sign_tsa(request, key, tsa, options)
+    }
+
+    /// Verify a V2 TSA token, optionally against an independent trusted signer.
+    pub fn verify_tsa(
+        &self,
+        signature: &MajikSignatureRecordV2,
+        trusted_tsa_signer: Option<&ExpectedSignerV2>,
+    ) -> MajikSignatureResult<crate::protocol::v2::types::TsaVerificationResultV2> {
+        signature.verify_tsa(trusted_tsa_signer)
+    }
+
+    /// Create a detached V2 SignRoom signature with its authoritative session context.
+    pub fn sign_session_file(
+        &self,
+        file: &[u8],
+        key: &MajikKey,
+        options: &crate::protocol::v2::types::SessionFileSignOptionsV2,
+    ) -> MajikSignatureResult<crate::protocol::v2::session::SessionFileSignResultV2> {
+        crate::protocol::v2::session::MajikSignatureSessionV2::sign_file(file, key, options)
+    }
+
+    /// Verify V2 SignRoom evidence, all participant trust inputs, and session/revision commitments.
+    pub fn verify_session_file(
+        &self,
+        file: &[u8],
+        envelope: &crate::protocol::v2::embed::EnvelopeInputV2,
+        options: &crate::protocol::v2::types::SessionFileVerifyOptionsV2,
+    ) -> MajikSignatureResult<crate::protocol::v2::types::SessionFileVerificationResultV2> {
+        crate::protocol::v2::session::MajikSignatureSessionV2::verify_file(file, envelope, options)
+    }
+}
+
+/// V2 implementation of the shared file and TSA protocol contract.
+impl crate::protocol::protocol_handler::ProtocolFileHandler for MajikSignatureV2 {
+    type FileSignOptions = crate::protocol::v2::embed::SignFileV2Options;
+    type FileSignResult = crate::protocol::v2::embed::SignFileV2Result;
+    type FileDetachedSignOptions = crate::protocol::v2::embed::SignFileV2Options;
+    type FileDetachedSignResult = crate::protocol::v2::embed::SignFileDetachedV2Result;
+    type FileVerifyOptions = crate::protocol::v2::embed::VerifyFileV2Options;
+    type FileEnvelope = crate::protocol::v2::embed::EnvelopeInputV2;
+    type FileVerification = crate::protocol::v2::embed::FileVerificationV2;
+    type Sealer = String;
+    type SealOptions = crate::protocol::protocol_handler::ProtocolSealFileOptionsV2;
+    type SealResult = (Vec<u8>, crate::protocol::v2::types::MultiSigEnvelopeV2JSON, String, String);
+    type TsaRequest = crate::protocol::v2::types::MajikTsaRequestV2;
+    type TsaIdentity = crate::protocol::v2::types::TsaIdentityV2;
+    type TsaOptions = crate::protocol::v2::types::SignTsaOptionsV2;
+    type Timestamp = crate::protocol::v2::types::MajikTimestampV2;
+
+    fn sign_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileSignInput<'_, Self::FileSignOptions>,
+    ) -> MajikSignatureResult<Self::FileSignResult> {
+        MajikSignatureV2::sign_file(self, input.file, input.key, input.options)
+    }
+
+    fn sign_file_detached(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileDetachedSignInput<
+            '_,
+            Self::FileDetachedSignOptions,
+        >,
+    ) -> MajikSignatureResult<Self::FileDetachedSignResult> {
+        MajikSignatureV2::sign_file_detached(self, input.file, input.key, input.options)
+    }
+
+    fn verify_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileVerifyInput<
+            '_,
+            Self::Signer,
+            Self::FileVerifyOptions,
+        >,
+    ) -> MajikSignatureResult<Self::FileVerification> {
+        let mut options = input.options.cloned().unwrap_or_default();
+        let trusted = input.signer.clone();
+        let signers = options.expected_signers.get_or_insert_with(Vec::new);
+        if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
+            signers.push(trusted);
+        }
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file(input.file, Some(&options))
+    }
+
+    fn verify_file_detached(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolFileDetachedVerifyInput<
+            '_,
+            Self::FileEnvelope,
+            Self::Signer,
+            Self::FileVerifyOptions,
+        >,
+    ) -> MajikSignatureResult<Self::FileVerification> {
+        let mut options = input.options.cloned().unwrap_or_default();
+        let trusted = input.signer.clone();
+        let signers = options.expected_signers.get_or_insert_with(Vec::new);
+        if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
+            signers.push(trusted);
+        }
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file_detached(
+            input.file,
+            &input.envelope,
+            Some(&options),
+        )
+    }
+
+    fn seal_file(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSealFileInput<'_, Self::Sealer, Self::SealOptions>,
+    ) -> MajikSignatureResult<Self::SealResult> {
+        let options = input.options;
+        crate::protocol::v2::embed::MajikSignatureEmbedV2::seal_file(
+            input.file,
+            input.sealer,
+            options.and_then(|value| value.timestamp.as_deref()),
+            options.and_then(|value| value.mime_type.as_deref()),
+            options.is_some_and(|value| value.force_fallback),
+            options.and_then(|value| value.hash_algorithm),
+        )
+    }
+
+    fn sign_tsa(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSignTsaInput<
+            '_,
+            Self::TsaRequest,
+            Self::TsaIdentity,
+            Self::TsaOptions,
+        >,
+    ) -> MajikSignatureResult<Self::Timestamp> {
+        MajikSignatureRecordV2::sign_tsa(input.request, input.key, input.tsa, input.options)
+    }
 }
 
 impl ProtocolHandler for MajikSignatureV2 {
@@ -70,6 +305,13 @@ impl ProtocolHandler for MajikSignatureV2 {
 
     fn sign(&self, input: ProtocolSignInput<'_, Self::SignOptions>) -> MajikSignatureResult<Self::Signature> {
         MajikSignatureV2::sign(self, input.content, input.key, input.options)
+    }
+
+    fn sign_stream(
+        &self,
+        input: ProtocolSignStreamInput<'_, '_, Self::SignOptions>,
+    ) -> MajikSignatureResult<Self::Signature> {
+        MajikSignatureV2::sign_stream(self, input.reader, input.key, input.options, input.streaming)
     }
 
     fn parse_json(&self, input: Self::SignatureJson) -> MajikSignatureResult<Self::Signature> {
@@ -88,5 +330,19 @@ impl ProtocolHandler for MajikSignatureV2 {
         input: ProtocolVerifyInput<'_, Self::Signature, Self::Signer>,
     ) -> MajikSignatureResult<Self::Verification> {
         MajikSignatureV2::verify(self, input.content, input.signature, input.signer, input.now)
+    }
+
+    fn verify_stream(
+        &self,
+        input: ProtocolVerifyStreamInput<'_, '_, Self::Signature, Self::Signer>,
+    ) -> MajikSignatureResult<Self::Verification> {
+        MajikSignatureV2::verify_stream(
+            self,
+            input.reader,
+            input.signature,
+            input.signer,
+            input.now,
+            input.streaming,
+        )
     }
 }

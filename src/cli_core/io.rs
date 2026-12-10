@@ -1,7 +1,7 @@
 //! Port of `cli-core/io.ts` — filesystem helpers.
 
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::cli_core::types::FolderFile;
@@ -153,12 +153,12 @@ pub fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> CliOutcome
 ///
 /// No-overwrite uses atomic persist_noclobber rather than a check-then-write
 /// sequence. Explicit overwrite stages and syncs the complete file first.
-pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()> {
+fn write_reader(path: &Path, mut reader: impl Read, overwrite: bool) -> CliOutcome<()> {
     let parent = path.parent().filter(|value| !value.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
     let mut staged = tempfile::NamedTempFile::new_in(parent)
         .map_err(|error| err(format!("Unable to stage output \"{}\": {error}", path.display())))?;
-    staged.write_all(bytes)?;
+    std::io::copy(&mut reader, staged.as_file_mut())?;
     staged.as_file().sync_all()?;
     if overwrite {
         staged.persist(path).map_err(|error| {
@@ -174,6 +174,12 @@ pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()>
         })?;
     }
     Ok(())
+}
+
+/// Write bytes through a same-directory temporary file and atomically persist
+/// the complete, synced result according to the overwrite policy.
+pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()> {
+    write_reader(path, bytes, overwrite)
 }
 
 #[derive(Default)]
@@ -347,6 +353,20 @@ mod hardening_tests {
     }
 
     #[test]
+    fn failed_atomic_replace_preserves_an_existing_directory_destination() {
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("existing-output");
+        fs::create_dir(&destination).unwrap();
+        let sentinel = destination.join("sentinel.txt");
+        fs::write(&sentinel, b"original destination contents").unwrap();
+
+        let error = write_bytes(&destination, b"replacement bytes", true).unwrap_err();
+        assert!(error.to_string().contains("Unable to replace output"));
+        assert!(destination.is_dir());
+        assert_eq!(fs::read(&sentinel).unwrap(), b"original destination contents");
+    }
+
+    #[test]
     fn concurrent_no_overwrite_writers_have_exactly_one_winner() {
         let directory = tempfile::tempdir().unwrap();
         let path = Arc::new(directory.path().join("race.bin"));
@@ -359,6 +379,133 @@ mod hardening_tests {
         assert_eq!(fs::metadata(&*path).unwrap().len(), 128);
     }
 
+    struct BlockingAfterFirstChunk {
+        ready_path: PathBuf,
+        first_read: bool,
+    }
+
+    impl Read for BlockingAfterFirstChunk {
+        fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+            if self.first_read {
+                self.first_read = false;
+                let chunk = b"partially staged output";
+                let count = chunk.len().min(output.len());
+                output[..count].copy_from_slice(&chunk[..count]);
+                return Ok(count);
+            }
+
+            // Reaching this second read means std::io::copy has already written
+            // the first chunk to the temporary file. Signal the parent process,
+            // then block until it terminates this child.
+            fs::write(&self.ready_path, b"staged")?;
+            loop {
+                thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    }
+
+    #[test]
+    fn interrupted_writer_child_process() {
+        let (Ok(destination), Ok(ready_path)) = (
+            std::env::var("MAJIK_SIGNATURE_INTERRUPTED_WRITE_DESTINATION"),
+            std::env::var("MAJIK_SIGNATURE_INTERRUPTED_WRITE_READY"),
+        ) else {
+            return;
+        };
+
+        let reader = BlockingAfterFirstChunk { ready_path: PathBuf::from(ready_path), first_read: true };
+        write_reader(Path::new(&destination), reader, true).unwrap();
+    }
+
+    #[test]
+    fn abrupt_process_termination_during_staging_preserves_existing_destination() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("atomic-output.bin");
+        let ready_path = directory.path().join("writer-staged-first-chunk");
+        fs::write(&destination, b"original destination").unwrap();
+
+        // Discover the exact test-harness filter rather than depending on the
+        // crate's generated test-binary name or module prefix.
+        let executable = std::env::current_exe().unwrap();
+        let listing = Command::new(&executable).arg("--list").output().unwrap();
+        assert!(listing.status.success(), "unable to inspect test harness: {listing:?}");
+        let listing = String::from_utf8(listing.stdout).unwrap();
+        let child_test = listing
+            .lines()
+            .find_map(|line| {
+                let (name, kind) = line.split_once(": ")?;
+                (kind == "test" && name.ends_with("interrupted_writer_child_process"))
+                    .then_some(name.to_string())
+            })
+            .expect("interruption helper test must be registered");
+
+        let mut child = Command::new(executable)
+            .arg("--exact")
+            .arg(child_test)
+            .arg("--nocapture")
+            .env("MAJIK_SIGNATURE_INTERRUPTED_WRITE_DESTINATION", &destination)
+            .env("MAJIK_SIGNATURE_INTERRUPTED_WRITE_READY", &ready_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn output-writer child");
+
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !ready_path.exists() {
+            if let Some(status) = child.try_wait().unwrap() {
+                panic!("writer child exited before staging data: {status}");
+            }
+            assert!(Instant::now() < deadline, "writer child did not reach the staged-write boundary");
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        // A partial write is now present in the same-directory temporary file,
+        // while the published destination must remain byte-for-byte unchanged.
+        assert_eq!(fs::read(&destination).unwrap(), b"original destination");
+        child.kill().expect("terminate writer child at the staging boundary");
+        let status = child.wait().expect("reap writer child");
+        assert!(!status.success(), "writer child should have been terminated");
+        assert_eq!(fs::read(&destination).unwrap(), b"original destination");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn overwrite_replaces_a_symlink_entry_without_following_its_target() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let destination = directory.path().join("linked-output.txt");
+        fs::write(&target, b"target must remain unchanged").unwrap();
+        symlink(&target, &destination).unwrap();
+
+        write_bytes(&destination, b"replacement bytes", true).unwrap();
+
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+        assert_eq!(fs::read(&destination).unwrap(), b"replacement bytes");
+        assert!(!fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_clobber_refuses_a_symlink_destination_without_touching_its_target() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let destination = directory.path().join("linked-output.txt");
+        fs::write(&target, b"target must remain unchanged").unwrap();
+        symlink(&target, &destination).unwrap();
+
+        let error = write_bytes(&destination, b"attacker bytes", false).unwrap_err();
+        assert!(error.to_string().contains("already exists"));
+        assert!(fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+    }
+
     #[cfg(unix)]
     #[test]
     fn file_reader_refuses_symlink_inputs() {
@@ -369,5 +516,94 @@ mod hardening_tests {
         fs::write(&target, b"secret").unwrap();
         symlink(&target, &link).unwrap();
         assert!(read_bytes(&link).unwrap_err().to_string().contains("symlink"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_reader_skips_symlinked_files_and_directories() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("regular.txt"), b"inside root").unwrap();
+        let external_file = external.path().join("outside.txt");
+        fs::write(&external_file, b"outside root").unwrap();
+
+        symlink(&external_file, root.path().join("linked-file.txt")).unwrap();
+        symlink(external.path(), root.path().join("linked-directory")).unwrap();
+
+        let files = read_folder_files(root.path()).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].relative_path, "regular.txt");
+        assert_eq!(files[0].bytes, b"inside root");
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_symlink_file_input_is_rejected_without_reading_target() {
+        use std::os::windows::fs::symlink_file;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let link = directory.path().join("linked-input.txt");
+        fs::write(&target, b"do not follow reparse-point input").unwrap();
+        symlink_file(&target, &link).expect("create Windows file symlink");
+
+        let error = read_bytes(&link).unwrap_err();
+        assert!(error.to_string().contains("symlink"), "{error}");
+        assert_eq!(fs::read(&target).unwrap(), b"do not follow reparse-point input");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_folder_reader_skips_symlinked_files_and_directories() {
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+
+        let root = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("regular.txt"), b"inside root").unwrap();
+        let external_file = external.path().join("outside.txt");
+        fs::write(&external_file, b"outside root").unwrap();
+
+        symlink_file(&external_file, root.path().join("linked-file.txt"))
+            .expect("create Windows file symlink");
+        symlink_dir(external.path(), root.path().join("linked-directory"))
+            .expect("create Windows directory symlink");
+
+        let files = read_folder_files(root.path()).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].relative_path, "regular.txt");
+        assert_eq!(files[0].bytes, b"inside root");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_symlink_destination_is_not_followed_by_overwrite_or_no_clobber() {
+        use std::os::windows::fs::symlink_file;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let destination = directory.path().join("linked-output.txt");
+        fs::write(&target, b"target must remain unchanged").unwrap();
+        symlink_file(&target, &destination).expect("create Windows output symlink");
+
+        let no_clobber_error = write_bytes(&destination, b"attacker bytes", false).unwrap_err();
+        assert!(no_clobber_error.to_string().contains("already exists"), "{no_clobber_error}");
+        assert!(fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+
+        // Windows rename behavior differs by filesystem. Either replacing the
+        // link itself or rejecting the operation is safe; following the link
+        // and changing its target is never acceptable.
+        let overwrite = write_bytes(&destination, b"replacement bytes", true);
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+        match overwrite {
+            Ok(()) => {
+                assert!(!fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+                assert_eq!(fs::read(&destination).unwrap(), b"replacement bytes");
+            }
+            Err(_) => {
+                assert!(fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+                assert_eq!(fs::read(&destination).unwrap(), b"target must remain unchanged");
+            }
+        }
     }
 }

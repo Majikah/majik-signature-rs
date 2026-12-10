@@ -34,6 +34,16 @@ fn valid_map() -> MajikSignatureMap {
     MajikSignatureMap::empty().with_entry(entry("docs/report.txt")).unwrap()
 }
 
+fn content_entry(path: &str, content: &[u8]) -> MjksMapEntry {
+    MjksMapEntry {
+        path: path.into(),
+        content_hash: bytes_to_base64(&hash_content(content)),
+        size: Some(content.len() as u64),
+        mime_type: Some("text/plain".into()),
+        envelope: empty_envelope(),
+    }
+}
+
 fn map_json(entries: Vec<serde_json::Value>) -> serde_json::Value {
     serde_json::json!({
         "version": MJKSMAP_SCHEMA_VERSION,
@@ -286,4 +296,65 @@ fn enforces_binary_header_length_utf8_and_payload_limits() {
 
     let oversized_json = " ".repeat(MAX_MJKSMAP_JSON_BYTES + 1);
     assert!(MajikSignatureMap::from_json_str(&oversized_json).is_err());
+}
+
+#[test]
+fn resolves_v1_map_path_match_tampering_relocation_and_absence() {
+    let content = b"content-addressed V1 map entry";
+    let map = MajikSignatureMap::empty().with_entry(content_entry("docs/original.txt", content)).unwrap();
+
+    let direct = map.resolve_entry(r"docs\original.txt", content);
+    assert_eq!(direct.status, MjksMapResolveStatus::PathMatch);
+    assert_eq!(direct.entry.as_ref().map(|entry| entry.path.as_str()), Some("docs/original.txt"));
+    assert!(direct.original_path.is_none());
+
+    let tampered = map.resolve_entry("docs/original.txt", b"modified content at the same path");
+    assert_eq!(tampered.status, MjksMapResolveStatus::PathTampered);
+    assert_eq!(tampered.entry.as_ref().map(|entry| entry.path.as_str()), Some("docs/original.txt"));
+
+    let relocated = map.resolve_entry("recovered/original.txt", content);
+    assert_eq!(relocated.status, MjksMapResolveStatus::Relocated);
+    assert_eq!(relocated.original_path.as_deref(), Some("docs/original.txt"));
+    assert_eq!(relocated.entry.as_ref().map(|entry| entry.path.as_str()), Some("docs/original.txt"));
+
+    let missing = map.resolve_entry("unknown/missing.txt", b"unrelated bytes");
+    assert_eq!(missing.status, MjksMapResolveStatus::NotFound);
+    assert!(missing.entry.is_none());
+    assert!(missing.original_path.is_none());
+}
+
+#[test]
+fn v1_map_immutable_upsert_and_removal_preserve_unrelated_entries() {
+    let first = b"first immutable entry";
+    let second = b"second immutable entry";
+    let replacement = b"replacement immutable entry";
+
+    let original = MajikSignatureMap::empty()
+        .with_entry(content_entry(r"C:\docs\first.txt", first))
+        .unwrap()
+        .with_entry(content_entry("docs/second.txt", second))
+        .unwrap();
+
+    assert_eq!(original.size(), 2);
+    assert!(original.has_entry("docs/first.txt"));
+    assert!(original.has_entry(r"C:\docs\first.txt"));
+
+    let upserted = original.with_entry(content_entry("docs/first.txt", replacement)).unwrap();
+
+    assert_eq!(original.size(), 2);
+    assert_eq!(upserted.size(), 2);
+    assert_eq!(original.find_entry("docs/first.txt", first).hash_matches, Some(true));
+    assert_eq!(upserted.find_entry(r"C:\docs\first.txt", replacement).hash_matches, Some(true));
+    assert_eq!(upserted.find_entry("docs/second.txt", second).hash_matches, Some(true));
+
+    let reduced = upserted.without_entry(r"C:\docs\first.txt");
+    assert_eq!(reduced.size(), 1);
+    assert!(!reduced.has_entry("docs/first.txt"));
+    assert!(reduced.has_entry("docs/second.txt"));
+
+    // Neither immutable operation mutates its source manifest.
+    assert_eq!(original.size(), 2);
+    assert!(original.has_entry("docs/first.txt"));
+    assert_eq!(upserted.size(), 2);
+    assert!(upserted.has_entry("docs/first.txt"));
 }
