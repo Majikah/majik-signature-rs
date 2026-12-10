@@ -294,7 +294,6 @@ fn v2_envelope_rejects_a_broken_revision_link() {
     assert!(error.to_string().contains("does not link"));
 }
 
-
 #[test]
 fn v2_tsa_preserves_independent_content_signature_and_token_hash_algorithms() {
     use majik_signature::protocol::v1::types::TsaDigestScope;
@@ -303,10 +302,8 @@ fn v2_tsa_preserves_independent_content_signature_and_token_hash_algorithms() {
     let signer_key = create_key();
     let tsa_key = create_key();
     let content = b"V2 TSA selected digest algorithms";
-    let subject_options = SignOptionsV2 {
-        hash_algorithm: Some(HashAlgorithmId::Sha3_512),
-        ..SignOptionsV2::default()
-    };
+    let subject_options =
+        SignOptionsV2 { hash_algorithm: Some(HashAlgorithmId::Sha3_512), ..SignOptionsV2::default() };
     let subject = MajikSignatureRecordV2::sign(content, &signer_key, Some(&subject_options)).unwrap();
     let tsa_trust =
         ExpectedSignerV2::from_majik_key(&tsa_key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string))
@@ -321,8 +318,7 @@ fn v2_tsa_preserves_independent_content_signature_and_token_hash_algorithms() {
         ..SignTsaOptionsV2::default()
     };
 
-    let content_request =
-        subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    let content_request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
     assert_eq!(content_request.digest.hash.alg, HashAlgorithmId::Sha3_512.as_str());
 
     let content_token =
@@ -342,8 +338,7 @@ fn v2_tsa_preserves_independent_content_signature_and_token_hash_algorithms() {
     assert_eq!(signature_request.digest.hash.alg, HashAlgorithmId::Sha384.as_str());
 
     let signature_token =
-        MajikSignatureRecordV2::sign_tsa(&signature_request, &tsa_key, identity, Some(&tsa_options))
-            .unwrap();
+        MajikSignatureRecordV2::sign_tsa(&signature_request, &tsa_key, identity, Some(&tsa_options)).unwrap();
     assert_eq!(signature_token.payload.digest.hash.alg, HashAlgorithmId::Sha384.as_str());
     assert_eq!(signature_token.signature.content_hash.alg, HashAlgorithmId::Sha3_256.as_str());
 
