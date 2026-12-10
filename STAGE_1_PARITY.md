@@ -2,7 +2,7 @@
 
 **Status snapshot:** 10 December 2026  
 **Merged baseline:** [PR #17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
-**Active acceptance tracker:** [STAGE_1_PARITY_FOLLOW_UP.md](STAGE_1_PARITY_FOLLOW_UP.md). This file documents the substantial delivered implementation baseline; the follow-up tracker contains only remaining acceptance work. See [TEST_PARITY.md](TEST_PARITY.md) for suite-by-suite coverage and exclusions. The merge does not claim exhaustive TypeScript 2.0.1 parity.
+**Active follow-up:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18), tracked in [STAGE_1_PARITY_FOLLOW_UP.md](STAGE_1_PARITY_FOLLOW_UP.md). This file documents the substantial delivered implementation baseline; the follow-up tracker contains only remaining acceptance work. See [TEST_PARITY.md](TEST_PARITY.md) for suite-by-suite coverage and exclusions. The merge does not claim exhaustive TypeScript 2.0.1 parity.
 
 
 ## Scope and compatibility baseline
