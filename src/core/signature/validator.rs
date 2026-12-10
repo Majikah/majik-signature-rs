@@ -72,11 +72,7 @@ impl SignatureValidator {
     }
 
     /// Decode canonical Base64 into zeroizing private-key storage.
-    pub fn validate_private_key_base64(
-        algorithm: &str,
-        value: &str,
-        field: &str,
-    ) -> R<Zeroizing<Vec<u8>>> {
+    pub fn validate_private_key_base64(algorithm: &str, value: &str, field: &str) -> R<Zeroizing<Vec<u8>>> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
         let expected_chars = info.private_key_bytes.div_ceil(3) * 4;
         if value.len() != expected_chars {
