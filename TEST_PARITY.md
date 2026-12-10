@@ -4,9 +4,9 @@ This file tracks the TypeScript SDK and its Rust port:
 - TypeScript: https://github.com/Majikah/majik-signature
 - Rust: https://github.com/Majikah/majik-signature-rs
 
-**Snapshot:** 10 December 2026. Latest PR-head commit
-`b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in
-[CI run #701](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382):
+**Snapshot:** 10 December 2026. Latest fully passing implementation/test
+commit `b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in
+[CI run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382):
 Rust fmt/Clippy/workspace tests/docs, Windows CLI path containment, and
 bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. The Falcon tests
 prove Noble-generated Falcon-512/1024 padded Round 3 signatures verify in Rust
@@ -20,7 +20,7 @@ TypeScript assertion parity. The workflow currently pins TypeScript commit
 repin to its exact merged commit before merging Rust PR #17. TypeScript
 [PR #18](https://github.com/Majikah/majik-signature/pull/18) is closed without
 merging and superseded by the padded Falcon Round 3 compatibility change.
-PR #19's current TypeScript CI is green, but the PR still needs review/merge.
+PR #19's current TypeScript CI is green, but the PR is still Draft and needs review/merge. Documentation-only updates made after the passing Rust run must also pass fresh Rust PR-head CI.
 ## What parity means
 
 Parity is behavioral: the same protocol inputs, canonical bytes, cryptographic rules,
