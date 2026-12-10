@@ -497,7 +497,6 @@ fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
     key.lock();
 }
 
-
 #[test]
 fn rust_and_noble_interoperate_with_padded_falcon_round3_signatures() {
     let (Some(directory), Some(output)) = (fixture_dir(), rust_output_dir()) else {
@@ -523,10 +522,9 @@ fn rust_and_noble_interoperate_with_padded_falcon_round3_signatures() {
             .unwrap_or_else(|error| panic!("Unable to read TypeScript Falcon-{variant} public key: {error}"));
         assert_eq!(public_key.len(), public_len, "TypeScript Falcon-{variant} public-key length");
 
-        let private_key = zeroize::Zeroizing::new(
-            fs::read(&private_path)
-                .unwrap_or_else(|error| panic!("Unable to read TypeScript Falcon-{variant} private key: {error}")),
-        );
+        let private_key = zeroize::Zeroizing::new(fs::read(&private_path).unwrap_or_else(|error| {
+            panic!("Unable to read TypeScript Falcon-{variant} private key: {error}")
+        }));
         assert_eq!(private_key.len(), private_len, "TypeScript Falcon-{variant} private-key length");
 
         let typescript_signature = fs::read(&signature_path)
@@ -534,7 +532,8 @@ fn rust_and_noble_interoperate_with_padded_falcon_round3_signatures() {
         assert_eq!(typescript_signature.len(), signature_len, "TypeScript Falcon-{variant} signature length");
         assert_eq!(typescript_signature[0], expected_header);
         assert!(
-            SignatureValidator::verify_bytes(algorithm, &message, &typescript_signature, &public_key).unwrap(),
+            SignatureValidator::verify_bytes(algorithm, &message, &typescript_signature, &public_key)
+                .unwrap(),
             "Rust must verify the Noble-generated Falcon-{variant} signature"
         );
 

@@ -321,13 +321,8 @@ impl MajikSignatureHandler {
                     return Ok(false);
                 }
                 let mut temporary = Zeroizing::new(vec![0u8; falcon_tmpsize_verify(expected_logn)]);
-                Ok(falcon_verify(
-                    signature,
-                    FALCON_SIG_PADDED,
-                    public_key,
-                    message,
-                    temporary.as_mut_slice(),
-                ) == 0)
+                Ok(falcon_verify(signature, FALCON_SIG_PADDED, public_key, message, temporary.as_mut_slice())
+                    == 0)
             }
             "classic:ed25519" => {
                 let public: [u8; ED25519_PUBLIC_KEY_LEN] = public_key

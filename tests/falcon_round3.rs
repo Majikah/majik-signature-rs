@@ -24,10 +24,7 @@ fn assert_round3_case(algorithm: &str, logn: u32, signature_len: usize, header: 
 
     assert!(SignatureValidator::verify_bytes(algorithm, MESSAGE, &signature, &public_key).unwrap());
     let mut verify_tmp = vec![0u8; falcon_tmpsize_verify(logn)];
-    assert_eq!(
-        falcon_verify(&signature, FALCON_SIG_PADDED, &public_key, MESSAGE, &mut verify_tmp),
-        0
-    );
+    assert_eq!(falcon_verify(&signature, FALCON_SIG_PADDED, &public_key, MESSAGE, &mut verify_tmp), 0);
     assert!(!MajikSignatureHandler::verify(algorithm, b"tampered content", &signature, &public_key).unwrap());
 
     let mut corrupted = signature;
