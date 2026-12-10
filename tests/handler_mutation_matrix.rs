@@ -8,7 +8,7 @@ use majik_signature::core::embed::canonical::{
     assert_canonical, prepare_detached_bytes, CanonicalResult, DetachedPrepareOptions,
 };
 use majik_signature::core::embed::handlers::{
-    JpegHandler, Mp3Handler, Mp4Handler, OfficeHandler, PdfHandler, TextHandler, WavHandler,
+    JpegHandler, Mp3Handler, OfficeHandler, PdfHandler, TextHandler, WavHandler,
 };
 use majik_signature::core::embed::types::FormatHandler;
 use majik_signature::core::embed::zipio::{zip_stored, ZipEntries};
@@ -36,9 +36,7 @@ fn minimal_pdf() -> Vec<u8> {
 }
 
 fn minimal_jpeg() -> Vec<u8> {
-    vec![
-        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9,
-    ]
+    vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9]
 }
 
 fn jpeg_app15(payload: &[u8]) -> Vec<u8> {
@@ -89,10 +87,7 @@ fn mp3_grow_id3_tag_by_four(bytes: &[u8]) -> Vec<u8> {
 
 fn odf_package() -> Vec<u8> {
     let mut entries = ZipEntries::new();
-    entries.set(
-        "mimetype".into(),
-        b"application/vnd.oasis.opendocument.text".to_vec(),
-    );
+    entries.set("mimetype".into(), b"application/vnd.oasis.opendocument.text".to_vec());
     entries.set("content.xml".into(), b"<office:document-content/>".to_vec());
     zip_stored(&entries).unwrap()
 }
@@ -110,11 +105,7 @@ fn assert_embedded_attack_rejected(
         CanonicalResult::Ok { original } => original == unsigned,
         CanonicalResult::Err { .. } => false,
     };
-    assert!(
-        !accepted,
-        "{}: mutation must not be accepted as the original signed bytes",
-        label
-    );
+    assert!(!accepted, "{}: mutation must not be accepted as the original signed bytes", label);
 }
 
 fn validate_json_envelope(raw: &str) -> MajikSignatureResult<()> {
@@ -131,10 +122,8 @@ fn assert_detached_attack_rejected(
 ) {
     let canonical_source = handler.strip(source).unwrap();
     let mutated = mutate(source.to_vec());
-    let options = DetachedPrepareOptions {
-        require_canonical: false,
-        validate_envelope: &validate_json_envelope,
-    };
+    let options =
+        DetachedPrepareOptions { require_canonical: false, validate_envelope: &validate_json_envelope };
     let accepted = matches!(
         prepare_detached_bytes(handler, &mutated, &options),
         Ok(CanonicalResult::Ok { original }) if original == canonical_source
@@ -152,7 +141,9 @@ fn text_handler_rejects_the_typescript_embedded_mutation_families() {
     let source = b"# Invoice 4471\n\nAmount due: USD 100.00\nPay to: Acme Ltd\n";
 
     assert_embedded_attack_rejected(&handler, source, "append one byte", |signed| append(&signed, 1, b'A'));
-    assert_embedded_attack_rejected(&handler, source, "append 100 bytes", |signed| append(&signed, 100, b'A'));
+    assert_embedded_attack_rejected(&handler, source, "append 100 bytes", |signed| {
+        append(&signed, 100, b'A')
+    });
     assert_embedded_attack_rejected(&handler, source, "prepend one byte", |signed| prepend(&signed, b"A"));
     assert_embedded_attack_rejected(&handler, source, "append whitespace", |signed| append(&signed, 1, b'\n'));
     assert_embedded_attack_rejected(&handler, source, "append lone BEGIN marker", |signed| {
@@ -180,14 +171,14 @@ fn pdf_handler_rejects_appends_and_preserves_prepend_as_changed_content() {
     let source = minimal_pdf();
 
     assert_embedded_attack_rejected(&handler, &source, "append one byte", |signed| append(&signed, 1, b'A'));
-    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| append(&signed, 100, b'A'));
+    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| {
+        append(&signed, 100, b'A')
+    });
     assert_embedded_attack_rejected(&handler, &source, "prepend one byte", |signed| prepend(&signed, b"A"));
 
     assert_detached_attack_rejected(&handler, &source, "append PDF incremental update", |mutated| {
         mutated.extend_from_slice(PDF_MAGIC);
-        mutated.extend_from_slice(
-            b"2 0 obj<</Evil true>>endobj\nxref\ntrailer<<>>\nstartxref\n99\n%%EOF\n",
-        );
+        mutated.extend_from_slice(b"2 0 obj<</Evil true>>endobj\nxref\ntrailer<<>>\nstartxref\n99\n%%EOF\n");
         mutated
     });
 }
@@ -198,7 +189,9 @@ fn jpeg_handler_rejects_duplicate_app15_and_generic_byte_mutations() {
     let source = minimal_jpeg();
 
     assert_embedded_attack_rejected(&handler, &source, "append one byte", |signed| append(&signed, 1, b'A'));
-    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| append(&signed, 100, b'A'));
+    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| {
+        append(&signed, 100, b'A')
+    });
     assert_embedded_attack_rejected(&handler, &source, "prepend one byte", |signed| prepend(&signed, b"A"));
     assert_embedded_attack_rejected(&handler, &source, "insert second Majik APP15", |signed| {
         let mut output = signed[..2].to_vec();
@@ -214,7 +207,9 @@ fn wav_handler_rejects_riff_size_and_trailing_isig_mutations() {
     let source = minimal_wav();
 
     assert_embedded_attack_rejected(&handler, &source, "append one byte", |signed| append(&signed, 1, b'A'));
-    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| append(&signed, 100, b'A'));
+    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| {
+        append(&signed, 100, b'A')
+    });
     assert_embedded_attack_rejected(&handler, &source, "prepend one byte", |signed| prepend(&signed, b"A"));
     assert_embedded_attack_rejected(&handler, &source, "change RIFF size field", |mut signed| {
         signed[4] = signed[4].wrapping_add(8);
@@ -239,7 +234,9 @@ fn mp3_handler_rejects_id3_flags_and_tag_padding_mutations() {
     let source = minimal_mp3();
 
     assert_embedded_attack_rejected(&handler, &source, "append one byte", |signed| append(&signed, 1, b'A'));
-    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| append(&signed, 100, b'A'));
+    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| {
+        append(&signed, 100, b'A')
+    });
     assert_embedded_attack_rejected(&handler, &source, "prepend one byte", |signed| prepend(&signed, b"A"));
     assert_embedded_attack_rejected(&handler, &source, "set ID3 extended-header flag", |mut signed| {
         signed[5] |= 0x40;
@@ -256,7 +253,9 @@ fn office_handler_rejects_trailing_bytes_and_generic_signed_file_mutations() {
     let source = odf_package();
 
     assert_embedded_attack_rejected(&handler, &source, "append one byte", |signed| append(&signed, 1, 0x41));
-    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| append(&signed, 100, 0x41));
+    assert_embedded_attack_rejected(&handler, &source, "append 100 bytes", |signed| {
+        append(&signed, 100, 0x41)
+    });
     assert_embedded_attack_rejected(&handler, &source, "prepend one byte", |signed| prepend(&signed, b"A"));
 }
 
