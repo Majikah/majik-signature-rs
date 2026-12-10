@@ -162,3 +162,181 @@ fn ooxml_sniffing_covers_word_excel_and_powerpoint_package_entries() {
         assert_eq!(handler.strip(&signed).unwrap(), archive, "{entry}");
     }
 }
+
+
+fn minimal_jpeg() -> Vec<u8> {
+    vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9]
+}
+
+fn jpeg_app15(payload: &str) -> Vec<u8> {
+    let mut data = b"MAJIK\0".to_vec();
+    data.extend_from_slice(payload.as_bytes());
+    let length = u16::try_from(data.len() + 2).unwrap();
+    let mut segment = vec![0xff, 0xef];
+    segment.extend_from_slice(&length.to_be_bytes());
+    segment.extend_from_slice(&data);
+    segment
+}
+
+#[test]
+fn jpeg_app15_replacement_removes_duplicate_metadata_and_bounds_truncated_segments() {
+    let handler = JpegHandler;
+    let original = minimal_jpeg();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    assert_eq!(handler.extract(&signed).unwrap().as_deref(), Some(ENVELOPE));
+
+    let mut duplicated = signed.clone();
+    let eoi = duplicated.len() - 2;
+    duplicated.splice(eoi..eoi, jpeg_app15(r#"{"schemaVersion":2,"kind":"duplicate"}"#));
+    assert_eq!(handler.extract(&duplicated).unwrap().as_deref(), Some(ENVELOPE));
+
+    let replacement = r#"{"schemaVersion":2,"kind":"jpeg-replacement"}"#;
+    let replaced = handler.embed(&duplicated, replacement).unwrap();
+    assert_eq!(handler.extract(&replaced).unwrap().as_deref(), Some(replacement));
+    assert_eq!(
+        replaced.windows(b"MAJIK\0".len()).filter(|window| *window == b"MAJIK\0").count(),
+        1,
+        "re-embedding must remove every prior Majik APP15 segment"
+    );
+    assert_eq!(handler.strip(&replaced).unwrap(), original);
+
+    let truncated = [0xff, 0xd8, 0xff, 0xef, 0xff, 0xff];
+    assert!(handler.extract(&truncated).unwrap().is_none());
+    let _ = handler.strip(&truncated).unwrap();
+}
+
+fn minimal_wav() -> Vec<u8> {
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend_from_slice(&(4u32 + 8 + 4).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEdata");
+    bytes.extend_from_slice(&4u32.to_le_bytes());
+    bytes.extend_from_slice(&[1, 2, 3, 4]);
+    bytes
+}
+
+#[test]
+fn wav_info_signature_chunk_roundtrips_and_replaces_existing_metadata() {
+    let handler = WavHandler;
+    let original = minimal_wav();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    assert_eq!(handler.extract(&signed).unwrap().as_deref(), Some(ENVELOPE));
+    assert_eq!(handler.strip(&signed).unwrap(), original);
+
+    let replacement = r#"{"schemaVersion":2,"kind":"wav-replacement"}"#;
+    let replaced = handler.embed(&signed, replacement).unwrap();
+    assert_eq!(handler.extract(&replaced).unwrap().as_deref(), Some(replacement));
+    assert_eq!(
+        replaced.windows(b"ISIG".len()).filter(|window| *window == b"ISIG").count(),
+        1,
+        "re-embedding must remove a prior LIST/INFO/ISIG chunk"
+    );
+    assert_eq!(handler.strip(&replaced).unwrap(), original);
+
+    let mut malformed = original.clone();
+    malformed[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
+    let _ = handler.extract(&malformed).unwrap();
+    let _ = handler.strip(&malformed).unwrap();
+}
+
+fn minimal_mp3() -> Vec<u8> {
+    let mut bytes = b"ID3".to_vec();
+    bytes.extend_from_slice(&[3, 0, 0, 0, 0, 0, 13]);
+    bytes.extend_from_slice(b"TIT2");
+    bytes.extend_from_slice(&3u32.to_be_bytes());
+    bytes.extend_from_slice(&[0, 0, 0, b'h', b'i']);
+    bytes.extend_from_slice(&[0xff, 0xfb, 0x90, 0x00, 1, 2, 3]);
+    bytes
+}
+
+#[test]
+fn mp3_txxx_replacement_preserves_existing_id3_frames_and_audio() {
+    let handler = Mp3Handler;
+    let original = minimal_mp3();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    assert_eq!(handler.extract(&signed).unwrap().as_deref(), Some(ENVELOPE));
+
+    let replacement = r#"{"schemaVersion":2,"kind":"mp3-replacement"}"#;
+    let replaced = handler.embed(&signed, replacement).unwrap();
+    assert_eq!(handler.extract(&replaced).unwrap().as_deref(), Some(replacement));
+    assert_eq!(handler.strip(&replaced).unwrap(), original);
+
+    let mut appended = signed.clone();
+    appended.extend_from_slice(&[0xaa, 0xbb, 0xcc]);
+    assert!(handler.extract(&appended).unwrap().is_some());
+    let mut expected = original;
+    expected.extend_from_slice(&[0xaa, 0xbb, 0xcc]);
+    assert_eq!(handler.strip(&appended).unwrap(), expected);
+
+    let malformed = b"ID3\x03\x00\x00\x7f\x7f\x7f\x7f";
+    assert!(handler.extract(malformed).unwrap().is_none());
+    let _ = handler.strip(malformed).unwrap();
+}
+
+fn mp4_box(kind: &str, data: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(data.len() + 8).unwrap();
+    let mut bytes = size.to_be_bytes().to_vec();
+    bytes.extend_from_slice(kind.as_bytes());
+    bytes.extend_from_slice(data);
+    bytes
+}
+
+fn minimal_mp4() -> Vec<u8> {
+    let mut bytes = mp4_box("ftyp", b"isom\0\0\0\0");
+    bytes.extend_from_slice(&mp4_box("moov", &mp4_box("free", &[])));
+    bytes
+}
+
+#[test]
+fn mp4_moov_udta_metadata_roundtrips_and_malformed_box_sizes_stay_bounded() {
+    let handler = Mp4Handler;
+    let original = minimal_mp4();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    assert_eq!(handler.extract(&signed).unwrap().as_deref(), Some(ENVELOPE));
+    assert_eq!(handler.strip(&signed).unwrap(), original);
+
+    let replacement = r#"{"schemaVersion":2,"kind":"mp4-replacement"}"#;
+    let replaced = handler.embed(&signed, replacement).unwrap();
+    assert_eq!(handler.extract(&replaced).unwrap().as_deref(), Some(replacement));
+    assert_eq!(handler.strip(&replaced).unwrap(), original);
+
+    let mut malformed = b"\x00\x00\x01\x00ftyp".to_vec();
+    malformed.extend_from_slice(b"isom");
+    let signed_malformed = handler.embed(&malformed, ENVELOPE).unwrap();
+    assert_eq!(handler.extract(&signed_malformed).unwrap().as_deref(), Some(ENVELOPE));
+    assert_eq!(handler.strip(&signed_malformed).unwrap(), malformed);
+}
+
+fn minimal_flac() -> Vec<u8> {
+    let mut bytes = b"fLaC".to_vec();
+    bytes.extend_from_slice(&[0x80, 0, 0, 34]);
+    bytes.extend_from_slice(&[0u8; 34]);
+    bytes.extend_from_slice(&[0xff, 0xf8, 1, 2, 3]);
+    bytes
+}
+
+#[test]
+fn flac_application_metadata_roundtrips_and_truncated_metadata_is_rejected_safely() {
+    let handler = FlacHandler;
+    let original = minimal_flac();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    assert_eq!(handler.extract(&signed).unwrap().as_deref(), Some(ENVELOPE));
+    assert_eq!(handler.strip(&signed).unwrap(), original);
+
+    let mut malformed = b"fLaC".to_vec();
+    malformed.extend_from_slice(&[0x80, 0xff, 0xff, 0xff]);
+    assert!(handler.extract(&malformed).unwrap().is_none());
+    assert_eq!(handler.strip(&malformed).unwrap(), malformed);
+}
+
+#[test]
+fn matroska_trailer_roundtrips_and_rejects_trailing_mutation() {
+    let handler = MkvHandler;
+    let original = vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01];
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    assert_eq!(handler.extract(&signed).unwrap().as_deref(), Some(ENVELOPE));
+    assert_eq!(handler.strip(&signed).unwrap(), original);
+
+    let mut appended = signed;
+    appended.push(b'!');
+    assert!(handler.extract(&appended).unwrap().is_none());
+}
