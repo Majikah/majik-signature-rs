@@ -94,6 +94,20 @@ fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subs
         vec!["pq:ml-dsa-87"]
     );
     assert!(envelope.verify_policy_integrity().valid);
+
+    let issuer_policy_hash = envelope.to_json().signatures[0].policy_hash.clone().unwrap();
+    let participant_with_policy_hash = MajikSignatureRecordV2::sign(
+        content,
+        &participant,
+        Some(&SignOptionsV2 {
+            algorithms: Some(vec!["pq:ml-dsa-87".into()]),
+            policy_hash: Some(issuer_policy_hash),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+    let error = envelope.with_signature(&participant_with_policy_hash).unwrap_err();
+    assert!(error.to_string().contains("only the policy issuer signature may include policyHash"));
 }
 
 #[test]
