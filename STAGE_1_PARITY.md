@@ -57,7 +57,7 @@ The Rust interface is synchronous and reader-based (`Read`); it does not imitate
 - [x] Pin the TypeScript CLI source used by CI rather than testing against floating `main`.
 - [x] Run bidirectional CLI interoperability: TypeScript-generated V2 artifacts are verified by Rust, and Rust-generated V2 artifacts are verified by TypeScript.
 
-The full CLI result-schema matrix, interruption/atomic-output cases, and remaining command-specific diagnostics remain open below.
+The remaining CLI result-schema gaps are now limited to command/mode families not yet asserted end-to-end; map creation, map co-signing, detached-folder batch, and missing/unexpected map-file results have dedicated assertions. Process-kill interruption injection and remaining command-specific diagnostics remain open below.
 
 ### Signature algorithms and cryptographic compatibility
 
@@ -129,9 +129,10 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 - [x] Add CLI subprocess coverage for selected algorithm/hash, repeated hybrid algorithm flags, allowlisted MJKSMAP creation/co-signing, ZIP bundle entries, `can-sign`, structured batch failures, and continue-on-error partial success.
 - [x] Cover usage rejections for missing signing keys, invalid bundle use, conflicting map/co-sign and detached/co-sign modes, allowlist-plus-co-sign, strict/order, V1 hash selection, and incompatible TSA mode.
-- [ ] Complete remaining per-command parser/flag and diagnostic comparisons, including the full JSON schema matrix and filesystem interruption/atomic-output cases.
+- [x] Assert JSON result fields for map creation, map co-signing, detached-folder continue-on-error, and verification with missing/unexpected MJKSMAP paths.
+- [ ] Complete remaining per-command parser/flag and diagnostic comparisons, process-kill interruption injection, and platform-specific filesystem race tests. Same-directory staging, sync-before-persist, no-clobber race, and replacement failure behavior are already tested.
 - [x] Assert stable JSON result fields for the currently exercised `can-sign`, `sign`, `verify`, `inspect`, and `seal` command paths, including operation-failure exit 1 versus usage-error exit 2 behavior.
-- [ ] Complete JSON result schemas and stable result/error fields for every command, mode, and failure family; the targeted cases above are not the full per-command matrix.
+- [ ] Complete JSON result schemas and stable result/error fields for every remaining command, mode, and failure family; map, cosign-map, detached-folder, and map missing/unexpected-path cases are now explicitly covered.
 - [ ] Compare TypeScript and Rust validation diagnostics and exit codes for every command/option family, not only the currently covered usage regressions.
 - [x] Test same-directory staged output, sync-before-persist, no-clobber and overwrite behavior, exactly-one-winner behavior for twelve concurrent no-overwrite writers, and preservation of an existing directory when atomic replacement fails.
 - [x] On Unix, test direct symlink input rejection and folder-walk skipping of symlinked files/directories; these are explicit no-follow boundaries, not a claim of a filesystem sandbox.
@@ -139,11 +140,12 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ### 4. Embedded format handlers and archive hardening
 
-- [ ] Complete the per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: recognition, append/extract/strip, verify, unsupported MIME, malformed input, and canonicalization.
+- [x] Add `tests/handler_matrix.rs` coverage for every built-in handler's declared MIME claims, PDF malformed/trailing signature trailers, PNG truncated-chunk safety and metadata replacement, OOXML package sniffing, and all three ODF MIME families with embed/extract/strip round trips.
+- [ ] Complete the remaining per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: full verification, unsupported MIME variants, all malformed input boundaries, canonicalization, and legacy append behavior.
 - [x] Add Office ZIP adversarial fixtures for unsupported compression, CRC mismatch, local/central declared-size disagreement, reused local-header offsets/overlapping records, a high-ratio DEFLATE expansion bomb, and traversal-named members that remain inert virtual entries during in-memory processing.
 - [x] Add text-handler byte-fidelity tests for BOM and invalid UTF-8, U+FFFD distinction, source marker planting, exact LF/CRLF and EOF behavior, diagnostics, noncanonical Base64, and a deterministic arbitrary-byte corpus.
 - [x] Port the currently asserted ECMAScript trim code-point cases for MJKSMAP paths and SignRoom session/challenge identifiers.
-- [ ] Complete legacy append cases and the broader malformed-marker and format-specific mutation matrices.
+- [ ] Complete legacy append cases and the broader malformed-marker and format-specific mutation matrices across the remaining media handlers.
 - [ ] Complete the handler mutation matrix for malformed embedded payloads, trailing bytes, and format-specific capability/skip behavior.
 
 ### 5. V2 envelope, TSA, SignRoom, and MJKSMAP
@@ -159,13 +161,15 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [x] Test generated 32-byte canonical Base64 nonces, malformed/short/noncanonical nonce rejection, invalid timestamps, blank/oversized token IDs, and blank/mismatched TSA identities.
 - [x] Verify generated TSA nonces are unique, reject a second TSA attachment in the same signature slot, and bound nested TSA records by rejecting excessive depth.
 - [x] Verify `validUntil` expiry immediately before and at the exact boundary and rejection immediately after it; invalid calendar timestamps are also rejected.
-- [ ] Complete TSA payload timestamp-boundary vectors, malformed token payloads, trusted-signer serialization, and broader nested/migration combinations.
+- [x] Add `tests/tsa_payload_matrix_v2.rs` for malformed nested token versions, token/identity bounds, calendar/clock timestamp rejection, canonical nonce failures, digest algorithm/length failures, and nested signature byte validation.
+- [ ] Complete remaining TSA payload semantics, trusted-signer serialization, and broader nested/migration combinations.
 - [x] Reject reuse of the same challenge ID across participant signatures in one supplied SignRoom envelope.
 - [ ] Expand remaining SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption remains service-owned and is excluded from this stateless SDK.
 - [x] Add V1/V2 logical-map tests for normalized path lookup, immutable replacement/removal, duplicate normalized JSON-path rejection, algorithm-tagged hash lookup, content resolution, missing/tampered status, and V1 relocation-by-content outcomes.
 - [x] Test V2 root-hash tampering, pre-hash JSON normalization, SHA3-512 root commitments, and framed CBOR round trips with reserved-byte/trailing-data rejection.
 - [x] Verify V2 `find_by_hash` returns every candidate for duplicate-content relocation lookups; keep V2 `resolve` path-exact, matching the TypeScript 2.0.1 contract. TypeScript V2 does not define a separate `Relocated` status.
-- [ ] Complete remaining reader/builder preconditions and the folder/batch continue-on-error and missing-file matrices; any new V2 `Relocated` status would be an additive API decision rather than a parity port.
+- [x] Add CLI JSON assertions for map creation/co-signing and MJKSMAP verification with both unexpected on-disk files and manifest entries whose files are missing.
+- [ ] Complete remaining reader/builder preconditions and map/batch continue-on-error cases; any new V2 `Relocated` status would be an additive API decision rather than a parity port.
 
 ### 6. Migration, inspection, and shared cross-language fixtures
 
