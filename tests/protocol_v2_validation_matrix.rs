@@ -3,6 +3,8 @@
 mod common;
 
 use common::new_key;
+use ciborium::value::Value;
+use majik_signature::core::cbor::{decode_cbor, encode_cbor};
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::MajikSignatureV2JSON;
 
@@ -22,6 +24,40 @@ fn assert_rejected(
         MajikSignatureRecordV2::from_json(candidate).is_err(),
         "{label} must be rejected by the V2 record validator"
     );
+}
+
+
+fn replace_first_cbor_array_entry_identifier(
+    value: &mut Value,
+    array_name: &str,
+    identifier_name: &str,
+    algorithm: &str,
+) {
+    let Value::Map(fields) = value else {
+        panic!("V2 signature CBOR root must be a map");
+    };
+    let array = fields
+        .iter_mut()
+        .find_map(|(key, value)| match key {
+            Value::Text(key) if key == array_name => Some(value),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing CBOR array {array_name}"));
+    let Value::Array(entries) = array else {
+        panic!("CBOR field {array_name} must be an array");
+    };
+    let entry = entries.first_mut().expect("V2 signature has at least one entry");
+    let Value::Map(fields) = entry else {
+        panic!("V2 {array_name} entry must be a map");
+    };
+    let identifier = fields
+        .iter_mut()
+        .find_map(|(key, value)| match key {
+            Value::Text(key) if key == identifier_name => Some(value),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing CBOR identifier {identifier_name}"));
+    *identifier = Value::Text(algorithm.to_string());
 }
 
 #[test]
@@ -105,5 +141,21 @@ fn v2_record_validation_rejects_unknown_and_non_signature_algorithm_wire_ids() {
         assert_rejected(&baseline, &format!("unsupported signature algorithm {algorithm}"), |value| {
             value.signatures[0].alg = algorithm.into();
         });
+
+        for (array_name, identifier_name) in [("keys", "id"), ("signatures", "alg")] {
+            let encoded = record().to_cbor().unwrap();
+            let mut wire = decode_cbor(&encoded).unwrap();
+            replace_first_cbor_array_entry_identifier(
+                &mut wire,
+                array_name,
+                identifier_name,
+                algorithm,
+            );
+            let malformed_wire = encode_cbor(&wire).unwrap();
+            assert!(
+                MajikSignatureRecordV2::from_cbor(&malformed_wire).is_err(),
+                "CBOR {array_name} identifier {algorithm} must be rejected"
+            );
+        }
     }
 }
