@@ -3,7 +3,8 @@
 use majik_signature::core::embed::canonical::{assert_canonical, CanonicalResult};
 use majik_signature::core::embed::handlers::office::OfficeHandler;
 use majik_signature::core::embed::types::FormatHandler;
-use majik_signature::core::embed::zipio::{zip_stored, ZipEntries, MAX_UNZIPPED_BYTES};
+use majik_signature::core::embed::zipio::{list_names, zip_stored, ZipEntries, MAX_UNZIPPED_BYTES};
+use std::io::Write as _;
 
 const ENVELOPE: &str = r#"{"version":2,"signatures":[]}"#;
 
@@ -234,4 +235,63 @@ fn office_parser_rejects_local_and_central_declared_size_disagreement() {
 
     assert!(!handler.can_handle(&archive, None));
     assert!(handler.embed(&archive, ENVELOPE).is_err());
+}
+
+
+#[test]
+fn office_bounded_deflate_expansion_bomb_is_rejected_before_inflation() {
+    use zip::write::SimpleFileOptions;
+
+    let cursor = std::io::Cursor::new(Vec::new());
+    let mut writer = zip::ZipWriter::new(cursor);
+    let options = || {
+        SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .compression_level(Some(9))
+    };
+
+    writer.start_file("[Content_Types].xml", options()).unwrap();
+    writer.write_all(b"<Types/>").unwrap();
+    writer.start_file("word/document.xml", options()).unwrap();
+
+    // Stream more than the configured 512 MiB expansion ceiling through the
+    // compressor. The resulting ZIP remains small, so this exercises a real
+    // high-ratio DEFLATE member without allocating the expanded payload.
+    let zero_block = [0u8; 64 * 1024];
+    let block_count = (MAX_UNZIPPED_BYTES / zero_block.len() as u64) + 1;
+    for _ in 0..block_count {
+        writer.write_all(&zero_block).unwrap();
+    }
+    let archive = writer.finish().unwrap().into_inner();
+
+    assert!(
+        archive.len() < 1024 * 1024,
+        "fixture should have a high compression ratio, got {} bytes",
+        archive.len()
+    );
+
+    let handler = OfficeHandler;
+    assert!(handler.can_handle(&archive, None));
+    // The ZIP preflight checks aggregate declared expansion before inflating
+    // any entry; this call must fail without expanding the bomb in memory.
+    assert!(handler.embed(&archive, ENVELOPE).is_err());
+}
+
+#[test]
+fn office_traversal_named_members_remain_virtual_during_in_memory_roundtrip() {
+    let mut entries = ZipEntries::new();
+    entries.set("[Content_Types].xml".into(), b"<Types/>".to_vec());
+    entries.set("word/document.xml".into(), b"<document/>".to_vec());
+    entries.set("../outside.txt".into(), b"opaque archive member".to_vec());
+    let archive = zip_stored(&entries).unwrap();
+
+    let handler = OfficeHandler;
+    assert!(handler.can_handle(&archive, None));
+    let embedded = handler.embed(&archive, ENVELOPE).unwrap();
+    let names = list_names(&embedded).unwrap();
+
+    // Office ZIP handling is in-memory only: member paths are treated as ZIP
+    // keys and are never joined to a filesystem destination or extracted.
+    assert!(names.iter().any(|name| name == "../outside.txt"));
+    assert_eq!(handler.extract(&embedded).unwrap().as_deref(), Some(ENVELOPE));
 }
