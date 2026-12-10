@@ -476,7 +476,6 @@ fn v2_signroom_rejects_reused_challenge_ids_across_participants() {
     assert!(rejected.reason.as_deref().unwrap_or_default().contains("distinct one-time challenge"));
 }
 
-
 #[test]
 fn v2_signroom_enforces_required_and_trusted_tsa_policies_for_each_participant() {
     let signer = new_key("signroom-v2-required-tsa-signer");
@@ -484,12 +483,9 @@ fn v2_signroom_enforces_required_and_trusted_tsa_policies_for_each_participant()
     let session_context = context("challenge-required-tsa");
     let algorithms: Vec<String> =
         DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
-    let signed = MajikSignatureSessionV2::sign_file(
-        content,
-        &signer,
-        &sign_options(session_context.clone(), None),
-    )
-    .unwrap();
+    let signed =
+        MajikSignatureSessionV2::sign_file(content, &signer, &sign_options(session_context.clone(), None))
+            .unwrap();
     let signer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&signer, &algorithms).unwrap();
     let signer_id = signer_trust.signer_id.clone();
 
@@ -527,8 +523,5 @@ fn v2_signroom_enforces_required_and_trusted_tsa_policies_for_each_participant()
     )
     .unwrap();
     assert!(!untrusted_missing_tsa.valid);
-    assert!(untrusted_missing_tsa.reason
-        .as_deref()
-        .unwrap_or_default()
-        .contains("trusted TSA public key"));
+    assert!(untrusted_missing_tsa.reason.as_deref().unwrap_or_default().contains("trusted TSA public key"));
 }
