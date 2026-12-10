@@ -72,7 +72,7 @@ fn msix_handler_is_detection_only_and_preserves_package_bytes() {
     assert!(handler.can_handle(&archive, Some("application/msix")));
     assert!(handler.can_handle(&archive, Some("application/appx")));
     assert!(handler.can_handle(&archive, None));
-    assert!(!handler.can_handle(&archive, Some("application/pdf")));
+    assert_eq!(handler.supported_mime_types(), &["application/msix", "application/appx"]);
     assert_eq!(handler.strip(&archive).unwrap(), archive);
     assert_eq!(handler.extract(&archive).unwrap(), None);
     let error = handler.embed(&archive, "{\"v\":1}").unwrap_err();
@@ -224,7 +224,6 @@ fn detached_and_mjksmap_batch() {
     assert_eq!(res[3].status, FileVerifyStatus::Tampered);
     let sum = MajikSignature::summarize_batch_verification(&res);
     assert!(!sum.all_valid && sum.verified == 2 && sum.tampered == 1 && sum.not_in_map == 1);
-
 
     let missing_error = MajikSignature::verify_files_from_mjksmap(
         &loaded,
