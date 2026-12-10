@@ -319,18 +319,14 @@ fn v2_policy_deserialization_rejects_unknown_fields_and_requires_its_issuer() {
     );
 
     let mut unknown_signer_rule = open_json.clone();
-    unknown_signer_rule["policy"]["signers"] =
-        serde_json::json!({"mode": "open", "allowedSigners": []});
+    unknown_signer_rule["policy"]["signers"] = serde_json::json!({"mode": "open", "allowedSigners": []});
     assert!(
         serde_json::from_value::<MultiSigEnvelopeV2JSON>(unknown_signer_rule).is_err(),
         "unknown tagged-union rule fields must be rejected"
     );
 
-    let allowlist = policy_envelope(
-        trusted(&issuer, &algorithms()),
-        trusted(&participant, &algorithms()),
-        algorithms(),
-    );
+    let allowlist =
+        policy_envelope(trusted(&issuer, &algorithms()), trusted(&participant, &algorithms()), algorithms());
     let mut unknown_key = serde_json::to_value(allowlist.to_json()).unwrap();
     unknown_key["policy"]["signers"]["allowedSigners"][0]["keys"][0]["futureKeyField"] =
         serde_json::json!(true);

@@ -52,10 +52,8 @@ fn every_builtin_handler_claims_each_declared_mime_type() {
 
     // Every advertised MIME must be rejected by unrelated handlers when no
     // content bytes exist; a declared type is not a wildcard capability.
-    let all_mimes: Vec<&str> = handlers
-        .iter()
-        .flat_map(|handler| handler.supported_mime_types().iter().copied())
-        .collect();
+    let all_mimes: Vec<&str> =
+        handlers.iter().flat_map(|handler| handler.supported_mime_types().iter().copied()).collect();
     for handler in handlers {
         for mime in &all_mimes {
             let declared = handler.supported_mime_types().contains(mime);
@@ -422,10 +420,7 @@ fn unsupported_mime_hints_do_not_override_builtin_content_detection() {
     assert!(WavHandler.can_handle(&minimal_wav(), unsupported));
     assert!(Mp4Handler.can_handle(&minimal_mp4(), unsupported));
     assert!(MkvHandler.can_handle(&[0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01], unsupported));
-    assert!(OfficeHandler.can_handle(
-        &odf_archive("application/vnd.oasis.opendocument.text"),
-        unsupported
-    ));
+    assert!(OfficeHandler.can_handle(&odf_archive("application/vnd.oasis.opendocument.text"), unsupported));
 }
 
 #[test]

@@ -89,11 +89,7 @@ impl Mp3Handler {
                 return None;
             }
 
-            frames.push(Frame {
-                id,
-                data: &bytes[data_start..frame_end],
-                raw: &bytes[offset..frame_end],
-            });
+            frames.push(Frame { id, data: &bytes[data_start..frame_end], raw: &bytes[offset..frame_end] });
             offset = frame_end;
         }
         Some(frames)
@@ -121,9 +117,8 @@ impl Mp3Handler {
     }
 
     fn inject_frame(bytes: &[u8], frame: &[u8]) -> MajikSignatureResult<Vec<u8>> {
-        let existing = Self::parse_id3v2_frames(bytes).ok_or_else(|| {
-            MajikSignatureError::validation("Malformed MP3 ID3v2 tag", Some("input"))
-        })?;
+        let existing = Self::parse_id3v2_frames(bytes)
+            .ok_or_else(|| MajikSignatureError::validation("Malformed MP3 ID3v2 tag", Some("input")))?;
         let tag_size = Self::read_syncsafe_int(bytes, 6);
         let tag_end = 10 + tag_size;
         let audio = slice(bytes, tag_end, bytes.len());
