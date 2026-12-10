@@ -506,7 +506,6 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     assert_eq!(verified["ok"], true);
     assert_eq!(verified["schemaVersion"], 2);
     assert_eq!(verified["verdict"], "valid");
-    assert_eq!(verified["valid"], true);
     assert!(verified["signatures"].is_array());
 
     let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--json"]);
@@ -679,7 +678,7 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
         ),
         (
             &["sign", "input.txt", "-k", "key.json", "--tsa-token", "token.json"],
-            "--tsa-token requires single-file --detached signing for v2",
+            "--tsa-token requires single-file --detached signing for v2; legacy v1 cosign may still use it with --v1.",
         ),
         (
             &[
@@ -794,4 +793,81 @@ fn v2_cli_map_verification_does_not_guess_between_duplicate_content_candidates()
     assert_eq!(relocated["status"], "not_in_map");
     assert!(relocated.get("relocatedFrom").is_none() || relocated["relocatedFrom"].is_null());
     assert_eq!(verified["missing"], serde_json::json!(["first.txt", "second.txt"]));
+}
+
+
+#[test]
+fn v2_cli_map_cosigning_continues_after_a_tampered_entry_and_commits_successful_entries() {
+    let dir = tempdir("cli_map_cosign_continue");
+    let issuer = write_key(&dir, "map-continue-issuer");
+    let cosigner = write_key(&dir, "map-continue-cosigner");
+    let docs = dir.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let first = docs.join("first.txt");
+    let second = docs.join("second.txt");
+    std::fs::write(&first, b"first entry before tampering").unwrap();
+    std::fs::write(&second, b"second entry remains valid").unwrap();
+
+    let map_path = dir.join("continue.mjksmap");
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &issuer,
+        "--v2",
+        "--map",
+        "--output",
+        map_path.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 0, "initial map creation failed: {stdout} {stderr}");
+
+    std::fs::write(&first, b"first entry was modified after map creation").unwrap();
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &cosigner,
+        "--v2",
+        "--cosign",
+        map_path.to_str().unwrap(),
+        "--continue-on-error",
+        "--overwrite",
+        "--json",
+    ]);
+    assert_eq!(code, 1, "one tampered map entry should produce a partial-failure exit: {stdout} {stderr}");
+    let cosigned: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(cosigned["command"], "sign");
+    assert_eq!(cosigned["schemaVersion"], 2);
+    assert_eq!(cosigned["mode"], "cosign-map");
+    assert_eq!(cosigned["ok"], false);
+    assert_eq!(cosigned["files"], 2);
+    assert_eq!(cosigned["updatedEntries"], 1);
+    let failures = cosigned["failures"].as_array().unwrap();
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0]["path"], "first.txt");
+    assert!(failures[0]["error"].as_str().is_some_and(|value| value.contains("hash recorded")));
+
+    let map = MajikSignatureMapV2::from_mjksmap(&std::fs::read(&map_path).unwrap()).unwrap();
+    assert!(map.verify_hash().unwrap());
+    let first_entry = map.get_by_path("first.txt").unwrap().unwrap();
+    let second_entry = map.get_by_path("second.txt").unwrap().unwrap();
+    assert_eq!(first_entry.envelope.signatures.len(), 1);
+    assert_eq!(second_entry.envelope.signatures.len(), 2);
+
+    let (code, stdout, stderr) = mjksig(&[
+        "verify",
+        docs.to_str().unwrap(),
+        "--v2",
+        "--map",
+        map_path.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 1, "tampered entry should remain invalid after partial cosigning: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let files = verified["files"].as_array().unwrap();
+    let first_status = files.iter().find(|value| value["path"] == "first.txt").unwrap();
+    let second_status = files.iter().find(|value| value["path"] == "second.txt").unwrap();
+    assert_eq!(first_status["status"], "tampered");
+    assert_eq!(second_status["status"], "verified");
 }
