@@ -497,7 +497,6 @@ fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
     key.lock();
 }
 
-
 #[test]
 fn rust_and_noble_interoperate_with_ml_dsa_and_slh_dsa_fixtures() {
     let (Some(directory), Some(output)) = (fixture_dir(), rust_output_dir()) else {
