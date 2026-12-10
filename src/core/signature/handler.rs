@@ -9,10 +9,18 @@ use fips205::{
     slh_dsa_sha2_256s, slh_dsa_shake_128f, slh_dsa_shake_128s, slh_dsa_shake_192f, slh_dsa_shake_192s,
     slh_dsa_shake_256f, slh_dsa_shake_256s,
 };
+use falcon::round3::{
+    falcon::{falcon_sig_padded_size, falcon_sign_dyn, falcon_tmpsize_signdyn, FALCON_SIG_PADDED},
+    rng::get_seed as falcon_get_seed,
+    shake::{i_shake256_flip, i_shake256_init, i_shake256_inject, InnerShake256Context},
+    DomainSeparation as FalconDomainSeparation, FnDsaKeyPair as FalconRound3KeyPair,
+    FnDsaSignature as FalconRound3Signature,
+};
 use zeroize::Zeroizing;
 
 use crate::core::constants::{
-    ED25519_PUBLIC_KEY_LEN, ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SECRET_KEY_LEN, ML_DSA_44_SIGNATURE_LEN,
+    ED25519_PUBLIC_KEY_LEN, FALCON_512_SECRET_KEY_LEN, FALCON_1024_SECRET_KEY_LEN,
+    ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SECRET_KEY_LEN, ML_DSA_44_SIGNATURE_LEN,
     ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SECRET_KEY_LEN, ML_DSA_65_SIGNATURE_LEN, ML_DSA_87_PUBLIC_KEY_LEN,
     ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN, SLH_DSA_128F_PUBLIC_KEY_LEN,
     SLH_DSA_128F_SECRET_KEY_LEN, SLH_DSA_128F_SIGNATURE_LEN, SLH_DSA_128S_PUBLIC_KEY_LEN,
@@ -104,6 +112,83 @@ macro_rules! slh_dsa_verify {
     }};
 }
 
+/// Sign with the exact Falcon Round 3 padded encoding expected by Noble's padded variants.
+fn sign_falcon_round3_padded(
+    algorithm: &str,
+    message: &[u8],
+    private_key: &[u8],
+    expected_logn: u32,
+) -> R<Vec<u8>> {
+    let keypair = FalconRound3KeyPair::from_private_key(private_key).map_err(|error| {
+        MajikSignatureError::key(format!("Invalid {algorithm} private key: {error:?}"))
+    })?;
+    if keypair.logn() != expected_logn {
+        return Err(MajikSignatureError::key(format!(
+            "Private key for {algorithm} has Falcon logn {}, expected {expected_logn}",
+            keypair.logn()
+        )));
+    }
+
+    let padded_len = falcon_sig_padded_size(expected_logn);
+    let temporary_len = falcon_tmpsize_signdyn(expected_logn);
+    if padded_len == 0 || temporary_len == 0 {
+        return Err(MajikSignatureError::new(format!(
+            "Invalid Falcon Round 3 parameter set for {algorithm}"
+        )));
+    }
+
+    let mut entropy = Zeroizing::new([0u8; 48]);
+    if !falcon_get_seed(&mut entropy[..]) {
+        return Err(MajikSignatureError::new(
+            "Falcon Round 3 signing requires secure operating-system entropy",
+        ));
+    }
+
+    let mut rng = InnerShake256Context::new();
+    i_shake256_init(&mut rng);
+    i_shake256_inject(&mut rng, &entropy[..]);
+    i_shake256_flip(&mut rng);
+
+    let mut signature = vec![0u8; padded_len];
+    let mut written = signature.len();
+    let mut temporary = Zeroizing::new(vec![0u8; temporary_len]);
+    let status = falcon_sign_dyn(
+        &mut rng,
+        &mut signature,
+        &mut written,
+        FALCON_SIG_PADDED,
+        keypair.private_key(),
+        message,
+        temporary.as_mut_slice(),
+    );
+    if status != 0 {
+        return Err(MajikSignatureError::new(format!(
+            "Falcon Round 3 padded signing failed for {algorithm} (status {status})"
+        )));
+    }
+    if written != padded_len {
+        return Err(MajikSignatureError::new(format!(
+            "Falcon Round 3 padded signer returned {written} bytes for {algorithm}; expected {padded_len}"
+        )));
+    }
+
+    // The low-level Falcon API deliberately does not self-check its output.
+    // Never release a signature until it verifies against the imported public key.
+    FalconRound3Signature::verify(
+        &signature,
+        keypair.public_key(),
+        message,
+        &FalconDomainSeparation::None,
+    )
+    .map_err(|error| {
+        MajikSignatureError::new(format!(
+            "Falcon Round 3 signing self-check failed for {algorithm}: {error:?}"
+        ))
+    })?;
+
+    Ok(signature)
+}
+
 /// Stateless adapter that dispatches to a registered signature primitive.
 pub struct MajikSignatureHandler;
 
@@ -119,6 +204,8 @@ impl MajikSignatureHandler {
         }
 
         match algorithm {
+            "pq:falcon-512" => sign_falcon_round3_padded(algorithm, message, private_key, 9),
+            "pq:falcon-1024" => sign_falcon_round3_padded(algorithm, message, private_key, 10),
             "classic:ed25519" => {
                 let mut seed = Zeroizing::new([0u8; 32]);
                 seed.copy_from_slice(&private_key[..32]);
@@ -225,6 +312,19 @@ impl MajikSignatureHandler {
         }
 
         match algorithm {
+            "pq:falcon-512" | "pq:falcon-1024" => {
+                let expected_logn = if algorithm == "pq:falcon-512" { 9 } else { 10 };
+                if public_key.first().map(|header| (header & 0x0f) as u32) != Some(expected_logn) {
+                    return Ok(false);
+                }
+                Ok(FalconRound3Signature::verify(
+                    signature,
+                    public_key,
+                    message,
+                    &FalconDomainSeparation::None,
+                )
+                .is_ok())
+            }
             "classic:ed25519" => {
                 let public: [u8; ED25519_PUBLIC_KEY_LEN] = public_key
                     .try_into()

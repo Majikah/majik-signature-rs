@@ -83,6 +83,18 @@ pub const ED25519_PUBLIC_KEY_LEN: usize = 32;
 pub const ED25519_SIGNATURE_LEN: usize = 64;
 /// Secret-key length accepted by the Ed25519 signing adapter.
 pub const ED25519_SECRET_KEY_LEN: usize = 64;
+/// Falcon Round 3-512 public-key encoding (897 bytes).
+pub const FALCON_512_PUBLIC_KEY_LEN: usize = 897;
+/// Falcon Round 3-512 private-key encoding (1281 bytes).
+pub const FALCON_512_SECRET_KEY_LEN: usize = 1281;
+/// Falcon Round 3-512 padded signature encoding (666 bytes).
+pub const FALCON_512_SIGNATURE_LEN: usize = 666;
+/// Falcon Round 3-1024 public-key encoding (1793 bytes).
+pub const FALCON_1024_PUBLIC_KEY_LEN: usize = 1793;
+/// Falcon Round 3-1024 private-key encoding (2305 bytes).
+pub const FALCON_1024_SECRET_KEY_LEN: usize = 2305;
+/// Falcon Round 3-1024 padded signature encoding (1280 bytes).
+pub const FALCON_1024_SIGNATURE_LEN: usize = 1280;
 /// Raw ML-DSA-87 public-key length in bytes (FIPS 204 parameter set 87).
 pub const ML_DSA_87_PUBLIC_KEY_LEN: usize = 2592;
 /// Raw ML-DSA-87 secret-key length in bytes.

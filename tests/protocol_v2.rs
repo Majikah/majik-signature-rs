@@ -56,7 +56,7 @@ fn default_v2_signature_is_hybrid_and_verifies_against_trusted_keys() {
         record.algorithms(),
         DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect::<Vec<_>>()
     );
-    assert_eq!(SignatureHandlerRegistry::list().len(), 16);
+    assert_eq!(SignatureHandlerRegistry::list().len(), 18);
 
     let trusted =
         ExpectedSignerV2::from_majik_key(&key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();
@@ -124,10 +124,14 @@ fn ml_dsa_and_slh_dsa_v2_records_sign_and_verify() {
 }
 
 #[test]
-fn unsupported_algorithms_fail_closed_without_fallback() {
-    // Round-3 Falcon remains deliberately unsupported in this Rust build.
-    let unsupported = vec!["pq:falcon-512".to_string()];
-    assert!(SignatureHandlerRegistry::resolve(&unsupported).is_err());
+fn falcon_round3_is_supported_but_is_not_added_to_the_default_profile() {
+    assert_eq!(DEFAULT_SIGNATURE_ALGORITHMS, ["classic:ed25519", "pq:ml-dsa-87"]);
+    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap(), vec!["pq:falcon-512"]);
+    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-1024".to_string()]).unwrap(), vec!["pq:falcon-1024"]);
+
+    // FN-DSA is a different identifier and must not be used as a fallback.
+    assert!(SignatureHandlerRegistry::resolve(&["pq:fn-dsa-512".to_string()]).is_err());
+    assert!(SignatureHandlerRegistry::resolve(&["pq:fn-dsa-1024".to_string()]).is_err());
 
     let explicit_empty = Some(SignOptionsV2 { algorithms: Some(Vec::new()), ..Default::default() });
     let key = create_key();

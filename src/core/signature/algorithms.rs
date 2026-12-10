@@ -3,7 +3,9 @@
 use std::collections::BTreeSet;
 
 use crate::core::constants::{
-    ED25519_PUBLIC_KEY_LEN, ED25519_SECRET_KEY_LEN, ED25519_SIGNATURE_LEN, MAX_ALGORITHM_ID_CHARS,
+    ED25519_PUBLIC_KEY_LEN, ED25519_SECRET_KEY_LEN, ED25519_SIGNATURE_LEN, FALCON_1024_PUBLIC_KEY_LEN,
+    FALCON_1024_SECRET_KEY_LEN, FALCON_1024_SIGNATURE_LEN, FALCON_512_PUBLIC_KEY_LEN,
+    FALCON_512_SECRET_KEY_LEN, FALCON_512_SIGNATURE_LEN, MAX_ALGORITHM_ID_CHARS,
     MAX_SIGNATURE_ALGORITHMS_PER_RECORD, ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SECRET_KEY_LEN,
     ML_DSA_44_SIGNATURE_LEN, ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SECRET_KEY_LEN, ML_DSA_65_SIGNATURE_LEN,
     ML_DSA_87_PUBLIC_KEY_LEN, ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN, SLH_DSA_128F_PUBLIC_KEY_LEN,
@@ -29,7 +31,7 @@ pub struct SignatureAlgorithmInfo {
     pub signature_bytes: usize,
 }
 
-const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
+const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
     SignatureAlgorithmInfo {
         id: "classic:ed25519",
         name: "Ed25519",
@@ -37,6 +39,22 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         public_key_bytes: ED25519_PUBLIC_KEY_LEN,
         private_key_bytes: ED25519_SECRET_KEY_LEN,
         signature_bytes: ED25519_SIGNATURE_LEN,
+    },
+    SignatureAlgorithmInfo {
+        id: "pq:falcon-512",
+        name: "Falcon-512 (Round 3)",
+        standard: "Falcon Round 3 (padded signature encoding)",
+        public_key_bytes: FALCON_512_PUBLIC_KEY_LEN,
+        private_key_bytes: FALCON_512_SECRET_KEY_LEN,
+        signature_bytes: FALCON_512_SIGNATURE_LEN,
+    },
+    SignatureAlgorithmInfo {
+        id: "pq:falcon-1024",
+        name: "Falcon-1024 (Round 3)",
+        standard: "Falcon Round 3 (padded signature encoding)",
+        public_key_bytes: FALCON_1024_PUBLIC_KEY_LEN,
+        private_key_bytes: FALCON_1024_SECRET_KEY_LEN,
+        signature_bytes: FALCON_1024_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:ml-dsa-44",

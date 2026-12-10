@@ -12,10 +12,10 @@ fn registry_exposes_only_supported_signature_algorithms_and_default_profile() {
     assert_eq!(DEFAULT_SIGNATURE_ALGORITHMS, [ED25519, ML_DSA_87]);
 
     let entries = SignatureHandlerRegistry::list();
-    assert_eq!(entries.len(), 16);
+    assert_eq!(entries.len(), 18);
     assert!(entries.windows(2).all(|pair| pair[0].id < pair[1].id));
-    assert!(SignatureHandlerRegistry::get("pq:falcon-512").is_none());
-    assert!(SignatureHandlerRegistry::get("pq:falcon-1024").is_none());
+    assert_eq!(SignatureHandlerRegistry::get("pq:falcon-512").unwrap().signature_bytes, 666);
+    assert_eq!(SignatureHandlerRegistry::get("pq:falcon-1024").unwrap().signature_bytes, 1280);
     assert!(SignatureHandlerRegistry::get("pq:ml-kem-768").is_none());
     assert!(SignatureHandlerRegistry::get("hash:sha-256").is_none());
 }
@@ -45,8 +45,8 @@ fn registry_resolution_is_nonempty_unique_and_canonical() {
     let unknown = SignatureHandlerRegistry::resolve(&["pq:future-signature".to_string()]).unwrap_err();
     assert!(unknown.to_string().contains("No SignatureHandler"));
 
-    let unsupported = SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap_err();
-    assert!(unsupported.to_string().contains("No SignatureHandler"));
+    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap(), vec!["pq:falcon-512".to_string()]);
+    assert_eq!(SignatureHandlerRegistry::resolve(&["pq:falcon-1024".to_string()]).unwrap(), vec!["pq:falcon-1024".to_string()]);
 
     let non_signature = SignatureHandlerRegistry::resolve(&["hash:sha-256".to_string()]).unwrap_err();
     assert!(non_signature.to_string().contains("No SignatureHandler"));
@@ -72,6 +72,8 @@ fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
         (ED25519, 32, 64, 64),
         ("pq:ml-dsa-44", 1_312, 2_560, 2_420),
         ("pq:ml-dsa-65", 1_952, 4_032, 3_309),
+        ("pq:falcon-512", 897, 1_281, 666),
+        ("pq:falcon-1024", 1_793, 2_305, 1_280),
         (ML_DSA_87, 2_592, 4_896, 4_627),
         ("pq:slh-dsa-sha2-128s", 32, 64, 7_856),
         ("pq:slh-dsa-sha2-128f", 32, 64, 17_088),
@@ -164,7 +166,7 @@ fn validator_rejects_wrong_lengths_and_malformed_or_noncanonical_base64() {
     assert_eq!(raw_signature_error.name(), "MajikSignatureValidationError");
 
     let unsupported =
-        SignatureValidator::validate_signature("pq:falcon-512", &B64.encode([0_u8; 64]), "signature")
+        SignatureValidator::validate_signature("pq:fn-dsa-512", &B64.encode([0_u8; 64]), "signature")
             .unwrap_err();
     assert!(matches!(unsupported, MajikSignatureError::Validation { .. }));
 }
