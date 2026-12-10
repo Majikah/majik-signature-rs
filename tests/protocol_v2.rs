@@ -362,7 +362,16 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
 
     let signer_key = create_key();
-    let tsa_key = create_key();
+    // Use a distinct derivation: create_key() deliberately returns the same
+    // deterministic test key each time in this integration-test module.
+    let tsa_key = MajikKey::create(
+        MNEMONIC,
+        "Distinct TSA Validation Passphrase 2026!",
+        Some("Distinct TSA protocol test key"),
+        &MajikKeyCreateOptions::default(),
+    )
+    .unwrap();
+    assert_ne!(signer_key.fingerprint(), tsa_key.fingerprint());
     let subject = MajikSignatureRecordV2::sign(b"TSA validation matrix", &signer_key, None).unwrap();
     let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
     let identity =
