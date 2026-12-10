@@ -605,3 +605,107 @@ fn v2_cli_map_verification_reports_unexpected_and_missing_files() {
     assert_eq!(status_for("unexpected.txt"), Some("not_in_map"));
     assert_eq!(status_for("removed.txt"), Some("not_in_map"));
 }
+
+
+#[test]
+fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
+    let dir = tempdir("cli_complete_mode_schemas");
+    let key = write_key(&dir, "schema-mode-signer");
+    let input = dir.join("schema-mode.txt");
+    let original = b"CLI schema contract across protocol versions and output modes";
+    std::fs::write(&input, original).unwrap();
+    let input_path = input.to_str().unwrap();
+
+    // Embedded V1 schema and verification contract.
+    let (code, stdout, stderr) = mjksig(&["sign", input_path, "-k", &key, "--v1", "--json"]);
+    assert_eq!(code, 0, "V1 embedded sign failed: {stdout} {stderr}");
+    let embedded: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(embedded["command"], "sign");
+    assert_eq!(embedded["ok"], true);
+    assert_eq!(embedded["schemaVersion"], 1);
+    assert_eq!(embedded["mode"], "embedded");
+    assert!(embedded["message"].as_str().is_some_and(|v| !v.is_empty()));
+    assert!(embedded["output"].is_string());
+
+    let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v1", "--json"]);
+    assert_eq!(code, 0, "V1 verify failed: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(verified["command"], "verify");
+    assert_eq!(verified["ok"], true);
+    assert_eq!(verified["schemaVersion"], 1);
+    assert_eq!(verified["verdict"], "valid");
+    assert_eq!(verified["valid"], true);
+    assert!(verified["signatures"].is_array());
+
+    // Detached V2 schema, with source bytes left untouched.
+    std::fs::write(&input, original).unwrap();
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
+    assert_eq!(code, 0, "V2 detached sign failed: {stdout} {stderr}");
+    let detached: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(detached["command"], "sign");
+    assert_eq!(detached["ok"], true);
+    assert_eq!(detached["schemaVersion"], 2);
+    assert_eq!(detached["mode"], "detached");
+    assert!(detached["output"].as_str().is_some_and(|v| v.ends_with(".mjksig")));
+    assert_eq!(std::fs::read(&input).unwrap(), original);
+
+    let sidecar = format!("{input_path}.mjksig");
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input_path, "--v2", "--detached", &sidecar, "--json"]);
+    assert_eq!(code, 0, "V2 detached verify failed: {stdout} {stderr}");
+    let detached_verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(detached_verified["command"], "verify");
+    assert_eq!(detached_verified["schemaVersion"], 2);
+    assert_eq!(detached_verified["verdict"], "valid");
+    assert_eq!(detached_verified["valid"], true);
+
+    let (code, stdout, stderr) = mjksig(&["inspect", &sidecar, "--json"]);
+    assert_eq!(code, 0, "detached inspect failed: {stdout} {stderr}");
+    let inspected: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(inspected["command"], "inspect");
+    assert_eq!(inspected["schemaVersion"], 2);
+    assert_eq!(inspected["signed"], true);
+    assert!(inspected["envelope"].is_object());
+}
+
+#[test]
+fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
+    let cases: &[(&[&str], &str)] = &[
+        (
+            &["sign", "input.txt", "-k", "key.json", "--v1", "--algorithm", "classic:ed25519"],
+            "--algorithm and --hash-algorithm require the v2 protocol.",
+        ),
+        (
+            &["sign", "input.txt", "-k", "key.json", "--v1", "--hash-algorithm", "hash:sha256"],
+            "--algorithm and --hash-algorithm require the v2 protocol.",
+        ),
+        (
+            &["sign", "input.txt", "-k", "key.json", "--tsa-token", "token.json"],
+            "--tsa-token requires single-file --detached signing for v2",
+        ),
+        (
+            &["sign", "input.txt", "-k", "key.json", "--allow-key", "allowed.json", "--cosign", "map.mjksmap"],
+            "--allow-key cannot be used with --cosign.",
+        ),
+        (
+            &["verify", "input.txt", "--map", "map.mjksmap", "--detached", "input.mjksig"],
+            "--map and --detached cannot be combined.",
+        ),
+        (
+            &["seal", "input.txt", "-k", "key.json", "--v1", "--hash-algorithm", "hash:sha256"],
+            "--hash-algorithm requires the v2 protocol.",
+        ),
+    ];
+
+    for (args, expected) in cases {
+        let (code, stdout, stderr) = mjksig(args);
+        assert_eq!(code, 2, "usage error must exit 2 for {args:?}: {stdout} {stderr}");
+        assert!(stdout.is_empty(), "usage errors must not emit JSON/stdout for {args:?}: {stdout}");
+        let diagnostic = stderr.trim();
+        assert!(
+            diagnostic.ends_with(expected),
+            "diagnostic contract changed for {args:?}: expected suffix {expected:?}, got {diagnostic:?}"
+        );
+    }
+}
