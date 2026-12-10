@@ -119,7 +119,8 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 - [ ] Finish remaining TypeScript convenience overloads and static helpers that have meaningful Rust equivalents.
 - [ ] Complete serialized/compact record helpers, inspection helpers, and public-facade behavior against the TypeScript API.
-- [ ] Add table-driven parse/serialization tests for malformed JSON, CBOR, binary containers, invalid field combinations, and boundary lengths.
+- [x] Add `tests/protocol_v2_validation_matrix.rs` for table-driven V2 JSON-model rejection across schema versions, timestamp/hash boundaries, signer/key/signature set consistency, Base64 shape, unknown/missing JSON fields, CBOR round-trip, and trailing top-level CBOR data.
+- [ ] Extend table-driven parse/serialization tests across V1/V2 envelope, compact, migration, and binary-container boundary combinations.
 - [x] Test root-facade schema dispatch rejects unknown versions and never retries a malformed record declaring V2 as V1.
 - [ ] Extend fail-closed/no-downgrade vectors across every JSON, CBOR, binary-container, and verification entry point.
 - [x] Complete primitive key/signature length and Base64/raw-byte validation, canonical Base64 checks, validation error typing, defensive-copy behavior, zeroizing private-key output, and an Ed25519 verification KAT.
@@ -151,7 +152,8 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 ### 5. V2 envelope, TSA, SignRoom, and MJKSMAP
 
 - [x] Cover issuer-first policy signing, signed policy commitments, allowlisted signer/key-profile checks, and permitted algorithm subsets; reject unlisted signers and mismatched public-key sets.
-- [ ] Complete exhaustive signer-key-set, issuer-algorithm, append-authorization, and policy/version-combination negative vectors.
+- [x] Add an issuer-policy regression that binds the issuer to a single allowed algorithm and rejects an allowlisted participant record that introduces an algorithm outside that policy.
+- [ ] Complete exhaustive signer-key-set, append-authorization, and policy-version-combination negative vectors.
 - [x] Migrate a V1 signature-scoped TSA token to V2 without re-signing; preserve V1 payload versions, digest bytes, nonce/timestamp/identity, and the original nested TSA signature bytes, then verify with the trusted TSA key after CBOR round-trip.
 - [x] Cover V1 seal/revision-link migration and V2 policy-v0 seal compatibility, including JSON/CBOR round trips and selected commitment-hash algorithms.
 - [x] Verify V2 revision-chain and seal commitments, chain-anchor digest binding/mismatch rejection, immutable anchor replacement, and seal-tamper detection.
