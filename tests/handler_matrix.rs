@@ -341,7 +341,6 @@ fn matroska_trailer_roundtrips_and_rejects_trailing_mutation() {
     assert!(handler.extract(&appended).unwrap().is_none());
 }
 
-
 #[test]
 fn unsupported_mime_hints_do_not_override_builtin_content_detection() {
     let unsupported = Some("application/x-majik-signature-unsupported");
