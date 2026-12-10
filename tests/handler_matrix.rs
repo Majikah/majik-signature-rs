@@ -470,14 +470,18 @@ fn office_zip_legacy_trailing_bytes_are_handled_without_losing_package_entries()
     let handler = OfficeHandler;
     let original = odf_archive("application/vnd.oasis.opendocument.text");
     let signed = handler.embed(&original, ENVELOPE).unwrap();
-    let mut appended = signed;
-    appended.extend_from_slice(b"legacy trailing bytes");
 
-    let extracted = handler.extract(&appended).unwrap();
-    assert_eq!(extracted.as_deref(), Some(ENVELOPE));
-    let stripped = handler.strip(&appended).unwrap();
-    let names = majik_signature::core::embed::zipio::list_names(&stripped).unwrap();
-    assert!(names.contains(&"mimetype".to_string()));
-    assert!(names.contains(&"content.xml".to_string()));
-    assert!(!names.contains(&"majik-signature.json".to_string()));
+    for trailing_len in [1, 100] {
+        let mut appended = signed.clone();
+        appended.extend(std::iter::repeat_n(0xa5, trailing_len));
+
+        let extracted = handler.extract(&appended).unwrap();
+        assert_eq!(extracted.as_deref(), Some(ENVELOPE), "trailing bytes: {trailing_len}");
+        let stripped = handler.strip(&appended).unwrap();
+        assert_eq!(stripped, original, "strip must restore canonical package bytes");
+        let names = majik_signature::core::embed::zipio::list_names(&stripped).unwrap();
+        assert!(names.contains(&"mimetype".to_string()));
+        assert!(names.contains(&"content.xml".to_string()));
+        assert!(!names.contains(&"majik-signature.json".to_string()));
+    }
 }
