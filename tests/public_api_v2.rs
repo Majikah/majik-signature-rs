@@ -670,12 +670,15 @@ fn mjksmap_legacy_container_header_never_downgrades_a_non_v1_logical_schema() {
     use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
     use majik_signature::utils::{inspect_majik_artifact, migrate_to_latest_bytes, MajikArtifactValidation};
 
-    let valid_v1 = MajikSignatureMapV1::empty().to_mjksmap_bytes();
+    let legacy_json = serde_json::to_value(MajikSignatureMapV1::empty().to_json()).unwrap();
+    let legacy_payload = serde_json::to_vec(&legacy_json).unwrap();
+    let mut valid_v1 = MJKSMAP_MAGIC.to_vec();
+    valid_v1.push(MJKSMAP_JSON_VERSION);
+    valid_v1.push(0);
+    valid_v1.extend_from_slice(&(legacy_payload.len() as u32).to_be_bytes());
+    valid_v1.extend_from_slice(&legacy_payload);
     assert!(MajikSignatureMapV1::from_mjksmap(&valid_v1).is_ok());
     assert!(MajikSignatureMapV2::from_mjksmap(&valid_v1).is_ok());
-
-    let legacy_payload = &valid_v1[MJKSMAP_HEADER_LEN..];
-    let legacy_json: serde_json::Value = serde_json::from_slice(legacy_payload).unwrap();
 
     for claimed_version in [2, 99] {
         let mut contradictory = legacy_json.clone();

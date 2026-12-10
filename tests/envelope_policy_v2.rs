@@ -324,6 +324,12 @@ fn v2_policy_deserialization_rejects_unknown_fields_and_requires_its_issuer() {
         serde_json::from_value::<MultiSigEnvelopeV2JSON>(unknown_signer_rule).is_err(),
         "unknown tagged-union rule fields must be rejected"
     );
+    let mut null_signer_rule_field = open_json.clone();
+    null_signer_rule_field["policy"]["signers"]["allowedSigners"] = serde_json::Value::Null;
+    assert!(
+        serde_json::from_value::<MultiSigEnvelopeV2JSON>(null_signer_rule_field).is_err(),
+        "variant-only signer fields must not accept explicit null as omission"
+    );
 
     let mut unknown_algorithm_rule = open_json.clone();
     unknown_algorithm_rule["policy"]["algorithms"] =
@@ -331,6 +337,12 @@ fn v2_policy_deserialization_rejects_unknown_fields_and_requires_its_issuer() {
     assert!(
         serde_json::from_value::<MultiSigEnvelopeV2JSON>(unknown_algorithm_rule).is_err(),
         "algorithm fields are not valid on the issuer-exact variant"
+    );
+    let mut null_algorithm_rule_field = open_json.clone();
+    null_algorithm_rule_field["policy"]["algorithms"]["allowedAlgorithms"] = serde_json::Value::Null;
+    assert!(
+        serde_json::from_value::<MultiSigEnvelopeV2JSON>(null_algorithm_rule_field).is_err(),
+        "variant-only algorithm fields must not accept explicit null as omission"
     );
 
     let allowlist =
