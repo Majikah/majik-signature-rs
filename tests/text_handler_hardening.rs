@@ -4,8 +4,7 @@ use majik_signature::core::embed::types::FormatHandler;
 const SIGNATURE: &str = r#"{"schemaVersion":2,"kind":"text-handler-test"}"#;
 const BEGIN: &[u8] = b"<!-- MAJIK-SIGNATURE-BEGIN -->\n";
 const END: &[u8] = b"\n<!-- MAJIK-SIGNATURE-END -->\n";
-const BASE64_ALPHABET: &[u8] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const BASE64_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn handler() -> TextHandler {
     TextHandler
@@ -88,19 +87,11 @@ fn text_noncanonical_base64_payload_is_rejected() {
     // Eleven ASCII bytes produce one Base64 padding byte; the final data
     // sextet has two unused low bits that must remain zero.
     let mut signed = handler().embed(b"prefix", r#"{"ok":true}"#).unwrap();
-    let payload_start = signed
-        .windows(BEGIN.len())
-        .position(|window| window == BEGIN)
-        .expect("begin marker")
-        + BEGIN.len();
-    let payload_end = signed
-        .windows(END.len())
-        .rposition(|window| window == END)
-        .expect("end marker");
-    let last_data_byte = (payload_start..payload_end)
-        .rev()
-        .find(|index| signed[*index] != b'=')
-        .expect("Base64 data");
+    let payload_start =
+        signed.windows(BEGIN.len()).position(|window| window == BEGIN).expect("begin marker") + BEGIN.len();
+    let payload_end = signed.windows(END.len()).rposition(|window| window == END).expect("end marker");
+    let last_data_byte =
+        (payload_start..payload_end).rev().find(|index| signed[*index] != b'=').expect("Base64 data");
     let alphabet_index = BASE64_ALPHABET
         .iter()
         .position(|byte| *byte == signed[last_data_byte])
@@ -116,9 +107,8 @@ fn text_noncanonical_base64_payload_is_rejected() {
 #[test]
 fn text_embedding_round_trips_a_deterministic_arbitrary_byte_corpus() {
     for length in 0..=384 {
-        let mut original = (0..length)
-            .map(|index| ((index * 131 + length * 17) & 0xff) as u8)
-            .collect::<Vec<_>>();
+        let mut original =
+            (0..length).map(|index| ((index * 131 + length * 17) & 0xff) as u8).collect::<Vec<_>>();
         original.extend_from_slice(b"\xEF\xBB\xBF\n<!-- MAJIK-SIGNATURE-BEGIN -->\0\xFF");
 
         let signed = embed(&original);
