@@ -997,3 +997,90 @@ fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_ent
     assert!(map.get_by_path("z-good.txt").unwrap().is_some());
     assert!(map.get_by_path("a-bad.docx").unwrap().is_none());
 }
+
+
+#[test]
+fn v2_cli_embedded_folder_mode_returns_stable_summary_schema() {
+    let dir = tempdir("cli_v2_embedded_folder_schema");
+    let key = write_key(&dir, "embedded-folder-signer");
+    let docs = dir.join("docs");
+    let output = dir.join("signed");
+    std::fs::create_dir_all(&docs).unwrap();
+    let first = b"first embedded folder file";
+    let second = b"second embedded folder file has a few more bytes";
+    std::fs::write(docs.join("first.txt"), first).unwrap();
+    std::fs::write(docs.join("second.txt"), second).unwrap();
+
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--output",
+        output.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 0, "V2 embedded folder signing failed: {stdout} {stderr}");
+    let result: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(result["command"], "sign");
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["schemaVersion"], 2);
+    assert_eq!(result["mode"], "embedded");
+    assert_eq!(result["files"], 2);
+    assert_eq!(result["bytes"], (first.len() + second.len()) as u64);
+    assert_eq!(result["sealed"], false);
+    assert!(result["algorithms"].is_array());
+    assert_eq!(result["failures"], serde_json::json!([]));
+    assert!(output.join("first.txt").exists());
+    assert!(output.join("second.txt").exists());
+}
+
+#[test]
+fn v2_cli_detached_verify_fails_closed_for_missing_and_malformed_sidecars() {
+    let dir = tempdir("cli_v2_detached_sidecar_io");
+    let key = write_key(&dir, "sidecar-io-signer");
+    let input = dir.join("source.txt");
+    std::fs::write(&input, b"sidecar IO and framing failures must not verify").unwrap();
+    let missing = dir.join("missing.mjksig");
+    let input_path = input.to_str().unwrap();
+
+    let (code, stdout, stderr) = mjksig(&[
+        "verify",
+        input_path,
+        "--v2",
+        "--detached",
+        missing.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 1, "missing detached sidecar must fail: {stdout} {stderr}");
+    assert!(stdout.is_empty(), "sidecar read errors must not emit a verification result");
+    assert!(!stderr.trim().is_empty());
+
+    let malformed = dir.join("malformed.mjksig");
+    std::fs::write(&malformed, b"not a valid MJKSIG container").unwrap();
+    let (code, stdout, stderr) = mjksig(&[
+        "verify",
+        input_path,
+        "--v2",
+        "--detached",
+        malformed.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 1, "malformed detached sidecar must fail: {stdout} {stderr}");
+    assert!(stdout.is_empty(), "malformed sidecar errors must not be reported as valid verification");
+    assert!(!stderr.trim().is_empty());
+
+    // A valid sidecar remains accepted to ensure the negative cases are not
+    // merely caused by this input file lacking a signed detached envelope.
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
+    assert_eq!(code, 0, "fixture detached signing failed: {stdout} {stderr}");
+    let valid_sidecar = dir.join("source.txt.mjksig");
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input_path, "--v2", "--detached", valid_sidecar.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 0, "valid detached sidecar should still verify: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(verified["verdict"], "valid");
+    assert_eq!(verified["valid"], true);
+}
