@@ -711,4 +711,3 @@ fn mjksmap_legacy_container_header_never_downgrades_a_non_v1_logical_schema() {
         assert!(inspection.schema_version.is_none());
     }
 }
-

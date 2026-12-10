@@ -355,4 +355,3 @@ fn v2_policy_deserialization_rejects_unknown_fields_and_requires_its_issuer() {
         "an allowlist policy must include its recorded issuer"
     );
 }
-
