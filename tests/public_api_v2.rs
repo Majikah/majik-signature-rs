@@ -670,8 +670,7 @@ fn mjksmap_legacy_container_header_never_downgrades_a_non_v1_logical_schema() {
     };
     use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureMapV1;
     use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
-    use majik_signature::utils::{inspect_majik_artifact, migrate_to_latest_bytes};
-    use majik_signature::core::inspection::MajikArtifactValidation;
+    use majik_signature::utils::{inspect_majik_artifact, migrate_to_latest_bytes, MajikArtifactValidation};
 
     let valid_v1 = MajikSignatureMapV1::empty().to_mjksmap_bytes();
     assert!(MajikSignatureMapV1::from_mjksmap(&valid_v1).is_ok());
