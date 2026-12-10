@@ -285,9 +285,6 @@ fn v2_mjksmap_cbor_rejects_unknown_logical_schema_without_fallback() {
         "latest migration must not normalize an unknown logical schema"
     );
     let inspected = majik_signature::utils::inspect_majik_artifact(&malformed, true);
-    assert_eq!(
-        inspected.validation,
-        majik_signature::utils::MajikArtifactValidation::Invalid
-    );
+    assert_eq!(inspected.validation, majik_signature::utils::MajikArtifactValidation::Invalid);
     assert!(!inspected.supported);
 }
