@@ -10,9 +10,9 @@ use majik_key::MajikKey;
 use serde_json::Value;
 use std::io::Read;
 
+use crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES;
 use crate::core::hash::streaming::StreamingHashOptions;
 use crate::core::hash::HashAlgorithmId;
-use crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES;
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
