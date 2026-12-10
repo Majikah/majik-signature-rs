@@ -88,10 +88,7 @@ fn mp3_grow_id3_tag_by_four(bytes: &[u8]) -> Vec<u8> {
 fn office_package() -> Vec<u8> {
     let mut entries = ZipEntries::new();
     entries.set("[Content_Types].xml".into(), b"<Types/>".to_vec());
-    entries.set(
-        "word/document.xml".into(),
-        b"<w:document>Amount due: 100</w:document>".to_vec(),
-    );
+    entries.set("word/document.xml".into(), b"<w:document>Amount due: 100</w:document>".to_vec());
     zip_stored(&entries).unwrap()
 }
 
