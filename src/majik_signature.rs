@@ -12,6 +12,7 @@ use std::io::Read;
 
 use crate::core::hash::streaming::StreamingHashOptions;
 use crate::core::hash::HashAlgorithmId;
+use crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES;
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
@@ -418,6 +419,14 @@ impl MajikSignature {
 
     /// Parse a versioned signature JSON string without guessing its protocol.
     pub fn from_json_str(input: &str) -> R<MajikSignatureRecordInput> {
+        if input.len() > MAX_SIGNATURE_RECORD_JSON_BYTES {
+            return Err(MajikSignatureError::validation(
+                format!(
+                    "Signature JSON exceeds the maximum supported size of {MAX_SIGNATURE_RECORD_JSON_BYTES} bytes"
+                ),
+                Some("input"),
+            ));
+        }
         let value: Value = serde_json::from_str(input).map_err(|error| {
             MajikSignatureError::serialization_with_cause("Signature payload is not valid JSON", error)
         })?;
