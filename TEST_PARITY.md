@@ -4,17 +4,19 @@ This file tracks the TypeScript SDK and its Rust port:
 - TypeScript: https://github.com/Majikah/majik-signature
 - Rust: https://github.com/Majikah/majik-signature-rs
 
-**Snapshot:** 10 December 2026. Latest fully passing implementation/test
-commit `b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in
-[CI run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382):
+**Snapshot:** 10 December 2026. PR-head commit
+`cc53949e8e3345faa811a3577a3d1a089c77ee83` passed all three jobs in
+[CI run #568](https://github.com/Majikah/majik-signature-rs/actions/runs/48472423404):
 Rust fmt/Clippy/workspace tests/docs, Windows CLI path containment, and
-bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. The Falcon tests
-prove Noble-generated Falcon-512/1024 padded Round 3 signatures verify in Rust
-and Rust-generated signatures verify in Noble/TypeScript using the same
-TypeScript key material. Registry limits now match TypeScript (32 algorithms,
-64-character IDs), and the Rust registry exposes 18 supported signature
-algorithms including Falcon-512/1024. This is not a claim of complete
-TypeScript assertion parity. The workflow currently pins TypeScript commit
+bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. This run includes
+the new `tests/whitespace_parity.rs` integration cases for MJKSMAP path and
+SignRoom identifier trimming. The Falcon tests prove Noble-generated
+Falcon-512/1024 padded Round 3 signatures verify in Rust and Rust-generated
+signatures verify in Noble/TypeScript using the same TypeScript key material.
+Registry limits now match TypeScript (32 algorithms, 64-character IDs), and
+the Rust registry exposes 18 supported signature algorithms including
+Falcon-512/1024. This is not a claim of complete TypeScript assertion parity.
+The workflow currently pins TypeScript commit
 `d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d`, the head of open Draft TypeScript
 [PR #19](https://github.com/Majikah/majik-signature/pull/19); merge #19 and
 repin to its exact merged commit before merging Rust PR #17. TypeScript
@@ -58,7 +60,7 @@ Rust test filename alone does not count as parity.
 | majik-signature-v2-tsa.test.ts | src/protocol/v2/signature.rs, tests/protocol_v2.rs, tests/signroom_v2.rs, tests/migration.rs, tests/ts_v2_cli_interop.rs | Substantial targeted coverage: content/signature scopes, independently selected subject/request/token digest algorithms, trusted pinning, tamper rejection, CBOR round trip, canonical 32-byte nonce validation, malformed/short/noncanonical nonce rejection, timestamp validation, token-ID bounds, TSA identity binding, and V1 TSA migration preserving the original V1 canonical payload/nested signature bytes with trusted verification after CBOR; nonce uniqueness, timestamp boundaries, malformed token payload, and nested-TSA combinations remain |
 | majik-signature-v2.test.ts | tests/protocol_v2.rs, tests/protocol_v2_runtime.rs, tests/v2_streaming.rs | Partial-to-substantial: default hybrid profile, trusted-key verification, tamper rejection, all five V2 reader-sign/verify hash choices, and targeted Falcon-512/1024 padded Round 3 registration and signing/verification are covered; broader serialization/migration vectors and ML-DSA/SLH-DSA KATs remain |
 | majik-signature.test.ts | tests/ts_core.rs, tests/embed.rs, tests/signroom.rs, tests/ts_interop.rs | Partial-to-substantial V1 coverage: basic signing, verification, expiry, TSA, multisig, file embedding, detached envelopes, and some revisions are covered; the full assertion and fixture matrix is not one-to-one |
-| mjksig-cli.test.ts | tests/cli.rs, src/cli_core/operations.rs, src/cli_core/operations_v2.rs, tests/ts_v2_cli_interop.rs, .github/workflows/ci.yml | Substantial workflow and targeted parser coverage: V1/V2 and repeated hybrid algorithm selection, hash selection, detached/map signing, allowlisted map creation/co-signing, ZIP bundle contents, `can-sign`, batch continue-on-error with structured `{ path, error }` failures, missing-key and incompatible-option usage errors, nested-output rejection, bidirectional V2 CLI interoperability plus the Falcon-512/1024 padded Round 3 primitive interoperability exercised in the same pinned TypeScript job, and bidirectional Falcon Round 3 padded primitive interoperability; complete per-command JSON schemas, interruption/atomic-output behavior, and remaining TSA/diagnostic combinations remain |
+| mjksig-cli.test.ts | tests/cli.rs, src/cli_core/operations.rs, src/cli_core/operations_v2.rs, tests/ts_v2_cli_interop.rs, .github/workflows/ci.yml | Substantial workflow and targeted parser coverage: V1/V2 and repeated hybrid algorithm selection, hash selection, detached/map signing, allowlisted map creation/co-signing, ZIP bundle contents, `can-sign`, batch continue-on-error with structured `{ path, error }` failures, missing-key and incompatible-option usage errors, nested-output rejection, and bidirectional V2 CLI interoperability with Falcon-512/1024 padded Round 3 artifacts verified in both directions; complete per-command JSON schemas, interruption/atomic-output behavior, and remaining TSA/diagnostic combinations remain |
 | mjksig-detached.test.ts | tests/embed.rs, tests/streaming.rs, tests/cbor.rs | Partial: detached signing, verification, sidecars, maps, expiry/order and revision behavior have representative coverage; the full fixture and failure matrix remains |
 | mjksig-file-handler.test.ts | tests/embed.rs, tests/ts_interop.rs, tests/ts_v2_cli_interop.rs, tests/office_hardening.rs | Partial: PDF, PNG, and DOCX format-specific embedded signing/verification run in both SDK directions and Office ZIP preflight has targeted adversarial tests; per-handler unsupported MIME, malformed input, and capability-specific skip cases still need an explicit matrix |
 | mjksmap-hardening.test.ts | tests/mjksmap_hardening.rs, tests/mjksmap_logical_v2.rs | Substantial: path traversal/control/length, normalization collisions, V1 path matching/tampering/relocation/not-found, immutable V1 upsert/removal, digest and metadata validation, count, V2 root-hash tampering, pre-hash JSON normalization, container framing, CBOR and JSON bounds are tested; remaining batch and malformed archive/builder cases remain |
@@ -76,7 +78,7 @@ Rust test filename alone does not count as parity.
 | utils.test.ts | src/utils/migration.rs, tests/migration.rs, tests/migration_latest.rs, tests/ts_v2_cli_interop.rs | Partial-to-substantial: discriminated migrate-to-latest dispatch covers typed V1, V1/V2 JSON, JSON text, binary MJKSIG/MJKSMAP, V1 payloadVersion preservation, legacy V1 TSA canonical-payload/signature-byte preservation and trusted post-CBOR verification, current-container re-encoding, and malformed inputs; exhaustive TypeScript fixture coverage remains |
 | utils/builders.test.ts | src/utils/mjksmap.rs, tests/mjksmap_hardening.rs, tests/mjksmap_builder_v2.rs | Partial-to-substantial: V2 buffered and reader builders produce the same canonical entry and reject content/MIME/path/signer-hash mismatches plus expected-length, maximum-length, and cancellation failures; remaining snapshot, relocation, and broader TypeScript builder preconditions remain |
 | utils/inspection.test.ts | src/utils/inspection.rs, tests/inspection.rs | Substantial structural coverage: V1/V2 signature, envelope, and MJKSMAP JSON/binary inspection includes separate container/schema versions and unknown, unsupported, malformed, and truncated inputs; inspection limits and full TypeScript result parity remain |
-| whitespace-parity.test.ts | tests/collate.rs, text handlers | Partial: locale/collation behavior is tested, but ECMAScript trim code-point and SignRoom identifier matrix must be added explicitly |
+| whitespace-parity.test.ts | tests/collate.rs, tests/whitespace_parity.rs, src/core/text.rs, src/core/session_context.rs, src/protocol/v1/mjksmap.rs | Covered for the suite's current assertions: locale/collation ordering; MJKSMAP paths trim U+FEFF but preserve U+0085; SignRoom session/challenge IDs accept U+0085 but reject U+FEFF at the boundary. Broader Unicode normalization is not part of the TypeScript contract |
 
 ## Rust-specific hardening in this branch
 
