@@ -1,8 +1,8 @@
 # Stage 1 — TypeScript 2.0.1 / Rust parity completion
 
 **Status snapshot:** 10 December 2026  
-**Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `de73122e7108ae7fde33f5771dbf575ca2f8b652` passed all three required jobs in [CI run #739](https://github.com/Majikah/majik-signature-rs/actions/runs/48534080821): formatting, strict Clippy, all workspace tests, docs, Windows containment/symlink/race/interruption tests, and both TypeScript 2.0.1 ↔ Rust V2 CLI interoperability directions. The validated scope includes the V2 trusted-key handler matrix, TypeScript handler mutation cases, cross-generation parser and no-downgrade regressions, CLI key-import/parser tests, JSON inspection text parity, and the facade JSON byte limit. PR #17 remains Draft.
+**Merged baseline:** [PR #17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
+**Active acceptance tracker:** [STAGE_1_PARITY_FOLLOW_UP.md](STAGE_1_PARITY_FOLLOW_UP.md). This file documents the substantial delivered implementation baseline; the follow-up tracker contains only remaining acceptance work. See [TEST_PARITY.md](TEST_PARITY.md) for suite-by-suite coverage and exclusions. The merge does not claim exhaustive TypeScript 2.0.1 parity.
 
 
 ## Scope and compatibility baseline
