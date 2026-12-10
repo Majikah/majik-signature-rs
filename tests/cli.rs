@@ -550,7 +550,6 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     assert!(stderr.contains("--strict requires --order"), "usage diagnostic changed: {stderr}");
 }
 
-
 #[test]
 fn v2_cli_map_verification_reports_unexpected_and_missing_files() {
     let dir = tempdir("cli_map_missing_unexpected");
@@ -564,8 +563,15 @@ fn v2_cli_map_verification_reports_unexpected_and_missing_files() {
 
     let map_path = dir.join("fixture.mjksmap");
     let (code, stdout, stderr) = mjksig(&[
-        "sign", docs.to_str().unwrap(), "-k", &key, "--v2", "--map", "--output",
-        map_path.to_str().unwrap(), "--json",
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--map",
+        "--output",
+        map_path.to_str().unwrap(),
+        "--json",
     ]);
     assert_eq!(code, 0, "map creation failed: {stdout} {stderr}");
     let created: serde_json::Value = serde_json::from_str(&stdout).expect("map JSON");
@@ -577,9 +583,8 @@ fn v2_cli_map_verification_reports_unexpected_and_missing_files() {
     std::fs::remove_file(&removed).unwrap();
     std::fs::write(docs.join("unexpected.txt"), b"not present in the map").unwrap();
 
-    let (code, stdout, stderr) = mjksig(&[
-        "verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json"]);
     assert_eq!(code, 1, "missing and unexpected files must invalidate the map result: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).expect("map verification JSON");
     assert_eq!(verified["command"].as_str(), Some("verify"));
@@ -591,7 +596,9 @@ fn v2_cli_map_verification_reports_unexpected_and_missing_files() {
 
     let files = verified["files"].as_array().expect("per-file map results");
     let status_for = |path: &str| {
-        files.iter().find(|entry| entry["path"].as_str() == Some(path))
+        files
+            .iter()
+            .find(|entry| entry["path"].as_str() == Some(path))
             .and_then(|entry| entry["status"].as_str())
     };
     assert_eq!(status_for("first.txt"), Some("verified"));
