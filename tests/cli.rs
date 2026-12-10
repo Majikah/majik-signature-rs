@@ -716,7 +716,6 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
     }
 }
 
-
 #[test]
 fn v2_cli_map_verification_recognizes_a_uniquely_relocated_file_by_content_hash() {
     let dir = tempdir("cli_map_relocated");
@@ -728,21 +727,31 @@ fn v2_cli_map_verification_recognizes_a_uniquely_relocated_file_by_content_hash(
 
     let map_path = dir.join("relocation.mjksmap");
     let (code, stdout, stderr) = mjksig(&[
-        "sign", docs.to_str().unwrap(), "-k", &key, "--v2", "--map",
-        "--output", map_path.to_str().unwrap(), "--json",
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--map",
+        "--output",
+        map_path.to_str().unwrap(),
+        "--json",
     ]);
     assert_eq!(code, 0, "map creation failed: {stdout} {stderr}");
 
     std::fs::rename(docs.join("alpha.txt"), docs.join("renamed-alpha.txt")).unwrap();
-    let (code, stdout, stderr) = mjksig(&[
-        "verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json"]);
     assert_eq!(code, 0, "uniquely relocated file should verify: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(verified["valid"], true);
     assert_eq!(verified["missing"], serde_json::json!([]));
-    let relocated = verified["files"].as_array().unwrap().iter()
-        .find(|item| item["path"] == "renamed-alpha.txt").unwrap();
+    let relocated = verified["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["path"] == "renamed-alpha.txt")
+        .unwrap();
     assert_eq!(relocated["status"], "verified");
     assert_eq!(relocated["relocatedFrom"], "alpha.txt");
 }
@@ -759,8 +768,15 @@ fn v2_cli_map_verification_does_not_guess_between_duplicate_content_candidates()
 
     let map_path = dir.join("ambiguous.mjksmap");
     let (code, stdout, stderr) = mjksig(&[
-        "sign", docs.to_str().unwrap(), "-k", &key, "--v2", "--map",
-        "--output", map_path.to_str().unwrap(), "--json",
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--map",
+        "--output",
+        map_path.to_str().unwrap(),
+        "--json",
     ]);
     assert_eq!(code, 0, "map creation failed: {stdout} {stderr}");
 
@@ -768,14 +784,13 @@ fn v2_cli_map_verification_does_not_guess_between_duplicate_content_candidates()
     std::fs::remove_file(docs.join("second.txt")).unwrap();
     std::fs::write(docs.join("renamed.txt"), duplicate).unwrap();
 
-    let (code, stdout, stderr) = mjksig(&[
-        "verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json"]);
     assert_eq!(code, 1, "ambiguous relocation must fail closed: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(verified["valid"], false);
-    let relocated = verified["files"].as_array().unwrap().iter()
-        .find(|item| item["path"] == "renamed.txt").unwrap();
+    let relocated =
+        verified["files"].as_array().unwrap().iter().find(|item| item["path"] == "renamed.txt").unwrap();
     assert_eq!(relocated["status"], "not_in_map");
     assert!(relocated.get("relocatedFrom").is_none() || relocated["relocatedFrom"].is_null());
     assert_eq!(verified["missing"], serde_json::json!(["first.txt", "second.txt"]));
