@@ -665,7 +665,7 @@ fn crate_root_version_dispatch_rejects_unknown_schemas_and_never_downgrades_malf
 }
 #[test]
 fn mjksmap_legacy_container_header_never_downgrades_a_non_v1_logical_schema() {
-    use majik_signature::core::constants::{MJKSMAP_HEADER_LEN, MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC};
+    use majik_signature::core::constants::{MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC};
     use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureMapV1;
     use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
     use majik_signature::utils::{inspect_majik_artifact, migrate_to_latest_bytes, MajikArtifactValidation};
