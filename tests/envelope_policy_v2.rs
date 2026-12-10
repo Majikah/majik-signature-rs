@@ -136,6 +136,7 @@ fn assert_v2_policy_append_rejected(
     algorithm_rule: EnvelopeAlgorithmRuleV2,
     participant: &majik_key::MajikKey,
     participant_algorithms: &[String],
+    expected_error: &str,
     label: &str,
 ) {
     let envelope = MajikSignatureEnvelopeV2::empty()
@@ -158,8 +159,8 @@ fn assert_v2_policy_append_rejected(
     .unwrap();
     let error = signed.with_signature(&participant_record).unwrap_err();
     assert!(
-        !error.to_string().is_empty(),
-        "V2 policy must reject unauthorized participant append ({label})"
+        error.to_string().contains(expected_error),
+        "unexpected V2 policy rejection for {label}: {error}"
     );
 }
 
@@ -657,6 +658,7 @@ fn issuer_policy_rejects_invalid_profiles_for_each_open_signer_rule_pair() {
         EnvelopeAlgorithmRuleV2::Issuer,
         &participant_subset,
         &subset,
+        "Every succeeding signer must use the exact algorithm set selected by the issuer",
         "v2-open-issuer-wrong-profile",
     );
 
@@ -669,6 +671,7 @@ fn issuer_policy_rejects_invalid_profiles_for_each_open_signer_rule_pair() {
         },
         &participant_full,
         &issuer_algorithms,
+        "Signer selected an algorithm outside policy.algorithms.allowedAlgorithms",
         "v2-open-allowlist-unauthorized-algorithm",
     );
 }
