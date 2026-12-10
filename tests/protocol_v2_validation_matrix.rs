@@ -1,0 +1,89 @@
+//! Table-driven V2 record-shape rejection and wire decoding matrix.
+
+mod common;
+
+use common::new_key;
+use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+use majik_signature::protocol::v2::types::MajikSignatureV2JSON;
+
+fn record() -> MajikSignatureRecordV2 {
+    let key = new_key("v2-record-validation-matrix");
+    MajikSignatureRecordV2::sign(b"V2 record shape validation matrix", &key, None).unwrap()
+}
+
+fn assert_rejected(
+    baseline: &MajikSignatureV2JSON,
+    label: &str,
+    mutate: impl FnOnce(&mut MajikSignatureV2JSON),
+) {
+    let mut candidate = baseline.clone();
+    mutate(&mut candidate);
+    assert!(
+        MajikSignatureRecordV2::from_json(candidate).is_err(),
+        "{label} must be rejected by the V2 record validator"
+    );
+}
+
+#[test]
+fn v2_record_validation_rejects_version_hash_and_timestamp_boundaries() {
+    let baseline = record().to_json();
+    assert!(MajikSignatureRecordV2::from_json(baseline.clone()).is_ok());
+
+    assert_rejected(&baseline, "record version", |value| value.version = 1);
+    assert_rejected(&baseline, "payload version below range", |value| value.payload_version = 0);
+    assert_rejected(&baseline, "payload version above range", |value| value.payload_version = 3);
+    assert_rejected(&baseline, "empty signer identity", |value| value.signer_id.clear());
+    assert_rejected(&baseline, "invalid calendar timestamp", |value| {
+        value.timestamp = "2026-02-30T00:00:00.000Z".into();
+    });
+    assert_rejected(&baseline, "unknown content hash algorithm", |value| {
+        value.content_hash.alg = "hash:unknown".into();
+    });
+    assert_rejected(&baseline, "short content hash", |value| {
+        value.content_hash.hash = "00".repeat(31);
+    });
+    assert_rejected(&baseline, "invalid validUntil timestamp", |value| {
+        value.valid_until = Some("not-a-timestamp".into());
+    });
+}
+
+#[test]
+fn v2_record_validation_rejects_key_signature_set_and_encoding_mismatches() {
+    let baseline = record().to_json();
+
+    assert_rejected(&baseline, "empty key set", |value| value.keys.clear());
+    assert_rejected(&baseline, "empty signature set", |value| value.signatures.clear());
+    assert_rejected(&baseline, "incomplete signature set", |value| {
+        value.signatures.pop();
+    });
+    assert_rejected(&baseline, "unsorted key set", |value| value.keys.reverse());
+    assert_rejected(&baseline, "unsorted signature set", |value| value.signatures.reverse());
+    assert_rejected(&baseline, "malformed public-key encoding", |value| {
+        value.keys[0].public_key = "AA==".into();
+    });
+    assert_rejected(&baseline, "malformed signature encoding", |value| {
+        value.signatures[0].signature = "AA==".into();
+    });
+}
+
+#[test]
+fn v2_record_json_and_cbor_decoders_reject_unknown_missing_and_trailing_data() {
+    let signed = record();
+    let baseline = signed.to_json();
+
+    let mut unknown_field = serde_json::to_value(&baseline).unwrap();
+    unknown_field["unexpectedField"] = serde_json::json!(true);
+    assert!(serde_json::from_value::<MajikSignatureV2JSON>(unknown_field).is_err());
+
+    let mut missing_field = serde_json::to_value(&baseline).unwrap();
+    missing_field.as_object_mut().unwrap().remove("keys");
+    assert!(serde_json::from_value::<MajikSignatureV2JSON>(missing_field).is_err());
+
+    let encoded = signed.to_cbor().unwrap();
+    let decoded = MajikSignatureRecordV2::from_cbor(&encoded).unwrap();
+    assert_eq!(decoded.to_json(), baseline);
+
+    let mut trailing = encoded;
+    trailing.push(0xf6); // a second top-level CBOR null item
+    assert!(MajikSignatureRecordV2::from_cbor(&trailing).is_err());
+}
