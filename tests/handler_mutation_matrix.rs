@@ -178,7 +178,7 @@ fn pdf_handler_rejects_appends_and_preserves_prepend_as_changed_content() {
     });
     assert_embedded_attack_rejected(&handler, &source, "prepend one byte", |signed| prepend(&signed, b"A"));
 
-    assert_detached_attack_rejected(&handler, &source, "append PDF incremental update", |mutated| {
+    assert_detached_attack_rejected(&handler, &source, "append PDF incremental update", |mut mutated| {
         mutated.extend_from_slice(PDF_MAGIC);
         mutated.extend_from_slice(b"2 0 obj<</Evil true>>endobj\nxref\ntrailer<<>>\nstartxref\n99\n%%EOF\n");
         mutated
@@ -271,7 +271,7 @@ fn detached_preparation_rejects_signature_shaped_text_and_pdf_mutations() {
     let text = TextHandler;
     let source = b"detached evidence source bytes\n";
 
-    assert_detached_attack_rejected(&text, source, "lone BEGIN marker with junk", |mutated| {
+    assert_detached_attack_rejected(&text, source, "lone BEGIN marker with junk", |mut mutated| {
         let mut marker = b"\n\n".to_vec();
         marker.extend_from_slice(BEGIN);
         marker.extend_from_slice(b"\nAmount due: USD 900");
@@ -282,7 +282,7 @@ fn detached_preparation_rejects_signature_shaped_text_and_pdf_mutations() {
         &text,
         source,
         "complete marker block with invalid envelope",
-        |mutated| {
+        |mut mutated| {
             let mut block = b"\n\n".to_vec();
             block.extend_from_slice(BEGIN);
             block.extend_from_slice(b"\nQUJD\n");
