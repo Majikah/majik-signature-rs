@@ -413,3 +413,72 @@ fn every_builtin_handler_roundtrips_through_the_canonical_signed_form() {
         );
     }
 }
+
+
+#[test]
+fn pdf_legacy_append_and_prepend_mutations_are_not_misclassified_as_canonical() {
+    let handler = PdfHandler;
+    let original = b"%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n".to_vec();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+
+    let mut appended = signed.clone();
+    appended.extend_from_slice(b"\npost-signature incremental update");
+    assert!(handler.extract(&appended).unwrap().is_none());
+    assert!(handler.diagnose(&appended).is_some());
+    assert_eq!(handler.strip(&appended).unwrap(), appended);
+
+    let mut prepended = b"prefix bytes before the PDF header".to_vec();
+    prepended.extend_from_slice(&signed);
+    assert_eq!(handler.extract(&prepended).unwrap().as_deref(), Some(ENVELOPE));
+    let mut expected = b"prefix bytes before the PDF header".to_vec();
+    expected.extend_from_slice(&original);
+    assert_eq!(handler.strip(&prepended).unwrap(), expected);
+}
+
+#[test]
+fn jpeg_legacy_trailing_bytes_survive_signature_stripping() {
+    let handler = JpegHandler;
+    let original = minimal_jpeg();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    let mut appended = signed;
+    appended.extend_from_slice(&[0xaa, 0xbb, 0xcc]);
+
+    assert_eq!(handler.extract(&appended).unwrap().as_deref(), Some(ENVELOPE));
+    let mut expected = original;
+    expected.extend_from_slice(&[0xaa, 0xbb, 0xcc]);
+    assert_eq!(handler.strip(&appended).unwrap(), expected);
+}
+
+#[test]
+fn wav_legacy_chunk_append_is_preserved_when_signature_metadata_is_removed() {
+    let handler = WavHandler;
+    let original = minimal_wav();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    let mut appended = signed;
+    appended.extend_from_slice(b"JUNK\0\0\0\0");
+
+    assert_eq!(handler.extract(&appended).unwrap().as_deref(), Some(ENVELOPE));
+    let stripped = handler.strip(&appended).unwrap();
+    let mut expected = original;
+    let old_riff_size = u32::from_le_bytes(expected[4..8].try_into().unwrap());
+    expected[4..8].copy_from_slice(&(old_riff_size + 8).to_le_bytes());
+    expected.extend_from_slice(b"JUNK\0\0\0\0");
+    assert_eq!(stripped, expected);
+}
+
+#[test]
+fn office_zip_legacy_trailing_bytes_are_handled_without_losing_package_entries() {
+    let handler = OfficeHandler;
+    let original = odf_archive("application/vnd.oasis.opendocument.text");
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    let mut appended = signed;
+    appended.extend_from_slice(b"legacy trailing bytes");
+
+    let extracted = handler.extract(&appended).unwrap();
+    assert_eq!(extracted.as_deref(), Some(ENVELOPE));
+    let stripped = handler.strip(&appended).unwrap();
+    let names = majik_signature::core::embed::zipio::list_names(&stripped).unwrap();
+    assert!(names.contains(&"mimetype".to_string()));
+    assert!(names.contains(&"content.xml".to_string()));
+    assert!(!names.contains(&"majik-signature.json".to_string()));
+}
