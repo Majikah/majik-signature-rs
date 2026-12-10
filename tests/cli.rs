@@ -5,6 +5,7 @@ use std::fs::File;
 use std::path::Path;
 use std::process::Command;
 
+use majik_signature::core::embed::zipio::{zip_stored, ZipEntries};
 use majik_signature::MajikSignatureMapV2;
 
 fn mjksig(args: &[&str]) -> (i32, String, String) {
@@ -18,6 +19,40 @@ fn mjksig(args: &[&str]) -> (i32, String, String) {
         String::from_utf8_lossy(&out.stdout).into_owned(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     )
+}
+
+fn office_docx_with_unsupported_compression() -> Vec<u8> {
+    let mut entries = ZipEntries::new();
+    entries.set("[Content_Types].xml".into(), b"<Types/>".to_vec());
+    entries.set("word/document.xml".into(), b"<w:document/>".to_vec());
+    let mut archive = zip_stored(&entries).unwrap();
+
+    // Keep local and central headers consistent so ZIP directory sniffing
+    // succeeds, while extraction fails when the Office handler tries to
+    // inflate the entry using an intentionally unsupported method.
+    let eocd = archive.len() - 22;
+    let central_start =
+        u32::from_le_bytes(archive[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+    let count = u16::from_le_bytes(archive[eocd + 10..eocd + 12].try_into().unwrap()) as usize;
+    let mut cursor = central_start;
+    for _ in 0..count {
+        let name_len =
+            u16::from_le_bytes(archive[cursor + 28..cursor + 30].try_into().unwrap()) as usize;
+        let extra_len =
+            u16::from_le_bytes(archive[cursor + 30..cursor + 32].try_into().unwrap()) as usize;
+        let comment_len =
+            u16::from_le_bytes(archive[cursor + 32..cursor + 34].try_into().unwrap()) as usize;
+        let name_start = cursor + 46;
+        let name = &archive[name_start..name_start + name_len];
+        if name == b"word/document.xml" {
+            let local = u32::from_le_bytes(archive[cursor + 42..cursor + 46].try_into().unwrap()) as usize;
+            archive[local + 8..local + 10].copy_from_slice(&99u16.to_le_bytes());
+            archive[cursor + 10..cursor + 12].copy_from_slice(&99u16.to_le_bytes());
+            return archive;
+        }
+        cursor += 46 + name_len + extra_len + comment_len;
+    }
+    panic!("DOCX fixture entry not found");
 }
 
 fn write_key(dir: &Path, name: &str) -> String {
@@ -909,4 +944,64 @@ fn v2_cli_map_cosigning_continues_after_a_tampered_entry_and_commits_successful_
     let second_status = files.iter().find(|value| value["path"] == "second.txt").unwrap();
     assert_eq!(first_status["status"], "tampered");
     assert_eq!(second_status["status"], "verified");
+}
+
+
+#[test]
+fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_entries() {
+    let dir = tempdir("cli_map_create_continue");
+    let key = write_key(&dir, "map-create-continue-signer");
+    let docs = dir.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    std::fs::write(docs.join("a-bad.docx"), office_docx_with_unsupported_compression()).unwrap();
+    std::fs::write(docs.join("z-good.txt"), b"this file should still receive a V2 map entry").unwrap();
+
+    let fail_fast_map = dir.join("fail-fast.mjksmap");
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--map",
+        "--output",
+        fail_fast_map.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 1, "map creation without continue-on-error must stop: {stdout} {stderr}");
+    assert!(stdout.is_empty());
+    assert!(stderr.contains("MJKSMAP signing stopped"));
+    assert!(
+        !fail_fast_map.exists(),
+        "fail-fast map signing must not publish an incomplete manifest"
+    );
+
+    let partial_map = dir.join("partial.mjksmap");
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--map",
+        "--continue-on-error",
+        "--output",
+        partial_map.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 1, "one Office handler failure should return partial-success exit 1: {stdout} {stderr}");
+    let result: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(result["command"], "sign");
+    assert_eq!(result["mode"], "map");
+    assert_eq!(result["schemaVersion"], 2);
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["files"], 2);
+    assert_eq!(result["entries"], 1);
+    assert_eq!(result["failures"].as_array().unwrap().len(), 1);
+    assert_eq!(result["failures"][0]["path"], "a-bad.docx");
+
+    let map = MajikSignatureMapV2::from_mjksmap(&std::fs::read(&partial_map).unwrap()).unwrap();
+    assert_eq!(map.size(), 1);
+    assert!(map.get_by_path("z-good.txt").unwrap().is_some());
+    assert!(map.get_by_path("a-bad.docx").unwrap().is_none());
 }
