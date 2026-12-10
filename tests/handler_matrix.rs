@@ -485,3 +485,76 @@ fn office_zip_legacy_trailing_bytes_are_handled_without_losing_package_entries()
         assert!(!names.contains(&"majik-signature.json".to_string()));
     }
 }
+
+
+#[test]
+fn png_legacy_post_iend_chunk_is_preserved_and_canonicalized() {
+    let handler = PngHandler;
+    let original = minimal_png();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+
+    let data = b"legacy text";
+    let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
+    chunk.extend_from_slice(b"tEXt");
+    chunk.extend_from_slice(data);
+    chunk.extend_from_slice(&0u32.to_be_bytes()); // CRC is not validated by this handler.
+    let mut appended = signed;
+    appended.extend_from_slice(&chunk);
+
+    assert_eq!(handler.extract(&appended).unwrap().as_deref(), Some(ENVELOPE));
+    let mut expected = original;
+    expected.extend_from_slice(&chunk);
+    assert_eq!(handler.strip(&appended).unwrap(), expected);
+    assert_eq!(
+        assert_canonical(&handler, &appended, ENVELOPE),
+        CanonicalResult::Ok { original: expected }
+    );
+}
+
+#[test]
+fn mp4_legacy_trailing_bytes_are_preserved_by_strip_and_canonicalization() {
+    let handler = Mp4Handler;
+    let original = minimal_mp4();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    let mut appended = signed;
+    appended.extend_from_slice(&[0x00, 0x01, 0xaa, 0xbb, 0xcc]);
+
+    assert_eq!(handler.extract(&appended).unwrap().as_deref(), Some(ENVELOPE));
+    let mut expected = original;
+    expected.extend_from_slice(&[0x00, 0x01, 0xaa, 0xbb, 0xcc]);
+    assert_eq!(handler.strip(&appended).unwrap(), expected);
+    assert_eq!(
+        assert_canonical(&handler, &appended, ENVELOPE),
+        CanonicalResult::Ok { original: expected }
+    );
+}
+
+#[test]
+fn flac_legacy_audio_append_is_preserved_by_strip_and_canonicalization() {
+    let handler = FlacHandler;
+    let original = minimal_flac();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    let mut appended = signed;
+    appended.extend_from_slice(&[0x04, 0x05, 0x06]);
+
+    assert_eq!(handler.extract(&appended).unwrap().as_deref(), Some(ENVELOPE));
+    let mut expected = original;
+    expected.extend_from_slice(&[0x04, 0x05, 0x06]);
+    assert_eq!(handler.strip(&appended).unwrap(), expected);
+    assert_eq!(
+        assert_canonical(&handler, &appended, ENVELOPE),
+        CanonicalResult::Ok { original: expected }
+    );
+}
+
+#[test]
+fn matroska_trailing_bytes_invalidate_the_signature_trailer_without_lossy_strip() {
+    let handler = MkvHandler;
+    let original = vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01];
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+    let mut appended = signed;
+    appended.extend_from_slice(b"post-signature bytes");
+
+    assert!(handler.extract(&appended).unwrap().is_none());
+    assert_eq!(handler.strip(&appended).unwrap(), appended);
+}
