@@ -743,15 +743,15 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
 }
 
 #[test]
-fn v2_cli_map_verification_recognizes_a_uniquely_relocated_file_by_content_hash() {
-    let dir = tempdir("cli_map_relocated");
-    let key = write_key(&dir, "relocated-map-signer");
+fn v2_cli_map_verification_remains_path_exact_for_unique_content_hashes() {
+    let dir = tempdir("cli_map_unique_renamed_path");
+    let key = write_key(&dir, "renamed-map-signer");
     let docs = dir.join("docs");
     std::fs::create_dir_all(&docs).unwrap();
-    std::fs::write(docs.join("alpha.txt"), b"relocation is based on the committed content hash").unwrap();
-    std::fs::write(docs.join("nested-beta.txt"), b"second distinct mapped file").unwrap();
+    std::fs::write(docs.join("alpha.txt"), b"same bytes, but the V2 manifest binds this path").unwrap();
+    std::fs::write(docs.join("nested-beta.txt"), b"another signed file remains at its path").unwrap();
 
-    let map_path = dir.join("relocation.mjksmap");
+    let map_path = dir.join("path-exact.mjksmap");
     let (code, stdout, stderr) = mjksig(&[
         "sign",
         docs.to_str().unwrap(),
@@ -768,23 +768,22 @@ fn v2_cli_map_verification_recognizes_a_uniquely_relocated_file_by_content_hash(
     std::fs::rename(docs.join("alpha.txt"), docs.join("renamed-alpha.txt")).unwrap();
     let (code, stdout, stderr) =
         mjksig(&["verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json"]);
-    assert_eq!(code, 0, "uniquely relocated file should verify: {stdout} {stderr}");
+    assert_eq!(code, 1, "V2 map verification must not relocate by content hash: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-    assert_eq!(verified["valid"], true);
-    assert_eq!(verified["missing"], serde_json::json!([]));
-    let relocated = verified["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["path"] == "renamed-alpha.txt")
-        .unwrap();
-    assert_eq!(relocated["status"], "verified");
-    assert_eq!(relocated["relocatedFrom"], "alpha.txt");
+    assert_eq!(verified["valid"], false);
+    assert_eq!(verified["missing"], serde_json::json!(["alpha.txt"]));
+
+    let files = verified["files"].as_array().unwrap();
+    let renamed = files.iter().find(|item| item["path"] == "renamed-alpha.txt").unwrap();
+    assert_eq!(renamed["status"], "not_in_map");
+    assert!(renamed.get("relocatedFrom").is_none());
+    let unchanged = files.iter().find(|item| item["path"] == "nested-beta.txt").unwrap();
+    assert_eq!(unchanged["status"], "verified");
 }
 
 #[test]
 fn v2_cli_map_verification_does_not_guess_between_duplicate_content_candidates() {
-    let dir = tempdir("cli_map_ambiguous_relocation");
+    let dir = tempdir("cli_map_ambiguous_renamed_path");
     let key = write_key(&dir, "ambiguous-map-signer");
     let docs = dir.join("docs");
     std::fs::create_dir_all(&docs).unwrap();
@@ -812,13 +811,13 @@ fn v2_cli_map_verification_does_not_guess_between_duplicate_content_candidates()
 
     let (code, stdout, stderr) =
         mjksig(&["verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json"]);
-    assert_eq!(code, 1, "ambiguous relocation must fail closed: {stdout} {stderr}");
+    assert_eq!(code, 1, "duplicate-content renamed path must fail path-exact verification: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(verified["valid"], false);
-    let relocated =
-        verified["files"].as_array().unwrap().iter().find(|item| item["path"] == "renamed.txt").unwrap();
-    assert_eq!(relocated["status"], "not_in_map");
-    assert!(relocated.get("relocatedFrom").is_none() || relocated["relocatedFrom"].is_null());
+    let renamed = verified["files"].as_array().unwrap().iter()
+        .find(|item| item["path"] == "renamed.txt").unwrap();
+    assert_eq!(renamed["status"], "not_in_map");
+    assert!(renamed.get("relocatedFrom").is_none());
     assert_eq!(verified["missing"], serde_json::json!(["first.txt", "second.txt"]));
 }
 
