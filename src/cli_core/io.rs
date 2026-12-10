@@ -1,7 +1,7 @@
 //! Port of `cli-core/io.ts` — filesystem helpers.
 
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::cli_core::types::FolderFile;
