@@ -16,14 +16,16 @@ acceptance items, and merge gate, use:
 - [TEST_PARITY.md](TEST_PARITY.md) — current TypeScript-suite-to-Rust-test mapping.
 
 At the 10 December 2026 snapshot, PR #17 remains Draft. Implementation/test
-commit `cf8c4eff6447a7663da3557fde125ff11186bae1` passed all three jobs in
-[CI run #549](https://github.com/Majikah/majik-signature-rs/actions/runs/48459362333):
-Rust formatting, Clippy, workspace tests, Rust documentation, the Windows CLI
-path-containment regression, and bidirectional TypeScript↔Rust CLI
-interoperability. TypeScript PR #18 remains an open Draft prerequisite; PR #17's
-interop workflow is pinned to its current unmerged head and must be repinned to
-the exact merged commit after #18 merges. The current Stage 1 checklist and
-test-by-test map remain in the two active documents linked above.
+commit `4265d911c447d3cfd712afda36f3fc7c7db78b38` passed all three jobs in
+[CI run #700](https://github.com/Majikah/majik-signature-rs/actions/runs/48470075438):
+Rust formatting, Clippy, workspace tests, Rust documentation, Windows CLI path
+containment, and bidirectional TypeScript↔Rust CLI interoperability, including
+Noble/Rust padded Falcon Round 3 signatures in both directions. TypeScript PR
+#19 contains the padded Round 3 compatibility change and remains an open Draft
+prerequisite; PR #17 is pinned to its current head and must be repinned to the
+exact merged commit after #19 merges. TypeScript PR #18 is closed and
+superseded. The active Stage 1 checklist and test map remain in the two
+linked documents above.
 
 The sections below are retained as the historical V2 resynchronization record.
 

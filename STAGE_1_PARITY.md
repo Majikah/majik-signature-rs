@@ -3,7 +3,7 @@
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
 **Current state:** Draft; implementation and current CI are passing, but Stage 1 parity acceptance is not yet complete.  
-**Latest implementation/test CI:** [run #549](https://github.com/Majikah/majik-signature-rs/actions/runs/48459362333) passed all three jobs on commit `cf8c4eff6447a7663da3557fde125ff11186bae1`.
+**Latest implementation/test CI:** [run #700](https://github.com/Majikah/majik-signature-rs/actions/runs/48470075438) passed all three jobs on commit `4265d911c447d3cfd712afda36f3fc7c7db78b38`.
 
 ## Scope and compatibility baseline
 
@@ -12,7 +12,7 @@ Stage 1 targets stable, non-image-stamping behavioral and public-API parity betw
 - TypeScript: `Majikah/majik-signature`, package `2.0.1`.
 - Rust: `Majikah/majik-signature-rs`, crate `2.0.0`.
 
-The Rust CI interoperability job currently pins TypeScript commit `fc4e20134de1b22fedeebfbf8c67592f69a55dda`. This is the fail-closed Falcon compatibility change from TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18). **PR #18 is still open and Draft.** Merge it first, then update this Rust PR's interop pin to the resulting merged commit if it differs, and rerun bidirectional interoperability.
+The Rust CI interoperability job currently pins TypeScript commit `d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d`, the padded Falcon Round 3 compatibility change in TypeScript PR [#19](https://github.com/Majikah/majik-signature/pull/19). **PR #19 is open and Draft.** Merge #19 before merging Rust PR #17, then move the Rust pin to the exact merged TypeScript commit and rerun bidirectional interoperability. TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18) was closed without merging because its Falcon-removal direction was superseded by maintaining Round 3 compatibility.
 
 Rust base commit for this PR: `96542b1812b5255099556f4a11a209cb85c5be08`.
 
@@ -53,6 +53,17 @@ The Rust interface is synchronous and reader-based (`Read`); it does not imitate
 
 The full CLI result-schema matrix, interruption/atomic-output cases, and remaining command-specific diagnostics remain open below.
 
+### Signature algorithms and cryptographic compatibility
+
+- [x] Keep TypeScript algorithm identifiers `pq:falcon-512` and `pq:falcon-1024` mapped to Falcon Round 3—not FN-DSA.
+- [x] Use the pinned `falcon-rs = 0.4.0` package's `round3` compatibility feature (re-exporting the Round 3 0.3.1 API) with `fpemu` enabled; use the low-level Round 3 signer/verifier so the transcript remains raw `nonce || message`, without the FN-DSA domain-separation header.
+- [x] Use fixed-size padded Falcon signatures matching Noble's `falcon512padded` and `falcon1024padded`: 666 bytes and 1280 bytes; validate exact parameter-set/key sizes and signature headers.
+- [x] Verify Rust validates Noble-generated Falcon signatures and Noble validates Rust-generated signatures using the same TypeScript-generated private/public key bytes.
+- [x] Self-verify every Rust-generated Falcon signature before returning it; zeroize temporary secret buffers and retain the Ed25519 + ML-DSA-87 default profile.
+- [x] Align registry behavior with TypeScript: canonical ordering, 18 registered algorithms, 32-item selection limit, and 64-character algorithm identifier limit.
+
+The Rust Majik Key port can consume TypeScript-created Falcon key bytes, but does not claim mnemonic/seed-based Falcon key-generation parity. FN-DSA remains a distinct, unregistered algorithm family.
+
 ### Office/ZIP hardening
 
 - [x] Add bounded ZIP32 preflight and reject unsupported ZIP64 inputs, malformed/trailing data, invalid offsets, duplicate names, and inconsistent local/central directory metadata.
@@ -83,16 +94,17 @@ Do not mark Stage 1 complete just because the current CI is green. The following
 
 ### 1. Signature algorithms and cryptographic compatibility
 
-- [ ] Merge TypeScript compatibility prerequisite [PR #18](https://github.com/Majikah/majik-signature/pull/18).
-- [ ] After #18 merges, pin Rust CI to the exact merged TypeScript commit and rerun bidirectional CLI interoperability.
-- [ ] Keep Falcon-512 and Falcon-1024 reserved/unsupported in both registries until a vetted, explicitly defined Falcon Round-3 wire encoding is available and passes KATs, size/canonical-encoding tests, and bidirectional interoperability vectors.
-- [x] Add signature-registry vectors for canonical sorted listing, reverse-order normalization, duplicate/empty/oversized/unknown selections, reserved Falcon IDs, and non-signature KEM/hash IDs.
-- [x] Check exact public-key, private-key, and signature lengths for all 16 supported registry entries in both raw-byte and canonical-Base64 forms.
+- [ ] Merge TypeScript padded Falcon Round 3 compatibility prerequisite [PR #19](https://github.com/Majikah/majik-signature/pull/19).
+- [ ] After #19 merges, pin Rust CI to the exact merged TypeScript commit and rerun bidirectional CLI interoperability.
+- [x] Register Falcon-512 and Falcon-1024 using Noble's padded Round 3 wire format; cross-language signing and verification pass in both directions.
+- [x] Add signature-registry vectors for canonical sorted listing, reverse-order normalization, duplicate/empty/oversized/unknown selections, Falcon parameter sets, and non-signature KEM/hash IDs.
+- [x] Check exact public-key, private-key, and signature lengths for all 18 supported registry entries in both raw-byte and canonical-Base64 forms.
+- [x] Match TypeScript's 32-algorithm per-record cap and 64-character algorithm-identifier limit.
 - [x] Verify malformed/noncanonical Base64 rejection and typed key-versus-signature validation errors; prove raw buffers are copied and private-key copies use zeroizing storage.
 - [x] Verify the Ed25519 primitive against the RFC 8032 empty-message known-answer vector and reject tampered messages and signatures.
 - [ ] Add shared TypeScript/Rust known-answer fixtures for the remaining ML-DSA/SLH-DSA primitives and complete cross-version/unsupported-algorithm wire vectors.
 
-Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorithms and wire formats; do not add an unvetted or unmaintained primitive merely to make registry names match.
+Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the separate Round 3 API and the padded encoding confirmed against Noble. FN-DSA is not a fallback and remains unregistered.
 
 ### 2. Public API, serialization, and validation parity
 
@@ -144,7 +156,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 ## Validation status and merge gate
 
-**Implementation/test snapshot:** Commit `cf8c4eff6447a7663da3557fde125ff11186bae1` passed all three jobs in [CI run #549](https://github.com/Majikah/majik-signature-rs/actions/runs/48459362333). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and both TypeScript 2.0.1 ↔ Rust CLI interoperability directions. Coverage includes the V1 TSA migration canonical-byte fix and the new V1/V2 envelope parity cases documented above.
+**Implementation/test snapshot:** Commit `4265d911c447d3cfd712afda36f3fc7c7db78b38` passed all three jobs in [CI run #700](https://github.com/Majikah/majik-signature-rs/actions/runs/48470075438). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. It includes Noble/Rust Falcon-512 and Falcon-1024 padded Round 3 signing and verification in both directions, registry-limit alignment, the V1 TSA migration canonical-byte fix, and the envelope parity regressions.
 
 Passed checks in that run:
 
@@ -153,12 +165,12 @@ Passed checks in that run:
 - `cargo test --workspace --all-features`
 - `cargo doc --workspace --no-deps`
 - Windows CLI nested-output containment regression
-- TypeScript 2.0.1 → Rust CLI artifact verification
-- Rust → TypeScript 2.0.1 CLI artifact verification
+- TypeScript 2.0.1 → Rust CLI artifact verification, including Noble-generated Falcon Round 3 signatures
+- Rust → TypeScript 2.0.1 CLI artifact verification, including Rust-generated Falcon Round 3 signatures
 
 Before merge:
 
-1. Merge TypeScript PR #18 and update the Rust interoperability pin to the merged commit.
+1. Merge TypeScript PR #19 and update the Rust interoperability pin to the exact merged commit. TypeScript PR #18 is closed and superseded.
 2. Complete the remaining Stage 1 checklist above or explicitly agree on exclusions and record their rationale.
 3. Review the updated test map and agree on any explicitly deferred or language-specific exclusions.
 4. Confirm the full required CI is green on the final PR head (including any documentation-only commits), then obtain the final review.
@@ -167,5 +179,5 @@ Before merge:
 
 - Experimental image stamping and `experimental/stamp`.
 - Persistent one-time challenge storage/consumption; this belongs to the stateful SignRoom service.
-- Implementing Falcon support before a safe, fixed, cross-language Falcon Round-3 encoding exists.
+- FN-DSA support. It is a separate algorithm and is intentionally not advertised under Falcon Round 3 identifiers.
 - README and CLI_README rewrites, broad module documentation/comment updates, and general DevEx polish. These are Stage 2 work and are not a substitute for completing the Stage 1 acceptance checklist.
