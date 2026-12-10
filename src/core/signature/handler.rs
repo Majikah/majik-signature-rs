@@ -78,7 +78,7 @@ macro_rules! ml_dsa_verify {
 
 /// Sign with an FIPS 205 SLH-DSA parameter set using fresh hedging randomness.
 macro_rules! slh_dsa_sign {
-    ($module:ident, $private_len:expr, $algorithm:expr, $message:expr, $private_key:expr) => {{
+    ($module:ident, $private_len:expr, $algorithm:expr, $message:expr, $private_key:expr, $context:expr) => {{
         let mut secret = Zeroizing::new([0u8; $private_len]);
         secret.copy_from_slice($private_key);
         let key = $module::PrivateKey::try_from_bytes(*secret).map_err(|error| {
@@ -99,7 +99,8 @@ macro_rules! slh_dsa_verify {
         $algorithm:expr,
         $message:expr,
         $signature:expr,
-        $public_key:expr
+        $public_key:expr,
+        $context:expr
     ) => {{
         let public: [u8; $public_len] = $public_key.try_into().map_err(|_| {
             MajikSignatureError::verification(format!("Invalid {} public key length", $algorithm))
