@@ -70,7 +70,6 @@ fn v2_detached_signature_envelope_and_manifest_integrity_round_trip() {
     assert!(result.is_err());
 }
 
-
 #[test]
 fn v2_signature_uses_canonical_lowercase_hex_json_and_byte_string_cbor() {
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
@@ -81,10 +80,7 @@ fn v2_signature_uses_canonical_lowercase_hex_json_and_byte_string_cbor() {
     let signature = MajikSignatureRecordV2::sign(
         content,
         &key,
-        Some(&SignOptionsV2 {
-            hash_algorithm: Some(HashAlgorithmId::Sha3_512),
-            ..SignOptionsV2::default()
-        }),
+        Some(&SignOptionsV2 { hash_algorithm: Some(HashAlgorithmId::Sha3_512), ..SignOptionsV2::default() }),
     )
     .unwrap();
 
