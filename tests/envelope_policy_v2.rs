@@ -661,3 +661,58 @@ fn issuer_policy_rejects_invalid_profiles_for_each_open_signer_rule_pair() {
         "v2-open-allowlist-unauthorized-algorithm",
     );
 }
+
+#[test]
+fn issuer_policy_rejects_invalid_profiles_for_each_allowlist_signer_rule_pair() {
+    let issuer = new_key("policy-v2-allowlist-rule-issuer");
+    let allowlisted_full = new_key("policy-v2-allowlist-rule-full");
+    let allowlisted_subset = new_key("policy-v2-allowlist-rule-subset");
+    let outsider = new_key("policy-v2-allowlist-rule-outsider");
+    let issuer_algorithms = algorithms();
+    let subset = vec!["pq:ml-dsa-87".to_string()];
+
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let full_trust = trusted(&allowlisted_full, &issuer_algorithms);
+    let subset_trust = trusted(&allowlisted_subset, &subset);
+
+    // allowlist × issuer: a known signer using a different profile is denied.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), subset_trust],
+        },
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &allowlisted_subset,
+        &subset,
+        "Every succeeding signer must use the exact algorithm set selected by the issuer",
+        "v2-allowlist-issuer-wrong-profile",
+    );
+
+    // allowlist × allowlist: a known signer cannot add an algorithm outside policy.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), full_trust],
+        },
+        EnvelopeAlgorithmRuleV2::Allowlist {
+            allowed_algorithms: subset,
+        },
+        &allowlisted_full,
+        &issuer_algorithms,
+        "Signer selected an algorithm outside policy.algorithms.allowedAlgorithms",
+        "v2-allowlist-allowlist-outside-profile",
+    );
+
+    // allowlist × open: open algorithm selection does not authorize an unknown signer.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust, trusted(&allowlisted_full, &issuer_algorithms)],
+        },
+        EnvelopeAlgorithmRuleV2::Open,
+        &outsider,
+        &issuer_algorithms,
+        "Signer is not present in envelope.policy.signers.allowedSigners",
+        "v2-allowlist-open-outsider",
+    );
+}
