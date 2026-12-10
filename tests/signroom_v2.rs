@@ -402,18 +402,35 @@ fn v2_signroom_revision_chain_accepts_a_signed_latest_version_and_authoritative_
     assert!(verified.version_chain_integrity.valid);
     assert_eq!(verified.results.len(), 2);
 
-    let mut wrong_contexts = options;
-    let mut unrelated_context = context("challenge-revision-participant");
-    unrelated_context.session_id = "unrelated-signroom-session".into();
-    wrong_contexts.expected_session_contexts.insert(participant_trust.signer_id, unrelated_context);
+    // A participant's authoritative challenge must match the context committed
+    // by that participant's signature, even when the overall session is correct.
+    let mut wrong_contexts = options.clone();
+    let unrelated_context = context("unrelated-challenge-revision-participant");
+    wrong_contexts.expected_session_contexts.insert(participant_trust.signer_id.clone(), unrelated_context);
     let rejected = MajikSignatureSessionV2::verify_file(
         revised,
-        &EnvelopeInputV2::Mjksig(second.mjksig),
+        &EnvelopeInputV2::Mjksig(second.mjksig.clone()),
         &wrong_contexts,
     )
     .unwrap();
     assert!(!rejected.valid);
     assert!(rejected.reason.as_deref().unwrap_or_default().contains("authoritative session"));
+
+    // Every participant in one envelope must also resolve to the same session.
+    let mut different_session_contexts = options;
+    let mut unrelated_session = context("challenge-revision-participant");
+    unrelated_session.session_id = "unrelated-signroom-session".into();
+    different_session_contexts
+        .expected_session_contexts
+        .insert(participant_trust.signer_id, unrelated_session);
+    let rejected = MajikSignatureSessionV2::verify_file(
+        revised,
+        &EnvelopeInputV2::Mjksig(second.mjksig),
+        &different_session_contexts,
+    )
+    .unwrap();
+    assert!(!rejected.valid);
+    assert!(rejected.reason.as_deref().unwrap_or_default().contains("same SignRoom session"));
 }
 
 #[test]
