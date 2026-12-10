@@ -1279,3 +1279,76 @@ fn cli_custom_usage_diagnostics_match_the_stable_typescript_messages_exactly() {
         assert_eq!(stderr, format!("✘ {message}\n"), "custom usage diagnostic drifted for {args:?}");
     }
 }
+
+#[test]
+fn v2_cli_detached_metadata_custom_output_and_seal_roundtrip() {
+    use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
+
+    let dir = tempdir("cli_v2_detached_metadata");
+    let key = write_key(&dir, "metadata");
+    let input = dir.join("source.txt");
+    let sidecar = dir.join("exports").join("custom-signature.mjksig");
+    let sealed = dir.join("sealed").join("custom-signature-sealed.mjksig");
+    std::fs::create_dir_all(sidecar.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(sealed.parent().unwrap()).unwrap();
+    let original = b"V2 CLI detached metadata and sealing regression";
+    std::fs::write(&input, original).unwrap();
+
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        input.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--detached",
+        "--output",
+        sidecar.to_str().unwrap(),
+        "--content-type",
+        "text/plain",
+        "--timestamp",
+        "2026-12-10T00:00:00.000Z",
+        "--valid-until",
+        "2030-01-02T03:04:05.000Z",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "detached signing with metadata failed: {stdout} {stderr}");
+    assert!(stdout.contains("\"mode\": \"detached\""));
+    assert_eq!(std::fs::read(&input).unwrap(), original, "detached signing must not mutate the source");
+
+    let signed_envelope = MajikSignatureEnvelopeV2::from_mjksig(&std::fs::read(&sidecar).unwrap()).unwrap();
+    assert_eq!(signed_envelope.signatures().len(), 1);
+    let record = signed_envelope.signatures()[0].to_json();
+    assert_eq!(record.content_type.as_deref(), Some("text/plain"));
+    assert_eq!(record.timestamp, "2026-12-10T00:00:00.000Z");
+    assert_eq!(record.valid_until.as_deref(), Some("2030-01-02T03:04:05.000Z"));
+
+    let (code, stdout, stderr) = mjksig(&[
+        "verify",
+        input.to_str().unwrap(),
+        "--detached",
+        sidecar.to_str().unwrap(),
+        "--v2",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "detached verification failed: {stdout} {stderr}");
+    assert!(stdout.contains("\"verdict\": \"valid\""));
+
+    let (code, stdout, stderr) = mjksig(&[
+        "seal",
+        sidecar.to_str().unwrap(),
+        "-k",
+        &key,
+        "--output",
+        sealed.to_str().unwrap(),
+        "--timestamp",
+        "2026-12-10T00:01:00.000Z",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "sealing detached envelope to a custom path failed: {stdout} {stderr}");
+    assert!(sealed.exists());
+    assert!(sidecar.exists(), "sealing to a custom output path must preserve the source sidecar");
+
+    let sealed_envelope = MajikSignatureEnvelopeV2::from_mjksig(&std::fs::read(&sealed).unwrap()).unwrap();
+    assert!(sealed_envelope.is_sealed());
+    assert!(sealed_envelope.verify_seal().valid);
+}
