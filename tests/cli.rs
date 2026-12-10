@@ -634,6 +634,14 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     assert_eq!(verified["verdict"], "valid");
     assert!(verified["signatures"].is_array());
 
+    let (code, stdout, stderr) = mjksig(&["seal", input_path, "-k", &key, "--v1", "--json"]);
+    assert_eq!(code, 0, "V1 embedded seal failed: {stdout} {stderr}");
+    let v1_seal: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(v1_seal["command"], "seal");
+    assert_eq!(v1_seal["ok"], true);
+    assert_eq!(v1_seal["schemaVersion"], 1);
+    assert!(v1_seal["sealedBy"].as_str().is_some());
+
     // Detached V2 schema, with source bytes left untouched.
     std::fs::write(&input, original).unwrap();
     let (code, stdout, stderr) = mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
@@ -662,6 +670,27 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     assert_eq!(inspected["schemaVersion"], 2);
     assert_eq!(inspected["signed"], true);
     assert!(inspected["envelope"].is_object());
+
+    let (code, stdout, stderr) = mjksig(&["seal", &sidecar, "-k", &key, "--v2", "--json"]);
+    assert_eq!(code, 0, "detached V2 seal failed: {stdout} {stderr}");
+    let detached_seal: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(detached_seal["command"], "seal");
+    assert_eq!(detached_seal["ok"], true);
+    assert_eq!(detached_seal["schemaVersion"], 2);
+    assert_eq!(detached_seal["sealedBy"].as_str().is_some(), true);
+    assert!(detached_seal["sealHash"]["hash"].as_str().is_some());
+
+    let (code, stdout, stderr) = mjksig(&["inspect", &sidecar, "--json"]);
+    assert_eq!(code, 0, "sealed detached inspect failed: {stdout} {stderr}");
+    let sealed_inspection: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(sealed_inspection["sealed"], true);
+
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input_path, "--v2", "--detached", &sidecar, "--json"]);
+    assert_eq!(code, 0, "sealed detached verify failed: {stdout} {stderr}");
+    let sealed_verification: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(sealed_verification["verdict"], "valid");
+    assert_eq!(sealed_verification["sealed"], true);
 }
 
 #[test]
