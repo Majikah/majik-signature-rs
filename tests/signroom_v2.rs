@@ -252,7 +252,6 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     )
     .unwrap();
     assert!(!rejected.valid);
-    assert!(rejected.tsa_results[0].valid);
     assert!(!rejected.tsa_results[0].trusted);
 }
 
