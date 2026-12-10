@@ -7,7 +7,7 @@ use majik_signature::core::constants::{
     MJKSIG_HEADER_LEN, MJKSIG_JSON_VERSION, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSMAP_HEADER_LEN,
     MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN,
 };
-use majik_signature::core::hash::{bytes_to_base64, hash_content};
+use majik_signature::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
 use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSignatureEnvelopeV1;
 use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureMapV1;
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
