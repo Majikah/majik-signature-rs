@@ -181,11 +181,21 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
     let v2_container = v2_envelope.to_mjksig_bytes().unwrap();
     assert!(V1Envelope::from_mjksig(&v2_container).is_err());
 
-    // The V2 container loader intentionally imports legacy V1 logical
-    // envelopes and normalizes them without changing their signed payload.
+    // V2 loading intentionally supports both legacy JSON containers and
+    // current-CBOR containers carrying a V1 logical schema.
     let migrated_container = V2Envelope::from_mjksig(&v1_container).unwrap();
     assert_eq!(migrated_container.to_json().version, 2);
     assert_eq!(migrated_container.signatures()[0].to_json().payload_version, 1);
+
+    let legacy_json = v1_envelope.to_json_string().into_bytes();
+    let mut legacy_json_container = majik_signature::core::constants::MJKSIG_MAGIC.to_vec();
+    legacy_json_container.push(majik_signature::core::constants::MJKSIG_JSON_VERSION);
+    legacy_json_container.push(0);
+    legacy_json_container.extend_from_slice(&(legacy_json.len() as u32).to_be_bytes());
+    legacy_json_container.extend_from_slice(&legacy_json);
+    let migrated_json_container = V2Envelope::from_mjksig(&legacy_json_container).unwrap();
+    assert_eq!(migrated_json_container.to_json().version, 2);
+    assert_eq!(migrated_json_container.signatures()[0].to_json().payload_version, 1);
 
     // The explicit typed migration API has the same preservation contract.
     let migrated = V2Envelope::from_legacy_json(&v1_envelope.to_json()).unwrap();
