@@ -362,11 +362,13 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
 
     let signer_key = create_key();
-    // Use a distinct derivation: create_key() deliberately returns the same
-    // deterministic test key each time in this integration-test module.
+    // Use a different valid BIP-39 mnemonic: create_key() deliberately returns
+    // the same deterministic mnemonic-derived key in this integration-test module.
+    const TSA_MNEMONIC: &str =
+        "legal winner thank year wave sausage worth useful legal winner thank yellow";
     let tsa_key = MajikKey::create(
-        MNEMONIC,
-        "Distinct TSA Validation Passphrase 2026!",
+        TSA_MNEMONIC,
+        PASSPHRASE,
         Some("Distinct TSA protocol test key"),
         &MajikKeyCreateOptions::default(),
     )
