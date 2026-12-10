@@ -3,7 +3,7 @@
 use crate::core::embed::constants::ID3_TXXX_DESCRIPTION;
 use crate::core::embed::types::FormatHandler;
 use crate::core::embed::utils::{concat_bytes, index_of, slice, text_decode};
-use crate::core::errors::MajikSignatureResult;
+use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
 struct Frame<'a> {
     id: String,
@@ -36,40 +36,67 @@ impl Mp3Handler {
         ]
     }
 
-    fn parse_id3v2_frames(bytes: &[u8]) -> Vec<Frame<'_>> {
+    fn parse_id3v2_frames(bytes: &[u8]) -> Option<Vec<Frame<'_>>> {
+        if bytes.len() < 10 || !is_id3(bytes) {
+            return None;
+        }
+
         let major_version = bytes[3];
         let tag_size = Self::read_syncsafe_int(bytes, 6);
+        let tag_end = 10usize.checked_add(tag_size)?;
+        if tag_end > bytes.len() {
+            return None;
+        }
+
         let mut offset = 10usize;
         let mut frames = Vec::new();
-        // TS: `while (offset < 10 + tagSize - 10)` — i.e. `offset < tagSize`.
-        while offset < tag_size {
-            if offset + 10 > bytes.len() {
-                break;
+        while offset < tag_end {
+            let remaining = tag_end - offset;
+            if remaining < 10 {
+                return if bytes[offset..tag_end].iter().all(|byte| *byte == 0) {
+                    Some(frames)
+                } else {
+                    None
+                };
             }
-            let id_bytes = slice(bytes, offset, offset + 4);
-            if id_bytes.first() == Some(&0) {
-                break; // padding
+
+            if bytes[offset] == 0 {
+                return if bytes[offset..tag_end].iter().all(|byte| *byte == 0) {
+                    Some(frames)
+                } else {
+                    None
+                };
             }
-            let id = text_decode(id_bytes);
+
+            let id = text_decode(&bytes[offset..offset + 4]);
             let frame_size = if major_version == 4 {
                 Self::read_syncsafe_int(bytes, offset + 4)
             } else {
-                let v = ((bytes[offset + 4] as u32) << 24)
-                    | ((bytes[offset + 5] as u32) << 16)
-                    | ((bytes[offset + 6] as u32) << 8)
-                    | bytes[offset + 7] as u32;
-                // JS reads this as a signed 32-bit int; a "negative" size would never terminate.
-                if v >= 0x8000_0000 {
-                    break;
+                let value = u32::from_be_bytes([
+                    bytes[offset + 4],
+                    bytes[offset + 5],
+                    bytes[offset + 6],
+                    bytes[offset + 7],
+                ]);
+                if value >= 0x8000_0000 {
+                    return None;
                 }
-                v as usize
+                value as usize
             };
-            let data = slice(bytes, offset + 10, offset + 10 + frame_size);
-            let raw = slice(bytes, offset, offset + 10 + frame_size);
-            frames.push(Frame { id, data, raw });
-            offset += 10 + frame_size;
+            let data_start = offset.checked_add(10)?;
+            let frame_end = data_start.checked_add(frame_size)?;
+            if frame_end > tag_end {
+                return None;
+            }
+
+            frames.push(Frame {
+                id,
+                data: &bytes[data_start..frame_end],
+                raw: &bytes[offset..frame_end],
+            });
+            offset = frame_end;
         }
-        frames
+        Some(frames)
     }
 
     fn build_txxx_frame(description: &str, value: &str) -> Vec<u8> {
@@ -93,14 +120,17 @@ impl Mp3Handler {
         ])
     }
 
-    fn inject_frame(bytes: &[u8], frame: &[u8]) -> Vec<u8> {
+    fn inject_frame(bytes: &[u8], frame: &[u8]) -> MajikSignatureResult<Vec<u8>> {
+        let existing = Self::parse_id3v2_frames(bytes).ok_or_else(|| {
+            MajikSignatureError::validation("Malformed MP3 ID3v2 tag", Some("input"))
+        })?;
         let tag_size = Self::read_syncsafe_int(bytes, 6);
-        let audio = slice(bytes, 10 + tag_size, bytes.len());
-        let existing = Self::parse_id3v2_frames(bytes);
-        let mut parts: Vec<&[u8]> = existing.iter().map(|f| f.raw).collect();
+        let tag_end = 10 + tag_size;
+        let audio = slice(bytes, tag_end, bytes.len());
+        let mut parts: Vec<&[u8]> = existing.iter().map(|value| value.raw).collect();
         parts.push(frame);
         let frames_data = concat_bytes(&parts);
-        concat_bytes(&[&Self::build_header_from_frames(&frames_data), audio])
+        Ok(concat_bytes(&[&Self::build_header_from_frames(&frames_data), audio]))
     }
 }
 
@@ -125,7 +155,7 @@ impl FormatHandler for Mp3Handler {
         let clean = self.strip(bytes)?;
         let frame = Self::build_txxx_frame(ID3_TXXX_DESCRIPTION, signature_json);
         if clean.len() >= 10 && is_id3(&clean) {
-            Ok(Self::inject_frame(&clean, &frame))
+            Self::inject_frame(&clean, &frame)
         } else {
             Ok(concat_bytes(&[&Self::build_header_from_frames(&frame), &clean]))
         }
@@ -135,7 +165,10 @@ impl FormatHandler for Mp3Handler {
         if !self.can_handle(bytes, None) || bytes.len() < 10 || !is_id3(bytes) {
             return Ok(None);
         }
-        for frame in Self::parse_id3v2_frames(bytes) {
+        let Some(frames) = Self::parse_id3v2_frames(bytes) else {
+            return Ok(None);
+        };
+        for frame in frames {
             if frame.id == "TXXX" {
                 if let Some((desc, value)) = Self::read_txxx_frame(frame.data) {
                     if desc == ID3_TXXX_DESCRIPTION {
@@ -151,9 +184,11 @@ impl FormatHandler for Mp3Handler {
         if !self.can_handle(bytes, None) || bytes.len() < 10 || !is_id3(bytes) {
             return Ok(bytes.to_vec());
         }
+        let Some(frames) = Self::parse_id3v2_frames(bytes) else {
+            return Ok(bytes.to_vec());
+        };
         let tag_size = Self::read_syncsafe_int(bytes, 6);
         let audio = slice(bytes, 10 + tag_size, bytes.len());
-        let frames = Self::parse_id3v2_frames(bytes);
         let kept: Vec<&Frame<'_>> = frames
             .iter()
             .filter(|f| {

@@ -50,6 +50,24 @@ fn every_builtin_handler_claims_each_declared_mime_type() {
         assert_declared_mimes_are_claimed(handler);
     }
 
+    // Every advertised MIME must be rejected by unrelated handlers when no
+    // content bytes exist; a declared type is not a wildcard capability.
+    let all_mimes: Vec<&str> = handlers
+        .iter()
+        .flat_map(|handler| handler.supported_mime_types().iter().copied())
+        .collect();
+    for handler in handlers {
+        for mime in &all_mimes {
+            let declared = handler.supported_mime_types().contains(mime);
+            assert_eq!(
+                handler.can_handle(&[], Some(mime)),
+                declared,
+                "{} MIME claim mismatch for {mime}",
+                handler.name()
+            );
+        }
+    }
+
     assert!(!PdfHandler.can_handle(b"", Some("application/octet-stream")));
     assert!(!PngHandler.can_handle(b"", Some("application/octet-stream")));
     assert!(!OfficeHandler.can_handle(b"", Some("application/octet-stream")));
@@ -249,6 +267,32 @@ fn minimal_mp3() -> Vec<u8> {
 }
 
 #[test]
+fn mp3_declared_tag_and_frame_boundaries_fail_closed_without_data_loss() {
+    let handler = Mp3Handler;
+    let original = minimal_mp3();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+
+    let mut oversized_tag = signed.clone();
+    oversized_tag[6..10].copy_from_slice(&[0x7f, 0x7f, 0x7f, 0x7f]);
+    assert!(handler.extract(&oversized_tag).unwrap().is_none());
+    assert_eq!(handler.strip(&oversized_tag).unwrap(), oversized_tag);
+    assert!(handler.embed(&oversized_tag, ENVELOPE).is_err());
+
+    let mut oversized_frame = signed.clone();
+    let frame = oversized_frame.windows(4).position(|window| window == b"TXXX").unwrap();
+    let declared = u32::from_be_bytes(oversized_frame[frame + 4..frame + 8].try_into().unwrap());
+    oversized_frame[frame + 4..frame + 8].copy_from_slice(&(declared + 1).to_be_bytes());
+    assert!(handler.extract(&oversized_frame).unwrap().is_none());
+    assert_eq!(handler.strip(&oversized_frame).unwrap(), oversized_frame);
+    assert!(handler.embed(&oversized_frame, ENVELOPE).is_err());
+
+    let no_audio = handler.embed(b"", ENVELOPE).unwrap();
+    let truncated = &no_audio[..no_audio.len() - 1];
+    assert!(handler.extract(truncated).unwrap().is_none());
+    assert_eq!(handler.strip(truncated).unwrap(), truncated);
+}
+
+#[test]
 fn mp3_txxx_replacement_preserves_existing_id3_frames_and_audio() {
     let handler = Mp3Handler;
     let original = minimal_mp3();
@@ -266,6 +310,10 @@ fn mp3_txxx_replacement_preserves_existing_id3_frames_and_audio() {
     let mut expected = original;
     expected.extend_from_slice(&[0xaa, 0xbb, 0xcc]);
     assert_eq!(handler.strip(&appended).unwrap(), expected);
+    assert_eq!(
+        assert_canonical(&handler, &appended, ENVELOPE),
+        CanonicalResult::Ok { original: expected.clone() }
+    );
 
     let malformed = b"ID3\x03\x00\x00\x7f\x7f\x7f\x7f";
     assert!(handler.extract(malformed).unwrap().is_none());
@@ -371,6 +419,13 @@ fn unsupported_mime_hints_do_not_override_builtin_content_detection() {
     assert!(JpegHandler.can_handle(&minimal_jpeg(), unsupported));
     assert!(Mp3Handler.can_handle(b"ID3\x03\x00\x00\x00\x00\x00\x00", unsupported));
     assert!(FlacHandler.can_handle(b"fLaC", unsupported));
+    assert!(WavHandler.can_handle(&minimal_wav(), unsupported));
+    assert!(Mp4Handler.can_handle(&minimal_mp4(), unsupported));
+    assert!(MkvHandler.can_handle(&[0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01], unsupported));
+    assert!(OfficeHandler.can_handle(
+        &odf_archive("application/vnd.oasis.opendocument.text"),
+        unsupported
+    ));
 }
 
 #[test]
