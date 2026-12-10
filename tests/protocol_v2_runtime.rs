@@ -69,3 +69,43 @@ fn v2_detached_signature_envelope_and_manifest_integrity_round_trip() {
     });
     assert!(result.is_err());
 }
+
+
+#[test]
+fn v2_signature_uses_canonical_lowercase_hex_json_and_byte_string_cbor() {
+    use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+    use majik_signature::protocol::v2::types::SignOptionsV2;
+
+    let key = new_key("v2-canonical-serialization");
+    let content = b"serialize v2";
+    let signature = MajikSignatureRecordV2::sign(
+        content,
+        &key,
+        Some(&SignOptionsV2 {
+            hash_algorithm: Some(HashAlgorithmId::Sha3_512),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+
+    let json = signature.to_json();
+    assert_eq!(json.content_hash.hash, json.content_hash.hash.to_lowercase());
+    assert_eq!(json.content_hash.hash.len(), 128);
+    assert!(json.content_hash.hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+
+    let from_json = MajikSignatureRecordV2::from_json(json.clone()).unwrap();
+    let serialized = signature.serialize().unwrap();
+    let from_serialized = MajikSignatureRecordV2::from_json_str(&serialized).unwrap();
+    let trusted = MajikSignatureEmbedV2::expected_signer_from_key(
+        &key,
+        &DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>(),
+    )
+    .unwrap();
+    assert!(from_json.verify(content, &trusted, None).unwrap().valid);
+    assert!(from_serialized.verify(content, &trusted, None).unwrap().valid);
+
+    let cbor = signature.to_cbor().unwrap();
+    let from_cbor = MajikSignatureRecordV2::from_cbor(&cbor).unwrap();
+    assert_eq!(from_cbor.content_hash().unwrap(), signature.content_hash().unwrap());
+    assert!(from_cbor.verify(content, &trusted, None).unwrap().valid);
+}

@@ -428,3 +428,21 @@ fn root_facade_exposes_v2_file_seal_tsa_and_signroom_workflows() {
 
     let _: Option<MajikTsaRequestV2> = None;
 }
+
+
+#[test]
+fn crate_root_version_dispatch_rejects_unknown_schemas_and_never_downgrades_malformed_v2() {
+    let key = new_key("root-version-dispatch-fail-closed");
+    let legacy = MajikSignature::sign_v1(b"version dispatch fail-closed", &key, None).unwrap();
+    let mut masquerading_v2 = serde_json::to_value(legacy.to_json()).unwrap();
+    masquerading_v2["version"] = serde_json::json!(2);
+
+    // A malformed object declaring V2 must fail V2 parsing; it must never be
+    // retried as a valid V1 signature merely because its payload resembles V1.
+    let error = MajikSignature::from_json_value(&masquerading_v2).unwrap_err();
+    assert!(error.to_string().contains("V2") || error.to_string().contains("version"), "{error}");
+
+    let unsupported = serde_json::json!({"version": 3});
+    let error = MajikSignature::from_json_value(&unsupported).unwrap_err();
+    assert!(error.to_string().contains("Unsupported signature schema version"), "{error}");
+}
