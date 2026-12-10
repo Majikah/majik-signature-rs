@@ -91,7 +91,8 @@ fn v2_signature_uses_canonical_lowercase_hex_json_and_byte_string_cbor() {
 
     let from_json = MajikSignatureRecordV2::from_json(json.clone()).unwrap();
     let serialized = signature.serialize().unwrap();
-    let from_serialized = MajikSignatureRecordV2::from_json(serde_json::from_str(&serialized).unwrap()).unwrap();
+    let from_serialized =
+        MajikSignatureRecordV2::from_json(serde_json::from_str(&serialized).unwrap()).unwrap();
     let trusted = MajikSignatureEmbedV2::expected_signer_from_key(
         &key,
         &DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>(),
