@@ -536,4 +536,43 @@ mod hardening_tests {
         assert_eq!(files[0].relative_path, "regular.txt");
         assert_eq!(files[0].bytes, b"inside root");
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_symlink_file_input_is_rejected_without_reading_target() {
+        use std::os::windows::fs::symlink_file;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let link = directory.path().join("linked-input.txt");
+        fs::write(&target, b"do not follow reparse-point input").unwrap();
+        symlink_file(&target, &link).expect("create Windows file symlink");
+
+        let error = read_bytes(&link).unwrap_err();
+        assert!(error.to_string().contains("symlink"), "{error}");
+        assert_eq!(fs::read(&target).unwrap(), b"do not follow reparse-point input");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_folder_reader_skips_symlinked_files_and_directories() {
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+
+        let root = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("regular.txt"), b"inside root").unwrap();
+        let external_file = external.path().join("outside.txt");
+        fs::write(&external_file, b"outside root").unwrap();
+
+        symlink_file(&external_file, root.path().join("linked-file.txt"))
+            .expect("create Windows file symlink");
+        symlink_dir(external.path(), root.path().join("linked-directory"))
+            .expect("create Windows directory symlink");
+
+        let files = read_folder_files(root.path()).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].relative_path, "regular.txt");
+        assert_eq!(files[0].bytes, b"inside root");
+    }
+
 }
