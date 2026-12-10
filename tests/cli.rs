@@ -919,7 +919,7 @@ fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_ent
     let docs = dir.join("docs");
     std::fs::create_dir_all(&docs).unwrap();
     use std::os::unix::ffi::OsStringExt;
-    let invalid_name = std::ffi::OsString::from_vec(b"a-bad\nname.txt".to_vec());
+    let invalid_name = std::ffi::OsString::from_vec(b"a-bad\x01name.txt".to_vec());
     std::fs::write(docs.join(invalid_name), b"this path contains a forbidden control character").unwrap();
     std::fs::write(docs.join("z-good.txt"), b"this file should still receive a V2 map entry").unwrap();
 
@@ -962,7 +962,7 @@ fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_ent
     assert_eq!(result["files"], 2);
     assert_eq!(result["entries"], 1);
     assert_eq!(result["failures"].as_array().unwrap().len(), 1);
-    assert_eq!(result["failures"][0]["path"], "a-bad\nname.txt");
+    assert_eq!(result["failures"][0]["path"], "a-bad\u{0001}name.txt");
 
     let map = MajikSignatureMapV2::from_mjksmap(&std::fs::read(&partial_map).unwrap()).unwrap();
     assert_eq!(map.size(), 1);
