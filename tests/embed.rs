@@ -45,6 +45,7 @@ fn samples() -> Vec<(&'static str, Vec<u8>, Option<&'static str>)> {
     mp4.extend_from_slice(&((8 + moov_child.len()) as u32).to_be_bytes());
     mp4.extend_from_slice(b"moov");
     mp4.extend_from_slice(&moov_child);
+    let mkv = vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01];
     vec![
         ("png", sample_png(), None),
         ("pdf", pdf, None),
@@ -53,6 +54,7 @@ fn samples() -> Vec<(&'static str, Vec<u8>, Option<&'static str>)> {
         ("flac", flac, None),
         ("mp3", mp3, None),
         ("mp4", mp4, None),
+        ("mkv", mkv, None),
         ("text", b"just some text\nline two\n".to_vec(), Some("text/plain")),
         ("unknown-binary", vec![0, 159, 146, 150, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], None),
     ]
