@@ -106,12 +106,9 @@ fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
         );
 
         SignatureValidator::validate_private_key(algorithm, &private, "privateKey").unwrap();
-        let decoded_private = SignatureValidator::validate_private_key_base64(
-            algorithm,
-            &B64.encode(&private),
-            "privateKey",
-        )
-        .unwrap();
+        let decoded_private =
+            SignatureValidator::validate_private_key_base64(algorithm, &B64.encode(&private), "privateKey")
+                .unwrap();
         assert_eq!(&*decoded_private, &private);
 
         let decoded_signature =
@@ -147,12 +144,9 @@ fn validator_rejects_wrong_lengths_and_malformed_or_noncanonical_base64() {
         SignatureValidator::validate_private_key(ED25519, &[0_u8; 63], "privateKey").unwrap_err();
     assert_eq!(private_error.name(), "MajikSignatureKeyError");
 
-    let encoded_private_error = SignatureValidator::validate_private_key_base64(
-        ED25519,
-        &B64.encode([0_u8; 63]),
-        "privateKey",
-    )
-    .unwrap_err();
+    let encoded_private_error =
+        SignatureValidator::validate_private_key_base64(ED25519, &B64.encode([0_u8; 63]), "privateKey")
+            .unwrap_err();
     assert_eq!(encoded_private_error.name(), "MajikSignatureKeyError");
 
     let signature_error =
