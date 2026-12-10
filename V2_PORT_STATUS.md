@@ -1,6 +1,29 @@
-# Majik Signature Rust — V2 protocol resynchronization
+# Majik Signature Rust — V2 protocol resynchronization (historical snapshot)
 
-This document records the parity boundary between the TypeScript SDK 2.0.0 line and the Rust crate. It deliberately distinguishes implemented behavior from follow-up work.
+> **Historical document, not the live Stage 1 status.** This file records the initial
+> V2 resynchronization snapshot against the TypeScript 2.0.0 line. It predates the
+> expanded API, streaming, CLI, policy, SignRoom, migration, MJKSMAP-builder, and
+> archive-hardening work in Rust PR [#17](https://github.com/Majikah/majik-signature-rs/pull/17).
+> Its original follow-up list below describes what was missing at that earlier
+> snapshot; it must not be treated as the current list of missing implementation.
+
+## Current status pointer
+
+For the current TypeScript 2.0.1 parity scope, completed PR #17 slices, remaining
+acceptance items, and merge gate, use:
+
+- [STAGE_1_PARITY.md](STAGE_1_PARITY.md) — active Stage 1 checklist and merge gate.
+- [TEST_PARITY.md](TEST_PARITY.md) — current TypeScript-suite-to-Rust-test mapping.
+
+At the 10 December 2026 snapshot, PR #17 is still Draft. Its current head's CI
+run [#500](https://github.com/Majikah/majik-signature-rs/actions/runs/48436418649)
+passed Rust formatting, Clippy, workspace tests, Rust documentation, the Windows
+CLI path-containment regression, and bidirectional TypeScript↔Rust CLI
+interoperability. TypeScript PR #18 remains an open Draft prerequisite; PR #17's
+interop workflow is pinned to its current commit and must be repinned to the
+merged commit after #18 merges.
+
+The sections below are retained as the historical V2 resynchronization record.
 
 ## TypeScript changes reviewed
 
@@ -36,7 +59,7 @@ The resynchronization baseline includes the merged TypeScript pull requests:
 - Unsupported Rust signature algorithms are rejected instead of being guessed or silently substituted.
 - Existing V1 signing, serialization, envelope, MJKSMAP, and canonical payload behavior are preserved; the new V1 directory contains organization/compatibility facades only.
 
-## Deliberately not claimed as complete
+## Items not yet implemented at the original snapshot (historical only)
 
 The TypeScript 2.0.0 surface is larger than this first Rust increment. Follow-up parity work is still required for:
 
