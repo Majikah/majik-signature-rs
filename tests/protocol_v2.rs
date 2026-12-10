@@ -248,22 +248,39 @@ fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
     assert!(sealed.verify_seal().valid);
 
     let seal = sealed.to_json().seal.unwrap();
-    let anchored = sealed
-        .with_chain_anchor(ChainAnchorV2 {
-            version: 2,
-            id: "anchor-test-1".into(),
-            chain: "solana".into(),
-            network: "devnet".into(),
-            digest: seal.hash.clone(),
-            memo: format!("majik-notary-v-1:{}", seal.hash.hash),
-            tx_signature: "test-transaction-signature".into(),
-            slot: None,
-            block_time: None,
-            confirmed_at: None,
-            status: MajikChainAnchorStatus::Pending,
-        })
-        .unwrap();
-    assert_eq!(anchored.to_json().chain_anchors.unwrap().len(), 1);
+    let correct_anchor = ChainAnchorV2 {
+        version: 2,
+        id: "anchor-test-1".into(),
+        chain: "solana".into(),
+        network: "devnet".into(),
+        digest: seal.hash.clone(),
+        memo: format!("majik-notary-v-1:{}", seal.hash.hash),
+        tx_signature: "test-transaction-signature".into(),
+        slot: None,
+        block_time: None,
+        confirmed_at: None,
+        status: MajikChainAnchorStatus::Pending,
+    };
+    let mut mismatched_anchor = correct_anchor.clone();
+    mismatched_anchor.digest.hash = "00".repeat(64);
+    let mismatch_error = sealed.with_chain_anchor(mismatched_anchor).unwrap_err();
+    assert!(mismatch_error.to_string().contains("does not match the current seal"));
+
+    let anchored = sealed.with_chain_anchor(correct_anchor.clone()).unwrap();
+    assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
+    assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap()[0].tx_signature, "test-transaction-signature");
+
+    let replacement_anchor = ChainAnchorV2 {
+        tx_signature: "replacement-transaction-signature".into(),
+        ..correct_anchor
+    };
+    let reanchored = anchored.with_chain_anchor(replacement_anchor).unwrap();
+    assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
+    assert_eq!(reanchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
+    assert_eq!(
+        reanchored.to_json().chain_anchors.as_ref().unwrap()[0].tx_signature,
+        "replacement-transaction-signature"
+    );
 
     let mut tampered_json = sealed.to_json();
     tampered_json.seal.as_mut().unwrap().hash.hash = "00".repeat(64);
@@ -434,7 +451,6 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, mismatched_identity, None).unwrap_err();
     assert_eq!(error.field(), Some("tsa"));
 }
-
 
 #[test]
 fn signature_valid_until_is_inclusive_and_expires_after_the_boundary() {

@@ -185,7 +185,6 @@ fn v2_envelope_revision_and_allowlist_commitments_use_selected_hash_algorithms()
     assert!(sealed.verify_seal().valid);
 }
 
-
 #[test]
 fn replacing_a_signer_record_is_immutable_and_recomputes_algorithm_union() {
     let key = new_key("envelope-signer-replacement");
@@ -223,8 +222,7 @@ fn replacing_a_signer_record_is_immutable_and_recomputes_algorithm_union() {
     assert_eq!(replaced.to_json().signatures[0].signer_id, replacement.signer_id());
     assert_eq!(replaced.to_json().alg, vec!["pq:ml-dsa-87"]);
 
-    let trusted =
-        ExpectedSignerV2::from_majik_key(&key, &["pq:ml-dsa-87".to_string()]).unwrap();
+    let trusted = ExpectedSignerV2::from_majik_key(&key, &["pq:ml-dsa-87".to_string()]).unwrap();
     assert!(replaced.signatures()[0].verify(content, &trusted, None).unwrap().valid);
 }
 
