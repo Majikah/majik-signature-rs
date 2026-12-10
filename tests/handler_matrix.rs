@@ -414,7 +414,6 @@ fn every_builtin_handler_roundtrips_through_the_canonical_signed_form() {
     }
 }
 
-
 #[test]
 fn pdf_legacy_append_and_prepend_mutations_are_not_misclassified_as_canonical() {
     let handler = PdfHandler;
