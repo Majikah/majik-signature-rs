@@ -209,6 +209,23 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
 }
 
 #[test]
+fn root_facade_signature_json_string_enforces_the_utf8_byte_limit() {
+    use majik_signature::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES;
+
+    // This contains fewer UTF-8 characters than bytes, and still must be
+    // rejected at the same byte boundary as the TypeScript facade.
+    let oversized_multibyte = "é".repeat(MAX_SIGNATURE_RECORD_JSON_BYTES / 2 + 1);
+    assert!(oversized_multibyte.len() > MAX_SIGNATURE_RECORD_JSON_BYTES);
+    assert!(MajikSignature::from_json_str(&oversized_multibyte).is_err());
+
+    // Size is checked before JSON parsing, so a large malformed string reports
+    // the resource boundary rather than doing unbounded parser work.
+    let oversized_invalid = " ".repeat(MAX_SIGNATURE_RECORD_JSON_BYTES + 1);
+    let error = MajikSignature::from_json_str(&oversized_invalid).unwrap_err();
+    assert!(error.to_string().contains("maximum supported size"));
+}
+
+#[test]
 fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations() {
     use std::collections::HashMap;
 
