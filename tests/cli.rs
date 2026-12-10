@@ -1071,7 +1071,6 @@ fn v2_cli_detached_verify_fails_closed_for_missing_and_malformed_sidecars() {
     assert_eq!(verified["valid"], true);
 }
 
-
 #[test]
 fn v1_cli_map_verification_recognizes_a_uniquely_relocated_file_by_content_hash() {
     let dir = tempdir("cli_v1_map_relocated");
