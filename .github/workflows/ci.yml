@@ -49,6 +49,11 @@ jobs:
       - name: Reject Windows symlink inputs and skip symlinked folder entries
         run: cargo test --features cli --lib windows_symlink_ -- --nocapture
 
+      - name: Exercise Windows output races and interrupted staging
+        run: |
+          cargo test --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner -- --exact
+          cargo test --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination -- --exact
+
       # - uses: actions/setup-python@v5
       #   with:
       #     python-version: "3.11"
