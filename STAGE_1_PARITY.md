@@ -44,10 +44,13 @@ The Rust interface is synchronous and reader-based (`Read`); it does not imitate
 - [x] Add subprocess coverage for detached V2 sidecars, source-file immutability, no-overwrite/explicit-overwrite behavior, tamper rejection, and V1 CLI selection.
 - [x] Add a folder-output containment regression that rejects an output directory nested inside the input tree.
 - [x] Retain TypeScript 2.0.1 usage-validation regressions for incompatible CLI options and protocol/hash/TSA selection.
+- [x] Add subprocess coverage for selected algorithm/hash signing, repeated algorithm flags for a hybrid profile, allowlisted map creation and co-signing, ZIP bundle contents, `can-sign`, and continue-on-error batch results.
+- [x] Verify V2 batch failure entries serialize as `{ path, error }` objects and preserve partial-success behavior.
+- [x] Expand parser rejection coverage for missing signing keys, `--bundle` without map/co-sign, conflicting map/co-sign and detached/co-sign modes, allowlist-plus-co-sign, strict/order, V1 hash selection, and TSA mode.
 - [x] Pin the TypeScript CLI source used by CI rather than testing against floating `main`.
 - [x] Run bidirectional CLI interoperability: TypeScript-generated V2 artifacts are verified by Rust, and Rust-generated V2 artifacts are verified by TypeScript.
 
-The full parser/flag/result matrix and all command-specific failure combinations remain open below.
+The full CLI result-schema matrix, interruption/atomic-output cases, and remaining command-specific diagnostics remain open below.
 
 ### Office/ZIP hardening
 
@@ -80,7 +83,11 @@ Do not mark Stage 1 complete just because the current CI is green. The following
 - [ ] Merge TypeScript compatibility prerequisite [PR #18](https://github.com/Majikah/majik-signature/pull/18).
 - [ ] After #18 merges, pin Rust CI to the exact merged TypeScript commit and rerun bidirectional CLI interoperability.
 - [ ] Keep Falcon-512 and Falcon-1024 reserved/unsupported in both registries until a vetted, explicitly defined Falcon Round-3 wire encoding is available and passes KATs, size/canonical-encoding tests, and bidirectional interoperability vectors.
-- [ ] Complete the remaining algorithm registry/validator vectors: duplicate and reordered algorithm sets, malformed identifiers, key/signature lengths, encoding canonicality, and cross-version unsupported-algorithm cases.
+- [x] Add signature-registry vectors for canonical sorted listing, reverse-order normalization, duplicate/empty/oversized/unknown selections, reserved Falcon IDs, and non-signature KEM/hash IDs.
+- [x] Check exact public-key, private-key, and signature lengths for all 16 supported registry entries in both raw-byte and canonical-Base64 forms.
+- [x] Verify malformed/noncanonical Base64 rejection and typed key-versus-signature validation errors; prove raw buffers are copied and private-key copies use zeroizing storage.
+- [x] Verify the Ed25519 primitive against the RFC 8032 empty-message known-answer vector and reject tampered messages and signatures.
+- [ ] Add shared TypeScript/Rust known-answer fixtures for the remaining ML-DSA/SLH-DSA primitives and complete cross-version/unsupported-algorithm wire vectors.
 
 Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorithms and wire formats; do not add an unvetted or unmaintained primitive merely to make registry names match.
 
@@ -90,7 +97,8 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 - [ ] Complete serialized/compact record helpers, inspection helpers, and public-facade behavior against the TypeScript API.
 - [ ] Add table-driven parse/serialization tests for malformed JSON, CBOR, binary containers, invalid field combinations, and boundary lengths.
 - [ ] Confirm V2 parse/verify failures remain fail-closed and never fall back to V1 parsing.
-- [ ] Complete hash and signature validator vectors for malformed/canonical hex and Base64, raw bytes, JSON, CBOR, and defensive-copy behavior where applicable.
+- [x] Complete primitive key/signature length and Base64/raw-byte validation, canonical Base64 checks, validation error typing, defensive-copy behavior, zeroizing private-key output, and an Ed25519 verification KAT.
+- [ ] Complete remaining canonical hex, JSON/CBOR serialization, malformed container/field-combination, and broader cross-language hash/signature fixture vectors.
 
 ### 3. CLI behavior and output contract
 
@@ -124,7 +132,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 ## Validation status and merge gate
 
-**Implementation/test snapshot:** Commit `e58e58decc1d0b79b89634dcbcc15e89d896266d` passed all three jobs in [CI run #500](https://github.com/Majikah/majik-signature-rs/actions/runs/48436418649). The parity/status documents have since been refreshed on this PR branch; use the latest PR-head Actions run to confirm the final documentation commits.
+**Implementation/test snapshot:** Commit `be94fb5e2326f2bcd1e350b33dd2074e74f271c7` passed all three jobs in [CI run #522](https://github.com/Majikah/majik-signature-rs/actions/runs/48444452675). This includes the expanded registry, validator, and CLI acceptance tests. These parity documents are being refreshed in a subsequent commit; the latest PR-head Actions run must also pass before merge.
 
 Passed checks in that run:
 
@@ -140,8 +148,8 @@ Before merge:
 
 1. Merge TypeScript PR #18 and update the Rust interoperability pin to the merged commit.
 2. Complete the remaining Stage 1 checklist above or explicitly agree on exclusions and record their rationale.
-3. Refresh the test map and review the remaining unsupported/partial areas.
-4. Rerun the full required CI against the final PR head and obtain the final review.
+3. Review the updated test map and agree on any explicitly deferred or language-specific exclusions.
+4. Rerun the full required CI against the final PR head after the documentation refresh, then obtain the final review.
 
 ## Explicitly deferred from this PR
 
