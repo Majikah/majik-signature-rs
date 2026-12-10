@@ -27,7 +27,7 @@ impl Read for ErrorAfterPrefixReader {
             output[..count].copy_from_slice(&bytes[..count]);
             return Ok(count);
         }
-        Err(io::Error::new(io::ErrorKind::Other, "simulated source read failure"))
+        Err(io::Error::other("simulated source read failure"))
     }
 }
 
