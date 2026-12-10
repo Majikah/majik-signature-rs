@@ -574,7 +574,6 @@ mod hardening_tests {
         assert_eq!(files[0].bytes, b"inside root");
     }
 
-
     #[cfg(windows)]
     #[test]
     fn windows_symlink_destination_is_not_followed_by_overwrite_or_no_clobber() {
@@ -607,5 +606,4 @@ mod hardening_tests {
             }
         }
     }
-
 }
