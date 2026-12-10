@@ -99,7 +99,8 @@ fn policy_v0_allowlist_seal_preimage_survives_json_and_cbor_round_trips() {
         timestamp: Some(STAMP.into()),
         ..SignOptionsV2::default()
     };
-    let issuer_record = MajikSignatureRecordV2::sign(b"policy-v0 envelope content", &issuer, Some(&options)).unwrap();
+    let issuer_record =
+        MajikSignatureRecordV2::sign(b"policy-v0 envelope content", &issuer, Some(&options)).unwrap();
     let signed = unsigned.with_signature(&issuer_record).unwrap();
 
     assert_eq!(signed.to_json().policy.as_ref().unwrap().version, 0);
@@ -146,7 +147,8 @@ fn v2_envelope_revision_and_allowlist_commitments_use_selected_hash_algorithms()
         .with_file_version(FileVersionV2Input {
             version: 1,
             timestamp: STAMP.into(),
-            content_hash: majik_signature::MajikHash::digest(b"revision one", HashAlgorithmId::Sha384).to_json(),
+            content_hash: majik_signature::MajikHash::digest(b"revision one", HashAlgorithmId::Sha384)
+                .to_json(),
             previous_version_hash: None,
             created_by: Some(issuer_id.clone()),
             message: Some("first".into()),
@@ -154,26 +156,31 @@ fn v2_envelope_revision_and_allowlist_commitments_use_selected_hash_algorithms()
         .unwrap();
     let first_entry = first.to_json().file_versions.unwrap()[0].clone();
     let first_link =
-        MajikSignatureEnvelopeV2::hash_file_version_entry(&first_entry, Some(HashAlgorithmId::Sha512)).unwrap();
+        MajikSignatureEnvelopeV2::hash_file_version_entry(&first_entry, Some(HashAlgorithmId::Sha512))
+            .unwrap();
     assert_eq!(first_link.alg(), HashAlgorithmId::Sha512);
 
     let second = first
         .with_file_version(FileVersionV2Input {
             version: 2,
             timestamp: "2026-12-10T09:32:00.000Z".into(),
-            content_hash: majik_signature::MajikHash::digest(b"revision two", HashAlgorithmId::Sha3_256).to_json(),
+            content_hash: majik_signature::MajikHash::digest(b"revision two", HashAlgorithmId::Sha3_256)
+                .to_json(),
             previous_version_hash: Some(first_link.to_json()),
             created_by: Some(issuer_id.clone()),
             message: Some("second".into()),
         })
         .unwrap();
     assert!(second.verify_version_chain_integrity().valid);
-    let chain_hash =
-        MajikSignatureEnvelopeV2::hash_file_version_chain(&second.to_json().file_versions.unwrap(), Some(HashAlgorithmId::Sha3_512))
-            .unwrap();
+    let chain_hash = MajikSignatureEnvelopeV2::hash_file_version_chain(
+        &second.to_json().file_versions.unwrap(),
+        Some(HashAlgorithmId::Sha3_512),
+    )
+    .unwrap();
     assert_eq!(chain_hash.alg(), HashAlgorithmId::Sha3_512);
 
-    let sealed = second.with_seal(&issuer_id, "2026-12-10T09:33:00.000Z", Some(HashAlgorithmId::Sha3_256)).unwrap();
+    let sealed =
+        second.with_seal(&issuer_id, "2026-12-10T09:33:00.000Z", Some(HashAlgorithmId::Sha3_256)).unwrap();
     assert_eq!(sealed.to_json().seal.as_ref().unwrap().hash.alg, "hash:sha3-256");
     assert!(sealed.verify_seal().valid);
 }
@@ -186,17 +193,11 @@ fn envelope_algorithm_union_is_derived_from_all_contained_signature_records() {
     let pq_only = MajikSignatureRecordV2::sign(
         b"union content",
         &pq_key,
-        Some(&SignOptionsV2 {
-            algorithms: Some(vec!["pq:ml-dsa-87".into()]),
-            ..SignOptionsV2::default()
-        }),
+        Some(&SignOptionsV2 { algorithms: Some(vec!["pq:ml-dsa-87".into()]), ..SignOptionsV2::default() }),
     )
     .unwrap();
 
-    let envelope = MajikSignatureEnvelopeV2::empty()
-        .with_signature(&hybrid)
-        .unwrap()
-        .with_signature(&pq_only)
-        .unwrap();
+    let envelope =
+        MajikSignatureEnvelopeV2::empty().with_signature(&hybrid).unwrap().with_signature(&pq_only).unwrap();
     assert_eq!(envelope.to_json().alg, vec!["classic:ed25519", "pq:ml-dsa-87"]);
 }
