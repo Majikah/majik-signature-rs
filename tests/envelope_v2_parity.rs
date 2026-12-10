@@ -95,7 +95,7 @@ fn policy_v0_allowlist_seal_preimage_survives_json_and_cbor_round_trips() {
     let unsigned = MajikSignatureEnvelopeV2::empty().with_allowlist(&allowlist, &issuer_id).unwrap();
     let options = SignOptionsV2 {
         hash_algorithm: Some(HashAlgorithmId::Sha384),
-        allowlist_hash: Some(allowlist_hash.to_json()),
+        allowlist_hash: Some(allowlist_hash),
         timestamp: Some(STAMP.into()),
         ..SignOptionsV2::default()
     };
@@ -135,7 +135,7 @@ fn v2_envelope_revision_and_allowlist_commitments_use_selected_hash_algorithms()
     let unsigned = MajikSignatureEnvelopeV2::empty().with_allowlist(&allowlist, &issuer_id).unwrap();
     let options = SignOptionsV2 {
         hash_algorithm: Some(HashAlgorithmId::Sha384),
-        allowlist_hash: Some(allowlist_hash.to_json()),
+        allowlist_hash: Some(allowlist_hash),
         timestamp: Some(STAMP.into()),
         ..SignOptionsV2::default()
     };
