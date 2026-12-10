@@ -574,4 +574,38 @@ mod hardening_tests {
         assert_eq!(files[0].bytes, b"inside root");
     }
 
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_symlink_destination_is_not_followed_by_overwrite_or_no_clobber() {
+        use std::os::windows::fs::symlink_file;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let destination = directory.path().join("linked-output.txt");
+        fs::write(&target, b"target must remain unchanged").unwrap();
+        symlink_file(&target, &destination).expect("create Windows output symlink");
+
+        let no_clobber_error = write_bytes(&destination, b"attacker bytes", false).unwrap_err();
+        assert!(no_clobber_error.to_string().contains("already exists"), "{no_clobber_error}");
+        assert!(fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+
+        // Windows rename behavior differs by filesystem. Either replacing the
+        // link itself or rejecting the operation is safe; following the link
+        // and changing its target is never acceptable.
+        let overwrite = write_bytes(&destination, b"replacement bytes", true);
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+        match overwrite {
+            Ok(()) => {
+                assert!(!fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+                assert_eq!(fs::read(&destination).unwrap(), b"replacement bytes");
+            }
+            Err(_) => {
+                assert!(fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+                assert_eq!(fs::read(&destination).unwrap(), b"target must remain unchanged");
+            }
+        }
+    }
+
 }
