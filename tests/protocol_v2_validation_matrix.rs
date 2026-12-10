@@ -2,8 +2,8 @@
 
 mod common;
 
-use common::new_key;
 use ciborium::value::Value;
+use common::new_key;
 use majik_signature::core::cbor::{decode_cbor, encode_cbor};
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::MajikSignatureV2JSON;
@@ -25,7 +25,6 @@ fn assert_rejected(
         "{label} must be rejected by the V2 record validator"
     );
 }
-
 
 fn replace_first_cbor_array_entry_identifier(
     value: &mut Value,
@@ -127,12 +126,7 @@ fn v2_record_json_and_cbor_decoders_reject_unknown_missing_and_trailing_data() {
 #[test]
 fn v2_record_validation_rejects_unknown_and_non_signature_algorithm_wire_ids() {
     let baseline = record().to_json();
-    let unsupported = [
-        "pq:fn-dsa-512",
-        "pq:ml-kem-768",
-        "hash:sha-256",
-        "pq:future-signature",
-    ];
+    let unsupported = ["pq:fn-dsa-512", "pq:ml-kem-768", "hash:sha-256", "pq:future-signature"];
 
     let encoded_record = record().to_cbor().unwrap();
     for algorithm in unsupported {
@@ -145,12 +139,7 @@ fn v2_record_validation_rejects_unknown_and_non_signature_algorithm_wire_ids() {
 
         for (array_name, identifier_name) in [("keys", "id"), ("signatures", "alg")] {
             let mut wire = decode_cbor(&encoded_record).unwrap();
-            replace_first_cbor_array_entry_identifier(
-                &mut wire,
-                array_name,
-                identifier_name,
-                algorithm,
-            );
+            replace_first_cbor_array_entry_identifier(&mut wire, array_name, identifier_name, algorithm);
             let malformed_wire = encode_cbor(&wire).unwrap();
             assert!(
                 MajikSignatureRecordV2::from_cbor(&malformed_wire).is_err(),
