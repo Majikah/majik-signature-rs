@@ -440,7 +440,7 @@ fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
     use base64::engine::general_purpose::STANDARD as B64;
     use base64::Engine as _;
     use majik_signature::protocol::v1::types::TsaDigestScope;
-    use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
+    use majik_signature::protocol::v2::types::TsaIdentityV2;
 
     const TSA_MNEMONIC: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
     let signer_key = create_key();
