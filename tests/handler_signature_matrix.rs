@@ -144,6 +144,7 @@ fn v2_file_signing_and_trusted_verification_cover_every_builtin_handler() {
             allow_embedded_signers: false,
             mime_type: mime.map(str::to_string),
             force_fallback: false,
+            now: None,
         };
         let verified = MajikSignatureEmbedV2::verify_file(&signed.blob, Some(&verify_options))
             .unwrap_or_else(|error| panic!("{name}: V2 verification failed: {error}"));
