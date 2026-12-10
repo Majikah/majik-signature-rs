@@ -183,7 +183,7 @@ fn office_embedding_rejects_crc_mismatch_even_when_headers_agree() {
     let handler = OfficeHandler;
     let mut archive = office_archive();
     let (_, central) = entry_directory_offsets(&archive, b"word/document.xml");
-    let crc = read_u32(&archive, central + 16);
+    let crc = read_u32(&archive, central + 16) as u32;
     set_entry_crc(&mut archive, b"word/document.xml", crc ^ 0x0000_0001);
 
     // Local and central metadata agree with each other, but not with the data.
