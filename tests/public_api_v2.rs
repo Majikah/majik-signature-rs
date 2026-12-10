@@ -429,7 +429,6 @@ fn root_facade_exposes_v2_file_seal_tsa_and_signroom_workflows() {
     let _: Option<MajikTsaRequestV2> = None;
 }
 
-
 #[test]
 fn crate_root_version_dispatch_rejects_unknown_schemas_and_never_downgrades_malformed_v2() {
     let key = new_key("root-version-dispatch-fail-closed");
