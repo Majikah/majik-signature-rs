@@ -168,3 +168,53 @@ fn issuer_policy_integrity_rejects_a_tampered_signed_policy_hash() {
     let error = MajikSignatureEnvelopeV2::from_json(tampered_json).unwrap_err();
     assert!(error.to_string().contains("Envelope policy does not match the issuer signed commitment"));
 }
+
+
+#[test]
+fn issuer_policy_rejects_an_algorithm_outside_the_committed_allowlist() {
+    let issuer = new_key("policy-v2-algorithm-issuer");
+    let participant = new_key("policy-v2-algorithm-participant");
+    let issuer_algorithms = vec!["classic:ed25519".to_string()];
+    let participant_profile = algorithms();
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let participant_trust = trusted(&participant, &participant_profile);
+    let envelope = policy_envelope(
+        issuer_trust.clone(),
+        participant_trust,
+        issuer_algorithms.clone(),
+    );
+
+    let policy = envelope.to_json().policy.unwrap();
+    let policy_hash = MajikSignatureEnvelopeV2::hash_policy(
+        &policy,
+        &issuer_algorithms,
+        Some(HashAlgorithmId::Sha3_256),
+    ).unwrap();
+    let issuer_record = MajikSignatureRecordV2::sign(
+        b"policy rejects non-allowlisted algorithms",
+        &issuer,
+        Some(&SignOptionsV2 {
+            algorithms: Some(issuer_algorithms),
+            hash_algorithm: Some(HashAlgorithmId::Sha3_512),
+            policy_hash: Some(policy_hash),
+            timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+            ..SignOptionsV2::default()
+        }),
+    ).unwrap();
+    let envelope = envelope.with_signature(&issuer_record).unwrap();
+
+    let participant_record = MajikSignatureRecordV2::sign(
+        b"policy rejects non-allowlisted algorithms",
+        &participant,
+        Some(&SignOptionsV2 {
+            algorithms: Some(participant_profile),
+            timestamp: Some("2026-12-10T00:01:00.000Z".into()),
+            ..SignOptionsV2::default()
+        }),
+    ).unwrap();
+    let error = envelope.with_signature(&participant_record).unwrap_err();
+    assert!(
+        error.to_string().contains("algorithm"),
+        "unexpected policy algorithm diagnostic: {error}"
+    );
+}
