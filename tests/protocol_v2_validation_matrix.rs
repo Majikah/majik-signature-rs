@@ -134,6 +134,7 @@ fn v2_record_validation_rejects_unknown_and_non_signature_algorithm_wire_ids() {
         "pq:future-signature",
     ];
 
+    let encoded_record = record().to_cbor().unwrap();
     for algorithm in unsupported {
         assert_rejected(&baseline, &format!("unsupported key algorithm {algorithm}"), |value| {
             value.keys[0].id = algorithm.into();
@@ -143,8 +144,7 @@ fn v2_record_validation_rejects_unknown_and_non_signature_algorithm_wire_ids() {
         });
 
         for (array_name, identifier_name) in [("keys", "id"), ("signatures", "alg")] {
-            let encoded = record().to_cbor().unwrap();
-            let mut wire = decode_cbor(&encoded).unwrap();
+            let mut wire = decode_cbor(&encoded_record).unwrap();
             replace_first_cbor_array_entry_identifier(
                 &mut wire,
                 array_name,
