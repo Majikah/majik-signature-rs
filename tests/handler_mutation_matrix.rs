@@ -145,7 +145,9 @@ fn text_handler_rejects_the_typescript_embedded_mutation_families() {
         append(&signed, 100, b'A')
     });
     assert_embedded_attack_rejected(&handler, source, "prepend one byte", |signed| prepend(&signed, b"A"));
-    assert_embedded_attack_rejected(&handler, source, "append whitespace", |signed| append(&signed, 1, b'\n'));
+    assert_embedded_attack_rejected(&handler, source, "append whitespace", |signed| {
+        append(&signed, 1, b'\n')
+    });
     assert_embedded_attack_rejected(&handler, source, "append lone BEGIN marker", |signed| {
         let mut marker = b"\n\n".to_vec();
         marker.extend_from_slice(BEGIN);
@@ -215,17 +217,22 @@ fn wav_handler_rejects_riff_size_and_trailing_isig_mutations() {
         signed[4] = signed[4].wrapping_add(8);
         signed
     });
-    assert_embedded_attack_rejected(&handler, &source, "append LIST/INFO holding forged ISIG", |mut signed| {
-        let mut info = b"INFO".to_vec();
-        info.extend_from_slice(b"ISIG");
-        info.extend_from_slice(&4u32.to_le_bytes());
-        info.extend_from_slice(b"evil");
-        let mut list = b"LIST".to_vec();
-        list.extend_from_slice(&(info.len() as u32).to_le_bytes());
-        list.extend_from_slice(&info);
-        signed.extend_from_slice(&list);
-        signed
-    });
+    assert_embedded_attack_rejected(
+        &handler,
+        &source,
+        "append LIST/INFO holding forged ISIG",
+        |mut signed| {
+            let mut info = b"INFO".to_vec();
+            info.extend_from_slice(b"ISIG");
+            info.extend_from_slice(&4u32.to_le_bytes());
+            info.extend_from_slice(b"evil");
+            let mut list = b"LIST".to_vec();
+            list.extend_from_slice(&(info.len() as u32).to_le_bytes());
+            list.extend_from_slice(&info);
+            signed.extend_from_slice(&list);
+            signed
+        },
+    );
 }
 
 #[test]
@@ -271,15 +278,20 @@ fn detached_preparation_rejects_signature_shaped_text_and_pdf_mutations() {
         mutated.extend_from_slice(&marker);
         mutated
     });
-    assert_detached_attack_rejected(&text, source, "complete marker block with invalid envelope", |mutated| {
-        let mut block = b"\n\n".to_vec();
-        block.extend_from_slice(BEGIN);
-        block.extend_from_slice(b"\nQUJD\n");
-        block.extend_from_slice(END);
-        block.extend_from_slice(b"\n");
-        mutated.extend_from_slice(&block);
-        mutated
-    });
+    assert_detached_attack_rejected(
+        &text,
+        source,
+        "complete marker block with invalid envelope",
+        |mutated| {
+            let mut block = b"\n\n".to_vec();
+            block.extend_from_slice(BEGIN);
+            block.extend_from_slice(b"\nQUJD\n");
+            block.extend_from_slice(END);
+            block.extend_from_slice(b"\n");
+            mutated.extend_from_slice(&block);
+            mutated
+        },
+    );
     assert_detached_attack_rejected(&text, source, "prepend UTF-8 BOM", |mutated| {
         prepend(&mutated, b"\xef\xbb\xbf")
     });
