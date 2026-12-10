@@ -180,19 +180,24 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
     let v1_container = v1_envelope.to_mjksig_bytes().unwrap();
     let v2_container = v2_envelope.to_mjksig_bytes().unwrap();
     assert!(V1Envelope::from_mjksig(&v2_container).is_err());
-    assert!(V2Envelope::from_mjksig(&v1_container).is_err());
 
-    // Cross-generation conversion is available only through the explicit
-    // migration route, and it preserves the historical signature payload.
+    // The V2 container loader intentionally imports legacy V1 logical
+    // envelopes and normalizes them without changing their signed payload.
+    let migrated_container = V2Envelope::from_mjksig(&v1_container).unwrap();
+    assert_eq!(migrated_container.to_json().version, 2);
+    assert_eq!(migrated_container.signatures()[0].to_json().payload_version, 1);
+
+    // The explicit typed migration API has the same preservation contract.
     let migrated = V2Envelope::from_legacy_json(&v1_envelope.to_json()).unwrap();
     assert_eq!(migrated.to_json().version, 2);
     assert_eq!(migrated.signatures()[0].to_json().payload_version, 1);
-    assert!(
-        migrated.signatures()[0]
-            .verify(content, &MajikSignature::expected_signer_from_key(&key).unwrap(), None)
-            .unwrap()
-            .valid
-    );
+
+    let trusted = MajikSignature::expected_signer_from_key(&key).unwrap();
+    for envelope in [&migrated_container, &migrated] {
+        assert!(
+            envelope.signatures()[0].verify(content, &trusted, None).unwrap().valid
+        );
+    }
 }
 
 #[test]
