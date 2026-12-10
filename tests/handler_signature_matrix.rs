@@ -7,7 +7,7 @@ use majik_signature::core::embed::zipio::{zip_stored, ZipEntries};
 use majik_signature::protocol::v2::{
     MajikSignatureEmbedV2, SignFileV2Options, VerificationKeySourceV2, VerifyFileV2Options,
 };
-use majik_signature::{DEFAULT_SIGNATURE_ALGORITHMS};
+use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
 fn odf_package(mime: &str) -> Vec<u8> {
     let mut entries = ZipEntries::new();
@@ -23,82 +23,100 @@ fn ooxml_package(document_path: &str) -> Vec<u8> {
     zip_stored(&entries).unwrap()
 }
 
+fn png_fixture() -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in [("IHDR", vec![0u8; 13]), ("IDAT", vec![1, 2, 3]), ("IEND", vec![])] {
+        bytes.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        bytes.extend_from_slice(kind.as_bytes());
+        bytes.extend_from_slice(&data);
+        bytes.extend_from_slice(&[0, 0, 0, 0]);
+    }
+    bytes
+}
+
+fn wav_fixture() -> Vec<u8> {
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend_from_slice(&(4u32 + 8 + 4).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEdata");
+    bytes.extend_from_slice(&4u32.to_le_bytes());
+    bytes.extend_from_slice(&[1, 2, 3, 4]);
+    bytes
+}
+
+fn mp3_fixture() -> Vec<u8> {
+    let mut bytes = b"ID3".to_vec();
+    bytes.extend_from_slice(&[3, 0, 0, 0, 0, 0, 13]);
+    bytes.extend_from_slice(b"TIT2");
+    bytes.extend_from_slice(&3u32.to_be_bytes());
+    bytes.extend_from_slice(&[0, 0, 0, b'h', b'i']);
+    bytes.extend_from_slice(&[0xff, 0xfb, 0x90, 0x00, 1, 2, 3]);
+    bytes
+}
+
+fn mp4_box(kind: &str, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = u32::try_from(payload.len() + 8).unwrap().to_be_bytes().to_vec();
+    bytes.extend_from_slice(kind.as_bytes());
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
+fn mp4_fixture() -> Vec<u8> {
+    let mut bytes = mp4_box("ftyp", b"isom\0\0\0\0");
+    bytes.extend_from_slice(&mp4_box("moov", &mp4_box("free", &[])));
+    bytes.extend_from_slice(&mp4_box("mdat", b"V2 MP4 media payload"));
+    bytes
+}
+
+fn flac_fixture() -> Vec<u8> {
+    let mut bytes = b"fLaC".to_vec();
+    bytes.extend_from_slice(&[0x80, 0, 0, 34]);
+    bytes.extend_from_slice(&[0u8; 34]);
+    bytes.extend_from_slice(&[0xff, 0xf8, 1, 2, 3]);
+    bytes
+}
+
 fn cases() -> Vec<(&'static str, Vec<u8>, Option<&'static str>)> {
     vec![
         ("text", b"V2 handler integration\n".to_vec(), Some("text/plain")),
-        ("pdf", b"%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n".to_vec(), Some("application/pdf")),
-        ("png", {
-            let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-            for (kind, data) in [("IHDR", vec![0u8; 13]), ("IDAT", vec![1, 2, 3]), ("IEND", vec![])] {
-                bytes.extend_from_slice(&(data.len() as u32).to_be_bytes());
-                bytes.extend_from_slice(kind.as_bytes());
-                bytes.extend_from_slice(&data);
-                bytes.extend_from_slice(&[0, 0, 0, 0]);
-            }
-            bytes
-        }, Some("image/png")),
-        ("jpeg", vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9], Some("image/jpeg")),
-        ("wav", {
-            let mut bytes = b"RIFF".to_vec();
-            bytes.extend_from_slice(&(4u32 + 8 + 4).to_le_bytes());
-            bytes.extend_from_slice(b"WAVEdata");
-            bytes.extend_from_slice(&4u32.to_le_bytes());
-            bytes.extend_from_slice(&[1, 2, 3, 4]);
-            bytes
-        }, Some("audio/wav")),
-        ("mp3", {
-            let mut bytes = b"ID3".to_vec();
-            bytes.extend_from_slice(&[3, 0, 0, 0, 0, 0, 13]);
-            bytes.extend_from_slice(b"TIT2");
-            bytes.extend_from_slice(&3u32.to_be_bytes());
-            bytes.extend_from_slice(&[0, 0, 0, b'h', b'i']);
-            bytes.extend_from_slice(&[0xff, 0xfb, 0x90, 0x00, 1, 2, 3]);
-            bytes
-        }, Some("audio/mpeg")),
-        ("mp4", {
-            let mut bytes = (16u32).to_be_bytes().to_vec();
-            bytes.extend_from_slice(b"ftypisom\0\0\0\0");
-            bytes.extend_from_slice(&16u32.to_be_bytes());
-            bytes.extend_from_slice(b"moov");
-            bytes.extend_from_slice(&8u32.to_be_bytes());
-            bytes.extend_from_slice(b"free");
-            bytes
-        }, Some("video/mp4")),
-        ("flac", {
-            let mut bytes = b"fLaC".to_vec();
-            bytes.extend_from_slice(&[0x80, 0, 0, 34]);
-            bytes.extend_from_slice(&[0u8; 34]);
-            bytes.extend_from_slice(&[0xff, 0xf8, 1, 2, 3]);
-            bytes
-        }, Some("audio/flac")),
-        ("matroska", vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01], Some("video/x-matroska")),
-        (
-            "docx",
-            ooxml_package("word/document.xml"),
-            Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-        ),
-        (
-            "xlsx",
-            ooxml_package("xl/workbook.xml"),
-            Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-        ),
-        (
-            "pptx",
-            ooxml_package("ppt/presentation.xml"),
-            Some("application/vnd.openxmlformats-officedocument.presentationml.presentation"),
-        ),
-        ("odt", odf_package("application/vnd.oasis.opendocument.text"), Some("application/vnd.oasis.opendocument.text")),
-        (
-            "ods",
-            odf_package("application/vnd.oasis.opendocument.spreadsheet"),
-            Some("application/vnd.oasis.opendocument.spreadsheet"),
-        ),
-        (
-            "odp",
-            odf_package("application/vnd.oasis.opendocument.presentation"),
-            Some("application/vnd.oasis.opendocument.presentation"),
-        ),
+        ("pdf", b"%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n".to_vec(), None),
+        ("png", png_fixture(), None),
+        ("jpeg", vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9], None),
+        ("wav", wav_fixture(), None),
+        ("mp3", mp3_fixture(), None),
+        ("mp4", mp4_fixture(), None),
+        ("flac", flac_fixture(), None),
+        ("matroska", vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01], None),
+        ("docx", ooxml_package("word/document.xml"), None),
+        ("xlsx", ooxml_package("xl/workbook.xml"), None),
+        ("pptx", ooxml_package("ppt/presentation.xml"), None),
+        ("odt", odf_package("application/vnd.oasis.opendocument.text"), None),
+        ("ods", odf_package("application/vnd.oasis.opendocument.spreadsheet"), None),
+        ("odp", odf_package("application/vnd.oasis.opendocument.presentation"), None),
     ]
+}
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .unwrap_or_else(|| panic!("fixture does not contain {needle:?}"))
+}
+
+fn content_offset(name: &str, signed: &[u8]) -> usize {
+    match name {
+        "text" => 0,
+        "pdf" => 12,
+        "png" => 42,
+        "jpeg" => 6,
+        "wav" => 20,
+        "mp3" => 20,
+        "mp4" => 40,
+        "flac" => 10,
+        "matroska" => 7,
+        "docx" | "xlsx" | "pptx" => find_bytes(signed, b"<document/>"),
+        "odt" | "ods" | "odp" => find_bytes(signed, b"<office:document-content/>"),
+        _ => unreachable!("unlisted handler"),
+    }
 }
 
 #[test]
@@ -139,18 +157,8 @@ fn v2_file_signing_and_trusted_verification_cover_every_builtin_handler() {
         );
 
         let mut tampered = signed.blob.clone();
-        let content_byte = match name {
-            "pdf" => 8,
-            "png" => 30,
-            "jpeg" => 4,
-            "wav" => 24,
-            "mp3" => 20,
-            "mp4" => 12,
-            "flac" => 20,
-            "matroska" => 7,
-            _ => 0,
-        };
-        tampered[content_byte] ^= 0x01;
+        let offset = content_offset(name, &tampered);
+        tampered[offset] ^= 0x01;
         let rejected = MajikSignatureEmbedV2::verify_file(&tampered, Some(&verify_options));
         assert!(
             rejected.is_err() || rejected.is_ok_and(|result| !result.valid),
