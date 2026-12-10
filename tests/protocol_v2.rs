@@ -293,3 +293,68 @@ fn v2_envelope_rejects_a_broken_revision_link() {
         .unwrap_err();
     assert!(error.to_string().contains("does not link"));
 }
+
+
+#[test]
+fn v2_tsa_preserves_independent_content_signature_and_token_hash_algorithms() {
+    use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
+
+    let signer_key = create_key();
+    let tsa_key = create_key();
+    let content = b"V2 TSA selected digest algorithms";
+    let subject_options = SignOptionsV2 {
+        hash_algorithm: Some(HashAlgorithmId::Sha3_512),
+        ..SignOptionsV2::default()
+    };
+    let subject = MajikSignatureRecordV2::sign(content, &signer_key, Some(&subject_options)).unwrap();
+    let tsa_trust =
+        ExpectedSignerV2::from_majik_key(&tsa_key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string))
+            .unwrap();
+    let identity = TsaIdentityV2 {
+        id: "selected-algorithm-tsa".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+    let tsa_options = SignTsaOptionsV2 {
+        timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+        hash_algorithm: Some(HashAlgorithmId::Sha3_256),
+        ..SignTsaOptionsV2::default()
+    };
+
+    let content_request =
+        subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    assert_eq!(content_request.digest.hash.alg, HashAlgorithmId::Sha3_512.as_str());
+
+    let content_token =
+        MajikSignatureRecordV2::sign_tsa(&content_request, &tsa_key, identity.clone(), Some(&tsa_options))
+            .unwrap();
+    assert_eq!(content_token.payload.digest.hash.alg, HashAlgorithmId::Sha3_512.as_str());
+    assert_eq!(content_token.signature.content_hash.alg, HashAlgorithmId::Sha3_256.as_str());
+
+    let content_attested = subject.with_tsa(content_token, Some(&tsa_trust)).unwrap();
+    let content_result = content_attested.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(content_result.valid, "{:?}", content_result.reason);
+    assert!(content_result.trusted);
+
+    let signature_request = subject
+        .build_tsa_request_payload(Some(TsaDigestScope::Signature), Some(HashAlgorithmId::Sha384))
+        .unwrap();
+    assert_eq!(signature_request.digest.hash.alg, HashAlgorithmId::Sha384.as_str());
+
+    let signature_token =
+        MajikSignatureRecordV2::sign_tsa(&signature_request, &tsa_key, identity, Some(&tsa_options))
+            .unwrap();
+    assert_eq!(signature_token.payload.digest.hash.alg, HashAlgorithmId::Sha384.as_str());
+    assert_eq!(signature_token.signature.content_hash.alg, HashAlgorithmId::Sha3_256.as_str());
+
+    let signature_attested = subject.with_tsa(signature_token, Some(&tsa_trust)).unwrap();
+    let signature_result = signature_attested.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(signature_result.valid, "{:?}", signature_result.reason);
+    assert!(signature_result.trusted);
+
+    let encoded = signature_attested.to_cbor().unwrap();
+    let decoded = MajikSignatureRecordV2::from_cbor(&encoded).unwrap();
+    let round_trip = decoded.verify_tsa(Some(&tsa_trust)).unwrap();
+    assert!(round_trip.valid, "{:?}", round_trip.reason);
+    assert_eq!(round_trip.digest.unwrap().hash.alg, HashAlgorithmId::Sha384.as_str());
+}
