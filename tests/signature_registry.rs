@@ -22,10 +22,8 @@ fn registry_exposes_only_supported_signature_algorithms_and_default_profile() {
 
 #[test]
 fn registry_resolution_is_nonempty_unique_and_canonical() {
-    let registered = SignatureHandlerRegistry::list()
-        .iter()
-        .map(|entry| entry.id.to_string())
-        .collect::<Vec<_>>();
+    let registered =
+        SignatureHandlerRegistry::list().iter().map(|entry| entry.id.to_string()).collect::<Vec<_>>();
 
     let mut expected = registered.clone();
     expected.sort();
@@ -40,20 +38,17 @@ fn registry_resolution_is_nonempty_unique_and_canonical() {
 
     assert!(SignatureHandlerRegistry::resolve(&[]).is_err());
 
-    let duplicate = SignatureHandlerRegistry::resolve(&[ED25519.to_string(), ED25519.to_string()])
-        .unwrap_err();
+    let duplicate =
+        SignatureHandlerRegistry::resolve(&[ED25519.to_string(), ED25519.to_string()]).unwrap_err();
     assert!(duplicate.to_string().to_lowercase().contains("unique"));
 
-    let unknown =
-        SignatureHandlerRegistry::resolve(&["pq:future-signature".to_string()]).unwrap_err();
+    let unknown = SignatureHandlerRegistry::resolve(&["pq:future-signature".to_string()]).unwrap_err();
     assert!(unknown.to_string().contains("No SignatureHandler"));
 
-    let unsupported = SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()])
-        .unwrap_err();
+    let unsupported = SignatureHandlerRegistry::resolve(&["pq:falcon-512".to_string()]).unwrap_err();
     assert!(unsupported.to_string().contains("No SignatureHandler"));
 
-    let non_signature =
-        SignatureHandlerRegistry::resolve(&["hash:sha-256".to_string()]).unwrap_err();
+    let non_signature = SignatureHandlerRegistry::resolve(&["hash:sha-256".to_string()]).unwrap_err();
     assert!(non_signature.to_string().contains("No SignatureHandler"));
 }
 
@@ -103,15 +98,13 @@ fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
         let signature = vec![0_u8; signature_len];
 
         let decoded_public =
-            SignatureValidator::validate_public_key(algorithm, &B64.encode(&public), "publicKey")
-                .unwrap();
+            SignatureValidator::validate_public_key(algorithm, &B64.encode(&public), "publicKey").unwrap();
         assert_eq!(decoded_public, public);
 
         SignatureValidator::validate_private_key(algorithm, &private, "privateKey").unwrap();
 
         let decoded_signature =
-            SignatureValidator::validate_signature(algorithm, &B64.encode(&signature), "signature")
-                .unwrap();
+            SignatureValidator::validate_signature(algorithm, &B64.encode(&signature), "signature").unwrap();
         assert_eq!(decoded_signature, signature);
     }
 }
@@ -119,14 +112,12 @@ fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
 #[test]
 fn validator_rejects_wrong_lengths_and_malformed_or_noncanonical_base64() {
     let short_public = B64.encode([0_u8; 31]);
-    let error =
-        SignatureValidator::validate_public_key(ED25519, &short_public, "publicKey").unwrap_err();
+    let error = SignatureValidator::validate_public_key(ED25519, &short_public, "publicKey").unwrap_err();
     assert_eq!(error.name(), "MajikSignatureValidationError");
     assert_eq!(error.field(), Some("publicKey"));
 
     let malformed = format!("!{}", "A".repeat(42) + "=");
-    let error =
-        SignatureValidator::validate_public_key(ED25519, &malformed, "publicKey").unwrap_err();
+    let error = SignatureValidator::validate_public_key(ED25519, &malformed, "publicKey").unwrap_err();
     assert_eq!(error.name(), "MajikSignatureValidationError");
     assert_eq!(error.field(), Some("publicKey"));
 
@@ -137,19 +128,12 @@ fn validator_rejects_wrong_lengths_and_malformed_or_noncanonical_base64() {
         SignatureValidator::validate_private_key(ED25519, &[0_u8; 63], "privateKey").unwrap_err();
     assert_eq!(private_error.name(), "MajikSignatureKeyError");
 
-    let signature_error = SignatureValidator::validate_signature(
-        ED25519,
-        &B64.encode([0_u8; 63]),
-        "signature",
-    )
-    .unwrap_err();
+    let signature_error =
+        SignatureValidator::validate_signature(ED25519, &B64.encode([0_u8; 63]), "signature").unwrap_err();
     assert_eq!(signature_error.name(), "MajikSignatureValidationError");
 
-    let unsupported = SignatureValidator::validate_signature(
-        "pq:falcon-512",
-        &B64.encode([0_u8; 64]),
-        "signature",
-    )
-    .unwrap_err();
+    let unsupported =
+        SignatureValidator::validate_signature("pq:falcon-512", &B64.encode([0_u8; 64]), "signature")
+            .unwrap_err();
     assert!(matches!(unsupported, MajikSignatureError::Validation { .. }));
 }
