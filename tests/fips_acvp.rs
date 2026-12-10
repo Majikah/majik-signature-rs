@@ -27,6 +27,24 @@ fn verify_acvp_vector(
             .expect("well-formed FIPS verification input must be accepted"),
         "{algorithm} must accept the published pure-mode ACVP vector"
     );
+
+    let mut wrong_context = context.clone();
+    if let Some(first) = wrong_context.first_mut() {
+        *first ^= 0x01;
+    } else {
+        wrong_context.push(0x01);
+    }
+    assert!(
+        !MajikSignatureHandler::verify_with_context(
+            algorithm,
+            &message,
+            &signature,
+            &public_key,
+            &wrong_context,
+        )
+        .expect("well-formed FIPS input with a different context must be checked"),
+        "{algorithm} must reject the same signature under a different context"
+    );
 }
 
 #[test]
