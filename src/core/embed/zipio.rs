@@ -180,15 +180,18 @@ fn validate_zip_structure(bytes: &[u8]) -> MajikSignatureResult<()> {
     for offset in (first_candidate..=last_candidate).rev() {
         if zip_range(bytes, offset, 4).ok() == Some(&b"PK\x05\x06"[..]) {
             let comment_len = zip_u16(bytes, offset + 20)? as usize;
-            if offset.checked_add(22).and_then(|end| end.checked_add(comment_len)).is_some_and(|end| end <= bytes.len()) {
+            if offset
+                .checked_add(22)
+                .and_then(|end| end.checked_add(comment_len))
+                .is_some_and(|end| end <= bytes.len())
+            {
                 eocd_offset = Some(offset);
                 break;
             }
         }
     }
-    let eocd = eocd_offset.ok_or_else(|| {
-        MajikSignatureError::new("ZIP end-of-central-directory record is malformed")
-    })?;
+    let eocd = eocd_offset
+        .ok_or_else(|| MajikSignatureError::new("ZIP end-of-central-directory record is malformed"))?;
 
     let disk_number = zip_u16(bytes, eocd + 4)?;
     let central_disk = zip_u16(bytes, eocd + 6)?;
