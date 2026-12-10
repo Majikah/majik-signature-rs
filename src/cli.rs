@@ -2,7 +2,6 @@
 
 use crate::cli_core::*;
 use clap::{Args, Parser, Subcommand};
-use serde_json::{Map, Value};
 
 #[derive(Parser)]
 #[command(
@@ -217,40 +216,22 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
     }
 }
 
-fn finish(
-    outcome: Result<CliResult, Box<dyn std::error::Error + Send + Sync>>,
-    json: bool,
-    command: &str,
-    schema_version: Option<u8>,
-) -> i32 {
+fn finish(outcome: Result<CliResult, Box<dyn std::error::Error + Send + Sync>>, json: bool) -> i32 {
     match outcome {
-        Ok(result) => {
+        Ok(r) => {
             if json {
-                print_json_result(&result);
+                print_json_result(&r);
             } else {
-                print_result(&result);
+                print_result(&r);
             }
-            if result.ok {
+            if r.ok {
                 0
             } else {
                 1
             }
         }
-        Err(error) => {
-            if json {
-                let mut data = Map::new();
-                if let Some(version) = schema_version {
-                    data.insert("schemaVersion".into(), Value::from(version));
-                }
-                print_json_result(&CliResult {
-                    ok: false,
-                    command: command.into(),
-                    message: error.to_string(),
-                    data,
-                });
-            } else {
-                print_failure(error.as_ref());
-            }
+        Err(e) => {
+            print_failure(e.as_ref());
             1
         }
     }
@@ -278,7 +259,7 @@ pub fn run() {
             } else {
                 crate::cli_core::operations_v2::run_sign(&o)
             };
-            finish(with_schema_version(outcome, o.schema_version), json, "sign", Some(o.schema_version))
+            finish(with_schema_version(outcome, o.schema_version), json)
         }
         Cmd::Verify(a) => {
             if a.map.is_some() && a.detached.is_some() {
@@ -303,7 +284,7 @@ pub fn run() {
             } else {
                 crate::cli_core::operations_v2::run_verify(&o)
             };
-            finish(with_schema_version(outcome, o.schema_version), json, "verify", Some(o.schema_version))
+            finish(with_schema_version(outcome, o.schema_version), json)
         }
         Cmd::Seal(a) => {
             if a.v1 && a.hash_algorithm.is_some() {
@@ -329,17 +310,17 @@ pub fn run() {
             } else {
                 crate::cli_core::operations_v2::run_seal(&o)
             };
-            finish(with_schema_version(outcome, o.schema_version), json, "seal", Some(o.schema_version))
+            finish(with_schema_version(outcome, o.schema_version), json)
         }
         Cmd::CanSign(a) => {
             let o = CanSignCliOptions { input: a.input, key_path: a.key, json: a.json };
             let json = o.json;
-            finish(crate::cli_core::operations_v2::run_can_sign(&o), json, "can-sign", None)
+            finish(crate::cli_core::operations_v2::run_can_sign(&o), json)
         }
         Cmd::Inspect(a) => {
             let o = InspectCliOptions { input: a.input, json: a.json };
             let json = o.json;
-            finish(crate::cli_core::operations_v2::run_inspect(&o), json, "inspect", None)
+            finish(crate::cli_core::operations_v2::run_inspect(&o), json)
         }
     };
     std::process::exit(code);

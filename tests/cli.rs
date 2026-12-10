@@ -518,10 +518,14 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     let (code, stdout, stderr) =
         mjksig(&["verify", input_path, "--v2", "--key", missing_key.to_str().unwrap(), "--json"]);
     assert_eq!(code, 1, "operation errors must remain verification failures: {stdout} {stderr}");
-    assert!(stderr.is_empty(), "JSON mode must not leak plain-text errors to stderr: {stderr}");
-    let failed: serde_json::Value = serde_json::from_str(&stdout).expect("JSON operation-error result");
-    assert_eq!(failed["command"], "verify");
-    assert_eq!(failed["ok"], false);
-    assert_eq!(failed["schemaVersion"], 2);
-    assert!(failed["message"].as_str().is_some_and(|value| !value.is_empty()));
+    assert!(stdout.is_empty(), "TypeScript CLI operation errors do not emit JSON: {stdout}");
+    assert!(
+        stderr.contains("missing-key.json") || stderr.contains("No such file") || stderr.contains("not found"),
+        "operation errors must be reported through the CLI failure channel: {stderr}"
+    );
+
+    let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v2", "--strict", "--json"]);
+    assert_eq!(code, 2, "usage errors must retain exit code 2: {stdout} {stderr}");
+    assert!(stdout.is_empty(), "usage errors do not emit a JSON operation result: {stdout}");
+    assert!(stderr.contains("--strict requires --order"), "usage diagnostic changed: {stderr}");
 }
