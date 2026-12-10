@@ -143,6 +143,14 @@ struct InspectArgs {
     json: bool,
 }
 
+fn normalize_order(values: Vec<String>) -> Vec<String> {
+    values
+        .into_iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
 fn selected_schema_version(v1: bool, v2: bool) -> u8 {
     if v1 && !v2 {
         1
@@ -216,6 +224,51 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
     }
 }
 
+#[cfg(test)]
+mod parser_tests {
+    use super::*;
+
+    #[test]
+    fn verify_order_splits_trims_and_discards_empty_fingerprints() {
+        let parsed = Cli::try_parse_from([
+            "mjksig",
+            "verify",
+            "input.txt",
+            "--order",
+            "alice, bob,,carol, ",
+        ])
+        .unwrap();
+
+        match parsed.command {
+            Cmd::Verify(args) => {
+                assert_eq!(normalize_order(args.order), ["alice", "bob", "carol"]);
+            }
+            _ => panic!("expected verify command"),
+        }
+    }
+
+    #[test]
+    fn verify_order_repeated_flags_append_in_order() {
+        let parsed = Cli::try_parse_from([
+            "mjksig",
+            "verify",
+            "input.txt",
+            "--order",
+            "alice, bob",
+            "--order",
+            "carol",
+        ])
+        .unwrap();
+
+        match parsed.command {
+            Cmd::Verify(args) => {
+                assert_eq!(normalize_order(args.order), ["alice", "bob", "carol"]);
+            }
+            _ => panic!("expected verify command"),
+        }
+    }
+}
+
 fn finish(outcome: Result<CliResult, Box<dyn std::error::Error + Send + Sync>>, json: bool) -> i32 {
     match outcome {
         Ok(r) => {
@@ -274,7 +327,7 @@ pub fn run() {
                 key_path: a.key,
                 detached_path: a.detached,
                 map_path: a.map,
-                order: a.order,
+                order: normalize_order(a.order),
                 strict: a.strict,
                 json: a.json,
             };
