@@ -235,19 +235,16 @@ impl<'de> Deserialize<'de> for EnvelopeAlgorithmRuleV2 {
         let value = StrictAlgorithmRule::deserialize(deserializer)?;
         match (value.mode.as_str(), value.allowed_algorithms) {
             ("issuer", None) => Ok(Self::Issuer),
-            ("issuer", Some(_)) => Err(serde::de::Error::custom(
-                "Issuer algorithm policy must not contain allowedAlgorithms",
-            )),
+            ("issuer", Some(_)) => {
+                Err(serde::de::Error::custom("Issuer algorithm policy must not contain allowedAlgorithms"))
+            }
             ("open", None) => Ok(Self::Open),
-            ("open", Some(_)) => Err(serde::de::Error::custom(
-                "Open algorithm policy must not contain allowedAlgorithms",
-            )),
+            ("open", Some(_)) => {
+                Err(serde::de::Error::custom("Open algorithm policy must not contain allowedAlgorithms"))
+            }
             ("allowlist", Some(allowed_algorithms)) => Ok(Self::Allowlist { allowed_algorithms }),
             ("allowlist", None) => Err(serde::de::Error::missing_field("allowedAlgorithms")),
-            _ => Err(serde::de::Error::unknown_variant(
-                &value.mode,
-                &["issuer", "allowlist", "open"],
-            )),
+            _ => Err(serde::de::Error::unknown_variant(&value.mode, &["issuer", "allowlist", "open"])),
         }
     }
 }
