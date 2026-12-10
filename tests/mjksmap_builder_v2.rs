@@ -27,7 +27,10 @@ impl Read for ErrorAfterPrefixReader {
             output[..count].copy_from_slice(&bytes[..count]);
             return Ok(count);
         }
-        Err(io::Error::new(\n            io::ErrorKind::Interrupted,\n            "simulated interrupted source",\n        ))
+        Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "simulated interrupted source",
+        ))
     }
 }
 
