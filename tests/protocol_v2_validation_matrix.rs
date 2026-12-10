@@ -87,3 +87,23 @@ fn v2_record_json_and_cbor_decoders_reject_unknown_missing_and_trailing_data() {
     trailing.push(0xf6); // a second top-level CBOR null item
     assert!(MajikSignatureRecordV2::from_cbor(&trailing).is_err());
 }
+
+#[test]
+fn v2_record_validation_rejects_unknown_and_non_signature_algorithm_wire_ids() {
+    let baseline = record().to_json();
+    let unsupported = [
+        "pq:fn-dsa-512",
+        "pq:ml-kem-768",
+        "hash:sha-256",
+        "pq:future-signature",
+    ];
+
+    for algorithm in unsupported {
+        assert_rejected(&baseline, &format!("unsupported key algorithm {algorithm}"), |value| {
+            value.keys[0].id = algorithm.into();
+        });
+        assert_rejected(&baseline, &format!("unsupported signature algorithm {algorithm}"), |value| {
+            value.signatures[0].alg = algorithm.into();
+        });
+    }
+}
