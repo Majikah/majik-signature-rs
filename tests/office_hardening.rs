@@ -134,3 +134,106 @@ fn trailing_bytes_cannot_become_part_of_a_canonical_office_signature() {
         assert!(handler.extract(&tailed).unwrap().is_none());
     }
 }
+
+
+fn entry_directory_offsets(bytes: &[u8], wanted_name: &[u8]) -> (usize, usize) {
+    let eocd = bytes.len() - 22;
+    let central = read_u32(bytes, eocd + 16);
+    let entry_count = read_u16(bytes, eocd + 10);
+    let mut cursor = central;
+    for _ in 0..entry_count {
+        assert_eq!(&bytes[cursor..cursor + 4], b"PK\\x01\\x02");
+        let name_len = read_u16(bytes, cursor + 28);
+        let extra_len = read_u16(bytes, cursor + 30);
+        let comment_len = read_u16(bytes, cursor + 32);
+        let name_offset = cursor + 46;
+        if &bytes[name_offset..name_offset + name_len] == wanted_name {
+            return (read_u32(bytes, cursor + 42), cursor);
+        }
+        cursor += 46 + name_len + extra_len + comment_len;
+    }
+    panic!("ZIP fixture entry not found");
+}
+
+fn set_entry_compression_method(bytes: &mut [u8], entry_name: &[u8], method: u16) {
+    let (local, central) = entry_directory_offsets(bytes, entry_name);
+    bytes[local + 8..local + 10].copy_from_slice(&method.to_le_bytes());
+    bytes[central + 10..central + 12].copy_from_slice(&method.to_le_bytes());
+}
+
+fn set_entry_crc(bytes: &mut [u8], entry_name: &[u8], crc: u32) {
+    let (local, central) = entry_directory_offsets(bytes, entry_name);
+    bytes[local + 14..local + 18].copy_from_slice(&crc.to_le_bytes());
+    bytes[central + 16..central + 20].copy_from_slice(&crc.to_le_bytes());
+}
+
+#[test]
+fn office_sniffing_does_not_inflate_but_embedding_rejects_unsupported_compression() {
+    let handler = OfficeHandler;
+    let mut archive = office_archive();
+    set_entry_compression_method(&mut archive, b"word/document.xml", 99);
+
+    // Format identification only inspects the validated directory; actual
+    // extraction must fail closed when the codec cannot decode the entry.
+    assert!(handler.can_handle(&archive, None));
+    assert!(handler.embed(&archive, ENVELOPE).is_err());
+}
+
+#[test]
+fn office_embedding_rejects_crc_mismatch_even_when_headers_agree() {
+    let handler = OfficeHandler;
+    let mut archive = office_archive();
+    let (_, central) = entry_directory_offsets(&archive, b"word/document.xml");
+    let crc = read_u32(&archive, central + 16);
+    set_entry_crc(&mut archive, b"word/document.xml", crc ^ 0x0000_0001);
+
+    // Local and central metadata agree with each other, but not with the data.
+    assert!(handler.can_handle(&archive, None));
+    assert!(handler.embed(&archive, ENVELOPE).is_err());
+}
+
+#[test]
+fn office_parser_rejects_local_central_name_disagreement() {
+    let handler = OfficeHandler;
+    let mut archive = office_archive();
+    let (local, central) = entry_directory_offsets(&archive, b"word/document.xml");
+    let name_len = read_u16(&archive, local + 26);
+    let local_name = local + 30;
+    let central_name = central + 46;
+    assert_eq!(name_len, b"word/document.xml".len());
+    archive[local_name..local_name + name_len].copy_from_slice(b"word/documenT.xml");
+    assert_ne!(&archive[local_name..local_name + name_len], &archive[central_name..central_name + name_len]);
+
+    assert!(!handler.can_handle(&archive, None));
+    assert!(handler.embed(&archive, ENVELOPE).is_err());
+}
+
+#[test]
+fn office_parser_rejects_reused_local_header_offsets_and_overlapping_records() {
+    let handler = OfficeHandler;
+    let mut entries = ZipEntries::new();
+    entries.set("[Content_Types].xml".into(), b"<Types/>".to_vec());
+    entries.set("word/document.xml".into(), b"<document/>".to_vec());
+    entries.set("word/_rels/document.xml.rels".into(), b"<Relationships/>".to_vec());
+    let mut archive = zip_stored(&entries).unwrap();
+
+    let (first_local, _) = entry_directory_offsets(&archive, b"word/document.xml");
+    let (_, second_central) = entry_directory_offsets(&archive, b"word/_rels/document.xml.rels");
+    archive[second_central + 42..second_central + 46]
+        .copy_from_slice(&(first_local as u32).to_le_bytes());
+
+    assert!(!handler.can_handle(&archive, None));
+    assert!(handler.embed(&archive, ENVELOPE).is_err());
+}
+
+#[test]
+fn office_parser_rejects_local_and_central_declared_size_disagreement() {
+    let handler = OfficeHandler;
+    let mut archive = office_archive();
+    let (local, _) = entry_directory_offsets(&archive, b"word/document.xml");
+    let declared = read_u32(&archive, local + 22);
+    archive[local + 22..local + 26].copy_from_slice(&(declared + 1).to_le_bytes());
+
+    assert!(!handler.can_handle(&archive, None));
+    assert!(handler.embed(&archive, ENVELOPE).is_err());
+}
