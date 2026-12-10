@@ -7,7 +7,9 @@ use base64::Engine as _;
 use common::new_key;
 use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
-use majik_signature::protocol::v2::types::{ExpectedSignerV2, MajikTimestampV2, SignTsaOptionsV2, TsaIdentityV2};
+use majik_signature::protocol::v2::types::{
+    ExpectedSignerV2, MajikTimestampV2, SignTsaOptionsV2, TsaIdentityV2,
+};
 use majik_signature::{MajikSignatureEmbedV2, DEFAULT_SIGNATURE_ALGORITHMS};
 
 const FIXED_NONCE: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
@@ -132,7 +134,6 @@ fn v2_tsa_identity_mismatch_is_a_verification_failure_not_a_shape_acceptance() {
     assert!(result.reason.as_deref().is_some_and(|reason| reason.contains("fingerprint")));
 }
 
-
 #[test]
 fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
     let subject_key = new_key("tsa-serialization-subject");
@@ -145,8 +146,7 @@ fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
     .unwrap();
     let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Signature), None).unwrap();
     let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
-    let trusted_authority =
-        MajikSignatureEmbedV2::expected_signer_from_key(&tsa_key, &algorithms).unwrap();
+    let trusted_authority = MajikSignatureEmbedV2::expected_signer_from_key(&tsa_key, &algorithms).unwrap();
 
     let trust_bytes = serde_json::to_vec(&trusted_authority).unwrap();
     let restored_trust: ExpectedSignerV2 = serde_json::from_slice(&trust_bytes).unwrap();
@@ -186,8 +186,7 @@ fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
 
     let untrusted_record = cbor_roundtrip;
     let wrong_authority = new_key("tsa-serialization-wrong-authority");
-    let wrong_trust =
-        MajikSignatureEmbedV2::expected_signer_from_key(&wrong_authority, &algorithms).unwrap();
+    let wrong_trust = MajikSignatureEmbedV2::expected_signer_from_key(&wrong_authority, &algorithms).unwrap();
     let rejected = untrusted_record.verify_tsa(Some(&wrong_trust)).unwrap();
     assert!(!rejected.trusted);
 }
