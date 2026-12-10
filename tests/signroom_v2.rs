@@ -169,7 +169,11 @@ fn v2_signroom_multi_participant_file_verifies_with_distinct_authoritative_conte
     )
     .unwrap();
     assert!(!rejected.valid);
-    assert!(rejected.reason.as_deref().unwrap_or_default().contains("authoritative session, challenge, and policy"));
+    assert!(rejected
+        .reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("authoritative session, challenge, and policy"));
 
     let tampered = b"Immutable SignRoom V2 session document tampered";
     let rejected_content =
@@ -231,9 +235,12 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
         require_trusted_tsa: Some(true),
         ..Default::default()
     };
-    let verified =
-        MajikSignatureSessionV2::verify_file(content, &EnvelopeInputV2::Mjksig(sidecar.clone()), &verify_options)
-            .unwrap();
+    let verified = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(sidecar.clone()),
+        &verify_options,
+    )
+    .unwrap();
 
     assert!(verified.valid, "{:?}", verified.reason);
     assert_eq!(verified.tsa_results.len(), 1);
@@ -242,15 +249,13 @@ fn v2_signroom_file_supports_pinned_signature_scope_tsa_attestation() {
     assert!(verified.tsa_results[0].trusted);
 
     let wrong_tsa_key = new_key("signroom-v2-untrusted-tsa-authority");
-    let wrong_tsa_trust = MajikSignatureEmbedV2::expected_signer_from_key(&wrong_tsa_key, &algorithms).unwrap();
+    let wrong_tsa_trust =
+        MajikSignatureEmbedV2::expected_signer_from_key(&wrong_tsa_key, &algorithms).unwrap();
     let mut wrong_tsa_options = verify_options.clone();
     wrong_tsa_options.trusted_tsa_public_keys = Some(wrong_tsa_trust);
-    let rejected = MajikSignatureSessionV2::verify_file(
-        content,
-        &EnvelopeInputV2::Mjksig(sidecar),
-        &wrong_tsa_options,
-    )
-    .unwrap();
+    let rejected =
+        MajikSignatureSessionV2::verify_file(content, &EnvelopeInputV2::Mjksig(sidecar), &wrong_tsa_options)
+            .unwrap();
     assert!(!rejected.valid);
     assert!(!rejected.tsa_results[0].trusted);
 }
