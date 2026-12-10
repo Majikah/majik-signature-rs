@@ -102,7 +102,9 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 ### 3. CLI behavior and output contract
 
-- [ ] Expand the parser/flag matrix across algorithm and hash selection, allowlists, TSA modes, map creation/co-signing, detached mode, bundle mode, folder/batch operations, and continue-on-error behavior.
+- [x] Add CLI subprocess coverage for selected algorithm/hash, repeated hybrid algorithm flags, allowlisted MJKSMAP creation/co-signing, ZIP bundle entries, `can-sign`, structured batch failures, and continue-on-error partial success.
+- [x] Cover usage rejections for missing signing keys, invalid bundle use, conflicting map/co-sign and detached/co-sign modes, allowlist-plus-co-sign, strict/order, V1 hash selection, and incompatible TSA mode.
+- [ ] Complete remaining per-command parser/flag and diagnostic comparisons, including the full JSON schema matrix and filesystem interruption/atomic-output cases.
 - [ ] Complete JSON output schemas and stable result/error fields for every command and failure mode.
 - [ ] Compare TypeScript and Rust validation diagnostics and exit codes for every command/option family, not only the currently covered usage regressions.
 - [ ] Add process-interruption and atomic-output failure tests across overwrite/no-overwrite modes.
@@ -112,16 +114,21 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 - [ ] Complete the per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: recognition, append/extract/strip, verify, unsupported MIME, malformed input, and canonicalization.
 - [ ] Add Office fixtures for path traversal, unsupported compression, CRC and declared-size disagreement, overlapping payload data, and realistic high-ratio expansion bombs.
-- [ ] Complete text-handler regression vectors for BOM, newline conventions, malformed markers, whitespace, invalid UTF-8, U+FFFD, and legacy append behavior.
+- [x] Add text-handler byte-fidelity tests for BOM and invalid UTF-8, U+FFFD distinction, source marker planting, exact LF/CRLF and EOF behavior, diagnostics, noncanonical Base64, and a deterministic arbitrary-byte corpus.
+- [ ] Complete the remaining ECMAScript whitespace and legacy append cases, plus the broader malformed-marker and format-specific mutation matrices.
 - [ ] Complete the handler mutation matrix for malformed embedded payloads, trailing bytes, and format-specific capability/skip behavior.
 
 ### 5. V2 envelope, TSA, SignRoom, and MJKSMAP
 
 - [ ] Complete issuer-policy and append-authorization negative vectors, including exact signer key sets, issuer algorithm selection, permitted subsets, and all policy/version combinations.
 - [ ] Complete envelope seal, revision, chain-anchor, CBOR, detached sidecar, and V1 migration cases against shared TypeScript fixtures.
-- [ ] Complete TSA nonce uniqueness/format, timestamp boundaries, malformed tokens, token serialization/CBOR, nested TSA, trusted signer, and migration vectors.
+- [x] Test independent content/signature-request/TSA-token digest algorithms, trusted verification, and signature-scope CBOR round trips.
+- [x] Test generated 32-byte canonical Base64 nonces, malformed/short/noncanonical nonce rejection, invalid timestamps, blank/oversized token IDs, and blank/mismatched TSA identities.
+- [ ] Complete nonce uniqueness, timestamp-boundary, malformed-token payload, nested-TSA, trusted-signer serialization, and migration vectors.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption remains service-owned and is excluded from this stateless SDK.
-- [ ] Complete MJKSMAP builder/reader matrices for path normalization, relocation, missing/tampered entries, duplicate content, continue-on-error, malformed inputs, and all declared length/MIME/content preconditions.
+- [x] Add V1/V2 logical-map tests for normalized path lookup, immutable replacement/removal, duplicate normalized JSON-path rejection, algorithm-tagged hash lookup, content resolution, missing/tampered status, and V1 relocation-by-content outcomes.
+- [x] Test V2 root-hash tampering, pre-hash JSON normalization, SHA3-512 root commitments, and framed CBOR round trips with reserved-byte/trailing-data rejection.
+- [ ] Complete V2 reader/builder relocation and duplicate-content cases, folder/batch continue-on-error and missing-file matrices, plus the remaining MIME/length/content builder preconditions.
 
 ### 6. Migration, inspection, and shared cross-language fixtures
 
@@ -132,7 +139,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 ## Validation status and merge gate
 
-**Implementation/test snapshot:** Commit `be94fb5e2326f2bcd1e350b33dd2074e74f271c7` passed all three jobs in [CI run #522](https://github.com/Majikah/majik-signature-rs/actions/runs/48444452675). This includes the expanded registry, validator, and CLI acceptance tests. These parity documents are being refreshed in a subsequent commit; the latest PR-head Actions run must also pass before merge.
+**Implementation/test snapshot:** Commit `baddfb5f96eb32d20f7a93414874a96fcc3f3ef4` passed all three jobs in [CI run #538](https://github.com/Majikah/majik-signature-rs/actions/runs/48452388641). This includes the expanded V1/V2 MJKSMAP logical tests, alongside the registry, validator, CLI, text-handler, hash-value, and TSA regressions. The documentation refresh itself must pass the next PR-head Actions run before merge.
 
 Passed checks in that run:
 

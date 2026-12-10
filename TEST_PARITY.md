@@ -5,11 +5,12 @@ This file tracks the TypeScript SDK and its Rust port:
 - Rust: https://github.com/Majikah/majik-signature-rs
 
 **Snapshot:** 10 December 2026. The implementation/test head
-`be94fb5e2326f2bcd1e350b33dd2074e74f271c7` passed the required workflow in
-[CI run #522](https://github.com/Majikah/majik-signature-rs/actions/runs/48444452675).
-That run includes the expanded registry/validator and CLI tests. These parity
-documents are being refreshed in a subsequent commit; check the latest
-PR-head Actions run for validation of the documentation commit. This is not a claim of complete TypeScript assertion parity. The
+`baddfb5f96eb32d20f7a93414874a96fcc3f3ef4` passed the required workflow in
+[CI run #538](https://github.com/Majikah/majik-signature-rs/actions/runs/48452388641).
+That run includes the V1/V2 MJKSMAP logical suites and the expanded CLI, text,
+hash-value, TSA, registry, and validator regressions. This is not a claim of
+complete TypeScript assertion parity; the documentation refresh itself still
+needs its own PR-head CI run. The
 interop workflow is pinned to TypeScript `fc4e20134de1b22fedeebfbf8c67592f69a55dda`,
 the currently open Draft TypeScript PR #18 commit; merge #18 and move the pin
 to its merged commit before merging Rust PR #17.
@@ -39,24 +40,24 @@ Rust test filename alone does not count as parity.
 | cbor.test.ts | tests/cbor.rs, tests/fixtures/ts_cbor.json: V1 signature/envelope CBOR conversion, native byte strings, optional fields, malformed shapes, schema validation, TypeScript fixture verification, and MJKSIG v1/v2 containers | Covered for current V1 CBOR contract; expanded V2 envelope CBOR remains open |
 | cbor-hardening.test.ts | tests/cbor.rs, src/core/cbor/cbor.rs: malformed/truncated CBOR, duplicate/non-text keys, tags, trailing items, container framing, payload lengths, byte-slice offset parity | Covered for Rust slice semantics; JS ArrayBuffer/view edge cases are not literal Rust APIs |
 | envelope-handler.test.ts | src/protocol/envelope_handler.rs, src/protocol/protocol_handler.rs, src/protocol/v1/handler.rs, src/protocol/v2/handler.rs, tests/public_api_v2.rs | Substantial for the shared typed file-handler contract, V1/V2 generic dispatch, streaming dispatch, and versioned embedded/detached, seal, TSA, and SignRoom facades; remaining TypeScript convenience overloads and exhaustive malformed-input/policy vectors remain |
-| fix/fix_0_4_1.test.ts | tests/embed.rs, tests/ts_interop.rs, format handlers | Partial: byte-exact format round trips exist; regression-specific newline, BOM, trailing marker, and legacy append cases are not all individually asserted |
-| fix/text-handler.test.ts | src/core/embed/handlers/text.rs, tests/embed.rs | Partial: text embed/extract/strip is exercised; malformed marker, whitespace, BOM, invalid UTF-8, U+FFFD, and fuzz matrix needs parity tests |
+| fix/fix_0_4_1.test.ts | tests/embed.rs, tests/ts_interop.rs, tests/text_handler_hardening.rs, format handlers | Partial: byte-exact text round trips, BOM/invalid-UTF-8 preservation, strict line endings, marker planting, and diagnostics are explicitly covered; legacy append and other format-specific regressions remain |
+| fix/text-handler.test.ts | src/core/embed/handlers/text.rs, tests/embed.rs, tests/text_handler_hardening.rs | Substantial targeted byte coverage: marker planting, BOM, invalid UTF-8 and U+FFFD distinction, strict LF/CRLF plus trailing-byte rejection, diagnostic behavior, noncanonical Base64, and deterministic arbitrary-byte round trips; remaining whitespace and legacy append cases are open |
 | handler.test.ts | tests/embed.rs, tests/ts_interop.rs | Partial: representative embedded/detached integrity cases exist; the full deterministic mutation matrix is not yet mirrored |
 | hash-validator.test.ts | src/core/hash/validator.rs, tests/protocol_v2.rs, tests/ts_core.rs | Partial: registered hash parsing and V1/V2 digest validation are present; every malformed/canonical JSON and CBOR vector needs an explicit matrix |
 | input-hardening.test.ts | V1/V2 validators, tests/cbor.rs, tests/mjksmap_hardening.rs | Partial: major byte, collection, nesting, and metadata limits exist; remaining validator fields/builders need table-driven positive and negative tests |
 | majik-hash-streaming.test.ts | tests/protocol_v2.rs, tests/streaming.rs, tests/v2_streaming.rs | Substantial for bounded Rust readers and the V2 sign/verify path across SHA-256/SHA-384/SHA-512/SHA3-256/SHA3-512, including fragmented reads, tampering, expected/maximum lengths, cancellation, and protocol/root-facade dispatch; remaining TypeScript writer edge cases and shared digest fixtures remain |
-| majik-hash.test.ts | tests/protocol_v2.rs, tests/cbor.rs | Partial: registry, canonical hex and JSON hash round trips exist; byte/base64/CBOR output methods and defensive-copy cases need full vectors |
+| majik-hash.test.ts | tests/hash_value.rs, tests/protocol_v2.rs, tests/cbor.rs | Substantial value-object coverage: SHA-256/SHA-384/SHA-512/SHA3-256/SHA3-512 known-answer vectors, canonical JSON and CBOR byte strings, explicit Base64 compatibility, legacy hex normalization, defensive copies, algorithm-sensitive equality, and writer finalization |
 | majik-signature-envelope-v2.test.ts | src/protocol/v2/envelope.rs, tests/protocol_v2_runtime.rs, tests/envelope_policy_v2.rs | Partial-to-substantial: issuer-first policy signing, policy-hash commitment and tamper rejection, allowlisted participants, permitted algorithm subsets, and trusted-key-profile mismatch are covered; complete append-authorization, seal/revision/anchor, sidecar, and expanded V2 CBOR fixture matrices remain |
 | majik-signature-v2-file.test.ts | src/protocol/v2/embed.rs, tests/protocol_v2_runtime.rs, tests/cli.rs, tests/ts_v2_cli_interop.rs, tests/office_hardening.rs | Partial-to-substantial: V2 embedded/detached signing and verification, sidecar overwrite/tamper behavior, and bidirectional CLI interoperability are covered; all per-handler MIME/malformed-input cases, complete sidecar failure vectors, and the full multi-signer matrix remain |
-| majik-signature-v2-tsa.test.ts | src/protocol/v2/signature.rs, tests/protocol_v2.rs, tests/signroom_v2.rs, tests/ts_v2_cli_interop.rs | Partial-to-substantial: V2 TSA issuance/verification, content/signature scopes, trusted-key pinning, tamper rejection, and SignRoom TSA attestation are covered; full nonce/format, timestamp-boundary, malformed-token, serialization/CBOR, nested-TSA, and migration vectors remain |
+| majik-signature-v2-tsa.test.ts | src/protocol/v2/signature.rs, tests/protocol_v2.rs, tests/signroom_v2.rs, tests/ts_v2_cli_interop.rs | Substantial targeted coverage: content/signature scopes, independently selected subject/request/token digest algorithms, trusted pinning, tamper rejection, CBOR round trip, canonical 32-byte nonce validation, malformed/short/noncanonical nonce rejection, timestamp validation, token-ID bounds, and TSA identity binding; nonce uniqueness, timestamp boundaries, malformed token payload, nested-TSA, and migration vectors remain |
 | majik-signature-v2.test.ts | tests/protocol_v2.rs, tests/protocol_v2_runtime.rs, tests/v2_streaming.rs | Partial: default hybrid profile, trusted-key verification, tamper rejection, and all five V2 reader-sign/verify hash choices are covered; Falcon registry resolution, remaining serialization/migration vectors, and broader algorithm KATs remain |
 | majik-signature.test.ts | tests/ts_core.rs, tests/embed.rs, tests/signroom.rs, tests/ts_interop.rs | Partial-to-substantial V1 coverage: basic signing, verification, expiry, TSA, multisig, file embedding, detached envelopes, and some revisions are covered; the full assertion and fixture matrix is not one-to-one |
 | mjksig-cli.test.ts | tests/cli.rs, src/cli_core/operations.rs, src/cli_core/operations_v2.rs, tests/ts_v2_cli_interop.rs, .github/workflows/ci.yml | Substantial workflow and targeted parser coverage: V1/V2 and repeated hybrid algorithm selection, hash selection, detached/map signing, allowlisted map creation/co-signing, ZIP bundle contents, `can-sign`, batch continue-on-error with structured `{ path, error }` failures, missing-key and incompatible-option usage errors, nested-output rejection, and bidirectional interoperability; complete per-command JSON schemas, interruption/atomic-output behavior, and remaining TSA/diagnostic combinations remain |
 | mjksig-detached.test.ts | tests/embed.rs, tests/streaming.rs, tests/cbor.rs | Partial: detached signing, verification, sidecars, maps, expiry/order and revision behavior have representative coverage; the full fixture and failure matrix remains |
 | mjksig-file-handler.test.ts | tests/embed.rs, tests/ts_interop.rs, tests/ts_v2_cli_interop.rs, tests/office_hardening.rs | Partial: PDF, PNG, and DOCX format-specific embedded signing/verification run in both SDK directions and Office ZIP preflight has targeted adversarial tests; per-handler unsupported MIME, malformed input, and capability-specific skip cases still need an explicit matrix |
-| mjksmap-hardening.test.ts | tests/mjksmap_hardening.rs | Substantial: path traversal/control/length, normalization collisions, digest and metadata validation, count, container framing, CBOR and JSON bounds are tested; more malformed archive and builder cases remain |
-| mjksmap-v2.test.ts | src/protocol/v2/mjksmap.rs, tests/protocol_v2_runtime.rs, tests/migration.rs, tests/migration_latest.rs, tests/inspection.rs, tests/mjksmap_builder_v2.rs | Partial-to-substantial: logical V2 manifests, typed hashes, normalized paths, root commitments, CBOR containers, V1 logical migration, structural inspection, and buffered/reader entry-builder parity with content/MIME/path/signer/length/cancellation failures are covered; full TypeScript builder, relocation, batch, and failure fixtures remain |
-| mjksmap.test.ts | tests/mjksmap_hardening.rs, tests/embed.rs, tests/cli.rs | Partial: map construction, path normalization, lookup, batch sign/verify, and relocation have coverage; full immutable builder, missing/tampered status, and continue-on-error combinations need parity cases |
+| mjksmap-hardening.test.ts | tests/mjksmap_hardening.rs, tests/mjksmap_logical_v2.rs | Substantial: path traversal/control/length, normalization collisions, V1 path matching/tampering/relocation/not-found, immutable V1 upsert/removal, digest and metadata validation, count, V2 root-hash tampering, pre-hash JSON normalization, container framing, CBOR and JSON bounds are tested; remaining batch and malformed archive/builder cases remain |
+| mjksmap-v2.test.ts | src/protocol/v2/mjksmap.rs, tests/mjksmap_logical_v2.rs, tests/protocol_v2_runtime.rs, tests/migration.rs, tests/migration_latest.rs, tests/inspection.rs, tests/mjksmap_builder_v2.rs | Substantial logical/reader coverage: typed hashes, normalized lookup, immutable replacement/removal, duplicate normalized JSON paths, algorithm-aware hash lookup, content resolution, root commitment tampering and hashless-input normalization, CBOR framing/round trip, V1 logical migration, structural inspection, and buffered/reader builder content/MIME/path/signer/length/cancellation checks; broader TypeScript builder, batch, and failure fixtures remain |
+| mjksmap.test.ts | tests/mjksmap_hardening.rs, tests/embed.rs, tests/cli.rs | Substantial targeted logical coverage: immutable upsert/removal, Windows path normalization, path lookup, content-hash lookup, path_match/path_tampered/relocated/not_found outcomes, batch sign/verify, and original-map immutability; real fixture-corpus parity, require-all-present/authorized-key failures, and map batch continue-on-error cases remain |
 | office-hardening.test.ts | src/core/embed/zipio.rs, src/core/embed/handlers/office.rs, tests/embed.rs, tests/office_hardening.rs | Partial-to-substantial: ZIP unit tests cover duplicate names with matching headers, local/central name disagreement, reused local offsets, declared-size mismatches, expansion accounting, compressed-input and entry-count limits; Office integration tests cover canonical round trips, generic-ZIP rejection, duplicate package names, oversized entries, and trailing bytes. Path traversal, unsupported compression, CRC mismatch, overlapping data, and realistic expansion-bomb fixtures remain |
 | protocol-compatibility-hardening.test.ts | tests/cbor.rs, tests/ts_interop.rs, V1/V2 protocol handlers | Partial: selected V1 and TypeScript wire compatibility is tested; issuer policy, append authorization, and complete cross-generation migrations remain |
 | security-adversarial.test.ts | src/core/security/untrusted_input.rs, tests/cbor.rs, tests/mjksmap_hardening.rs, tests/security_hardening.rs | Partial with language-specific exclusions: malformed JSON/CBOR shape and bounded-parser cases map to Rust; JS getters, proxies, inherited properties, and sparse arrays cannot exist in parsed serde values and must not be imitated |
@@ -122,19 +123,20 @@ API, protect process memory, and avoid logging secret material.
 The current PR adds focused coverage in several of these areas, but the following
 suite-level gaps remain:
 
-1. Complete the CLI per-command JSON result schemas, TSA token-positive and
-   malformed-token cases where the TypeScript contract defines them, remaining
-   command diagnostics, process interruption, and atomic-output matrix.
+1. Complete the CLI per-command JSON result schemas, remaining TSA CLI token
+   cases, command diagnostics, process interruption, and atomic-output behavior.
 2. Complete V2 envelope append-authorization, seal/revision/anchor, CBOR,
    detached-sidecar, and full policy negative vectors.
 3. Complete the text/Office/per-format handler matrices and remaining ZIP
    path-traversal, unsupported-compression, CRC, overlapping-data, and realistic
    expansion-bomb fixtures.
-4. Complete TSA nonce/timestamp/token serialization and nested/migration vectors;
-   extend SignRoom replay and TSA orchestration combinations. Durable challenge
-   consumption remains a stateful SignRoom service responsibility.
-5. Complete MJKSMAP builder/reader path, relocation, batch, and failure matrices,
-   plus inspection-limit and remaining migration vectors.
+4. Complete TSA nonce uniqueness, timestamp-boundary, malformed token payload,
+   nested/migration vectors; extend SignRoom replay and TSA orchestration
+   combinations. Durable challenge consumption remains a stateful SignRoom
+   service responsibility.
+5. Complete MJKSMAP reader/builder failure preconditions, V2 relocation and
+   folder/batch continue-on-error matrices, plus inspection-limit and remaining
+   migration vectors.
 6. Add the remaining shared V1/V2 JSON, CBOR, binary-container, and cryptographic
    fixtures from the pinned TypeScript 2.0.1 source in both interoperability
    directions.
