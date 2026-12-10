@@ -107,7 +107,7 @@ fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subs
     )
     .unwrap();
     let error = envelope.with_signature(&participant_with_policy_hash).unwrap_err();
-    assert!(error.to_string().contains("only the policy issuer signature may include policyHash"));
+    assert!(error.to_string().contains("Only the issuer signature may carry policyHash"));
 }
 
 #[test]
