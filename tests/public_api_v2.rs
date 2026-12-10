@@ -197,6 +197,21 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
     assert_eq!(migrated_json_container.to_json().version, 2);
     assert_eq!(migrated_json_container.signatures()[0].to_json().payload_version, 1);
 
+    // A legacy JSON container carrying a malformed logical V2 envelope must
+    // be rejected as V2; it must never be retried through the V1 envelope parser.
+    let malformed_v2_json = serde_json::to_vec(&serde_json::json!({
+        "version": 2,
+        "signatures": []
+    }))
+    .unwrap();
+    let mut malformed_v2_json_container = majik_signature::core::constants::MJKSIG_MAGIC.to_vec();
+    malformed_v2_json_container.push(majik_signature::core::constants::MJKSIG_JSON_VERSION);
+    malformed_v2_json_container.push(0);
+    malformed_v2_json_container.extend_from_slice(&(malformed_v2_json.len() as u32).to_be_bytes());
+    malformed_v2_json_container.extend_from_slice(&malformed_v2_json);
+    assert!(V1Envelope::from_mjksig(&malformed_v2_json_container).is_err());
+    assert!(V2Envelope::from_mjksig(&malformed_v2_json_container).is_err());
+
     // The explicit typed migration API has the same preservation contract.
     let migrated = V2Envelope::from_legacy_json(&v1_envelope.to_json()).unwrap();
     assert_eq!(migrated.to_json().version, 2);
