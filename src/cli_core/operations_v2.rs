@@ -11,8 +11,8 @@ use serde_json::{json, Map, Value};
 use crate::cli_core::io::*;
 use crate::cli_core::key::{load_majik_key, load_signing_key, lock_key};
 use crate::cli_core::types::*;
-use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::core::hash::MajikHash;
+use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::core::time::now_iso;
 use crate::protocol::v2::embed::{
     EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileV2Options, VerificationKeySourceV2,
@@ -805,15 +805,18 @@ fn verify_map_folder(
         let valid = verification.valid && order_ok;
         let identity_trusted = !verification.results.is_empty()
             && verification.results.iter().all(|entry| entry.key_source == VerificationKeySourceV2::Caller);
-        results.push(json!({
+        let mut file_result = json!({
             "path": file.relative_path,
             "status": if valid { "verified" } else { "invalid" },
-            "relocatedFrom": relocated_from,
             "signatures": verification_results_json(&verification),
             "trusted": identity_trusted,
             "order": order,
             "reason": if valid { None } else { verification.reason.or_else(|| Some("V2 signing order or cryptographic verification failed.".into())) },
-        }));
+        });
+        if let Some(original_path) = relocated_from {
+            file_result["relocatedFrom"] = Value::String(original_path);
+        }
+        results.push(file_result);
     }
     let missing = map
         .entries()
