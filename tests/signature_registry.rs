@@ -141,8 +141,7 @@ fn validator_rejects_wrong_lengths_and_malformed_or_noncanonical_base64() {
 #[test]
 fn validator_performs_real_ed25519_verification() {
     // RFC 8032, Ed25519 test vector 1: empty message.
-    let public_key =
-        hex::decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a").unwrap();
+    let public_key = hex::decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a").unwrap();
     let signature = hex::decode(concat!(
         "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155",
         "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
@@ -154,24 +153,12 @@ fn validator_performs_real_ed25519_verification() {
     assert!(SignatureValidator::verify(ED25519, b"", &signature_b64, &public_key_b64).unwrap());
 
     assert!(
-        !SignatureValidator::verify(
-            ED25519,
-            b"tampered message",
-            &signature_b64,
-            &public_key_b64
-        )
-        .unwrap()
+        !SignatureValidator::verify(ED25519, b"tampered message", &signature_b64, &public_key_b64).unwrap()
     );
 
     let mut tampered_signature = signature;
     tampered_signature[0] ^= 0x01;
     assert!(
-        !SignatureValidator::verify(
-            ED25519,
-            b"",
-            &B64.encode(&tampered_signature),
-            &public_key_b64
-        )
-        .unwrap()
+        !SignatureValidator::verify(ED25519, b"", &B64.encode(&tampered_signature), &public_key_b64).unwrap()
     );
 }
