@@ -145,14 +145,12 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
     let v2_json = serde_json::to_value(v2_record.to_json()).unwrap();
     assert!(V1Record::from_json_value(&v2_json).is_err());
     let v1_as_v2: Result<MajikSignatureV2JSON, _> = serde_json::from_value(v1_json.clone());
-    assert!(
-        v1_as_v2
-            .map(V2Record::from_json)
-            .unwrap_or_else(|_| Err(majik_signature::MajikSignatureError::serialization(
-                "V1 JSON is not a V2 record"
-            )))
-            .is_err()
-    );
+    assert!(v1_as_v2
+        .map(V2Record::from_json)
+        .unwrap_or_else(|_| Err(majik_signature::MajikSignatureError::serialization(
+            "V1 JSON is not a V2 record"
+        )))
+        .is_err());
 
     let v1_cbor = v1_record.to_cbor().unwrap();
     let v2_cbor = v2_record.to_cbor().unwrap();
@@ -167,14 +165,12 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
     assert!(V1Envelope::from_json_value(v2_envelope_json.clone()).is_err());
     let v1_envelope_as_v2: Result<MultiSigEnvelopeV2JSON, _> =
         serde_json::from_value(v1_envelope_json.clone());
-    assert!(
-        v1_envelope_as_v2
-            .map(V2Envelope::from_json)
-            .unwrap_or_else(|_| Err(majik_signature::MajikSignatureError::serialization(
-                "V1 JSON is not a V2 envelope"
-            )))
-            .is_err()
-    );
+    assert!(v1_envelope_as_v2
+        .map(V2Envelope::from_json)
+        .unwrap_or_else(|_| Err(majik_signature::MajikSignatureError::serialization(
+            "V1 JSON is not a V2 envelope"
+        )))
+        .is_err());
 
     let v1_envelope_cbor = v1_envelope.to_cbor().unwrap();
     let v2_envelope_cbor = v2_envelope.to_cbor().unwrap();
@@ -191,7 +187,12 @@ fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inpu
     let migrated = V2Envelope::from_legacy_json(&v1_envelope.to_json()).unwrap();
     assert_eq!(migrated.to_json().version, 2);
     assert_eq!(migrated.signatures()[0].to_json().payload_version, 1);
-    assert!(migrated.signatures()[0].verify(content, &MajikSignature::expected_signer_from_key(&key).unwrap(), None).unwrap().valid);
+    assert!(
+        migrated.signatures()[0]
+            .verify(content, &MajikSignature::expected_signer_from_key(&key).unwrap(), None)
+            .unwrap()
+            .valid
+    );
 }
 
 #[test]
