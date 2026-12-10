@@ -95,6 +95,40 @@ fn assert_v1_policy_append_allowed(
     assert_eq!(issuer_algorithms, algorithms());
 }
 
+
+fn assert_v2_policy_append_allowed(
+    issuer: &majik_key::MajikKey,
+    signer_rule: EnvelopeSignerRuleV2,
+    algorithm_rule: EnvelopeAlgorithmRuleV2,
+    participant: &majik_key::MajikKey,
+    participant_algorithms: &[String],
+    label: &str,
+) {
+    let envelope = MajikSignatureEnvelopeV2::empty()
+        .with_policy(
+            EnvelopePolicyOptionsV2 { signers: signer_rule, algorithms: algorithm_rule },
+            issuer.fingerprint(),
+        )
+        .unwrap();
+    let issuer_record = create_issuer_record(label.as_bytes(), issuer, &envelope);
+    let signed = envelope.with_signature(&issuer_record).unwrap();
+    let participant_record = MajikSignatureRecordV2::sign(
+        label.as_bytes(),
+        participant,
+        Some(&SignOptionsV2 {
+            algorithms: Some(participant_algorithms.to_vec()),
+            timestamp: Some("2026-12-10T00:01:00.000Z".into()),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+    let completed = signed.with_signature(&participant_record).unwrap_or_else(|error| {
+        panic!("V2 policy combination must authorize its permitted append ({label}): {error}")
+    });
+    assert_eq!(completed.signatures().len(), 2, "{label}");
+    assert!(completed.verify_policy_integrity().valid, "{label}");
+}
+
 #[test]
 fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subset() {
     let issuer = new_key("policy-v2-issuer");
@@ -486,5 +520,90 @@ fn v1_policy_append_authorization_covers_every_signer_and_algorithm_rule_pair() 
         &open_subset,
         &subset,
         "open-open",
+    );
+}
+
+#[test]
+fn issuer_policy_append_authorization_covers_every_signer_and_algorithm_rule_pair() {
+    let issuer = new_key("policy-v2-matrix-issuer");
+    let allowlisted_full = new_key("policy-v2-matrix-allowlisted-full");
+    let allowlisted_subset = new_key("policy-v2-matrix-allowlisted-subset");
+    let open_full = new_key("policy-v2-matrix-open-full");
+    let open_subset = new_key("policy-v2-matrix-open-subset");
+    let issuer_algorithms = algorithms();
+    let subset = vec!["pq:ml-dsa-87".to_string()];
+
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let full_trust = trusted(&allowlisted_full, &issuer_algorithms);
+    let subset_trust = trusted(&allowlisted_subset, &subset);
+
+    // allowlist × issuer: the permitted participant uses the exact issuer profile.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), full_trust],
+        },
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &allowlisted_full,
+        &issuer_algorithms,
+        "v2-allowlist-issuer",
+    );
+
+    // allowlist × allowlist: participant identity and algorithm profile are both bounded.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), subset_trust.clone()],
+        },
+        EnvelopeAlgorithmRuleV2::Allowlist {
+            allowed_algorithms: issuer_algorithms.clone(),
+        },
+        &allowlisted_subset,
+        &subset,
+        "v2-allowlist-allowlist",
+    );
+
+    // allowlist × open: identity is restricted but the algorithm policy is open.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), subset_trust],
+        },
+        EnvelopeAlgorithmRuleV2::Open,
+        &allowlisted_subset,
+        &subset,
+        "v2-allowlist-open",
+    );
+
+    // open × issuer: identity is unrestricted but the profile must equal the issuer.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &open_full,
+        &issuer_algorithms,
+        "v2-open-issuer",
+    );
+
+    // open × allowlist: identity is unrestricted while algorithms remain bounded.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Allowlist {
+            allowed_algorithms: issuer_algorithms,
+        },
+        &open_subset,
+        &subset,
+        "v2-open-allowlist",
+    );
+
+    // open × open: neither participant identity nor algorithm profile is constrained.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Open,
+        &open_subset,
+        &subset,
+        "v2-open-open",
     );
 }
