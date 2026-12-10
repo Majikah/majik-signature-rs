@@ -220,44 +220,6 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
     }
 }
 
-#[cfg(test)]
-mod parser_tests {
-    use super::*;
-
-    #[test]
-    fn verify_order_splits_trims_and_discards_empty_fingerprints() {
-        let parsed =
-            Cli::try_parse_from(["mjksig", "verify", "input.txt", "--order", "alice, bob,,carol, "]).unwrap();
-
-        match parsed.command {
-            Cmd::Verify(args) => {
-                assert_eq!(normalize_order(args.order), ["alice", "bob", "carol"]);
-            }
-            _ => panic!("expected verify command"),
-        }
-    }
-
-    #[test]
-    fn verify_order_repeated_flags_append_in_order() {
-        let parsed = Cli::try_parse_from([
-            "mjksig",
-            "verify",
-            "input.txt",
-            "--order",
-            "alice, bob",
-            "--order",
-            "carol",
-        ])
-        .unwrap();
-
-        match parsed.command {
-            Cmd::Verify(args) => {
-                assert_eq!(normalize_order(args.order), ["alice", "bob", "carol"]);
-            }
-            _ => panic!("expected verify command"),
-        }
-    }
-}
 
 fn finish(outcome: Result<CliResult, Box<dyn std::error::Error + Send + Sync>>, json: bool) -> i32 {
     match outcome {
@@ -367,4 +329,43 @@ pub fn run() {
         }
     };
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod parser_tests {
+    use super::*;
+
+    #[test]
+    fn verify_order_splits_trims_and_discards_empty_fingerprints() {
+        let parsed =
+            Cli::try_parse_from(["mjksig", "verify", "input.txt", "--order", "alice, bob,,carol, "]).unwrap();
+
+        match parsed.command {
+            Cmd::Verify(args) => {
+                assert_eq!(normalize_order(args.order), ["alice", "bob", "carol"]);
+            }
+            _ => panic!("expected verify command"),
+        }
+    }
+
+    #[test]
+    fn verify_order_repeated_flags_append_in_order() {
+        let parsed = Cli::try_parse_from([
+            "mjksig",
+            "verify",
+            "input.txt",
+            "--order",
+            "alice, bob",
+            "--order",
+            "carol",
+        ])
+        .unwrap();
+
+        match parsed.command {
+            Cmd::Verify(args) => {
+                assert_eq!(normalize_order(args.order), ["alice", "bob", "carol"]);
+            }
+            _ => panic!("expected verify command"),
+        }
+    }
 }
