@@ -678,9 +678,7 @@ fn issuer_policy_rejects_invalid_profiles_for_each_allowlist_signer_rule_pair() 
     // allowlist × issuer: a known signer using a different profile is denied.
     assert_v2_policy_append_rejected(
         &issuer,
-        EnvelopeSignerRuleV2::Allowlist {
-            allowed_signers: vec![issuer_trust.clone(), subset_trust],
-        },
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), subset_trust] },
         EnvelopeAlgorithmRuleV2::Issuer,
         &allowlisted_subset,
         &subset,
@@ -691,12 +689,8 @@ fn issuer_policy_rejects_invalid_profiles_for_each_allowlist_signer_rule_pair() 
     // allowlist × allowlist: a known signer cannot add an algorithm outside policy.
     assert_v2_policy_append_rejected(
         &issuer,
-        EnvelopeSignerRuleV2::Allowlist {
-            allowed_signers: vec![issuer_trust.clone(), full_trust],
-        },
-        EnvelopeAlgorithmRuleV2::Allowlist {
-            allowed_algorithms: subset,
-        },
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), full_trust] },
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: subset },
         &allowlisted_full,
         &issuer_algorithms,
         "Signer selected an algorithm outside policy.algorithms.allowedAlgorithms",
