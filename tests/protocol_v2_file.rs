@@ -135,7 +135,6 @@ fn v2_manifest_entry_builder_enforces_stream_size_and_maximum() {
     assert!(error.to_string().contains("maxBytes"));
 }
 
-
 #[test]
 fn v2_detached_file_verification_honors_valid_until_before_and_after_expiry() {
     let key = new_key("v2-detached-expiry");
