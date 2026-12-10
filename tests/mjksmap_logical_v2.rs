@@ -141,12 +141,8 @@ fn v2_map_hash_lookup_returns_all_duplicate_content_candidates() {
         "mjksmap-v2-relocation-original",
         HashAlgorithmId::Sha3_512,
     );
-    let duplicate = signed_entry(
-        "archive/copy.txt",
-        content,
-        "mjksmap-v2-relocation-copy",
-        HashAlgorithmId::Sha3_512,
-    );
+    let duplicate =
+        signed_entry("archive/copy.txt", content, "mjksmap-v2-relocation-copy", HashAlgorithmId::Sha3_512);
     let digest = original.content_hash.clone();
     let map = empty_map().with_entry(original).unwrap().with_entry(duplicate).unwrap();
 
