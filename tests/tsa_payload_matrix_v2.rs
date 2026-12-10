@@ -16,10 +16,8 @@ fn fixtures() -> (MajikSignatureRecordV2, MajikTimestampV2) {
     let tsa_key = new_key("tsa-payload-matrix-authority");
     let subject = MajikSignatureRecordV2::sign(b"TSA payload validation matrix", &subject_key, None).unwrap();
     let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
-    let identity = TsaIdentityV2 {
-        id: "matrix-tsa".into(),
-        signer_fingerprint: tsa_key.fingerprint().to_string(),
-    };
+    let identity =
+        TsaIdentityV2 { id: "matrix-tsa".into(), signer_fingerprint: tsa_key.fingerprint().to_string() };
     let options = SignTsaOptionsV2 {
         timestamp: Some("2026-12-10T00:00:00.000Z".into()),
         nonce: Some(FIXED_NONCE.into()),
@@ -74,7 +72,9 @@ fn v2_tsa_token_and_identity_fields_reject_empty_or_oversized_values() {
     assert_token_shape_rejected(&subject, &token, "blank token id", |value| value.id = "  ".into());
     assert_token_shape_rejected(&subject, &token, "oversized token id", |value| value.id = "x".repeat(4096));
     assert_token_shape_rejected(&subject, &token, "empty authority id", |value| value.payload.tsa.id.clear());
-    assert_token_shape_rejected(&subject, &token, "blank authority id", |value| value.payload.tsa.id = " ".into());
+    assert_token_shape_rejected(&subject, &token, "blank authority id", |value| {
+        value.payload.tsa.id = " ".into()
+    });
     assert_token_shape_rejected(&subject, &token, "oversized authority id", |value| {
         value.payload.tsa.id = "x".repeat(4096);
     });
