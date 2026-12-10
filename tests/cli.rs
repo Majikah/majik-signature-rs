@@ -794,7 +794,6 @@ fn v2_cli_map_verification_does_not_guess_between_duplicate_content_candidates()
     assert_eq!(verified["missing"], serde_json::json!(["first.txt", "second.txt"]));
 }
 
-
 #[test]
 fn v2_cli_map_cosigning_continues_after_a_tampered_entry_and_commits_successful_entries() {
     let dir = tempdir("cli_map_cosign_continue");
@@ -854,14 +853,8 @@ fn v2_cli_map_cosigning_continues_after_a_tampered_entry_and_commits_successful_
     assert_eq!(first_entry.envelope.signatures.len(), 1);
     assert_eq!(second_entry.envelope.signatures.len(), 2);
 
-    let (code, stdout, stderr) = mjksig(&[
-        "verify",
-        docs.to_str().unwrap(),
-        "--v2",
-        "--map",
-        map_path.to_str().unwrap(),
-        "--json",
-    ]);
+    let (code, stdout, stderr) =
+        mjksig(&["verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json"]);
     assert_eq!(code, 1, "tampered entry should remain invalid after partial cosigning: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     let files = verified["files"].as_array().unwrap();
