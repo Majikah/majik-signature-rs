@@ -2,7 +2,8 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; implementation and current CI are passing, but Stage 1 parity acceptance is not yet complete.
+**Current state:** Draft; implementation and current CI are passing, but Stage 1 parity acceptance is not yet complete.  
+**Latest implementation/test CI:** [run #549](https://github.com/Majikah/majik-signature-rs/actions/runs/48459362333) passed all three jobs on commit `cf8c4eff6447a7663da3557fde125ff11186bae1`.
 
 ## Scope and compatibility baseline
 
@@ -71,6 +72,8 @@ The remaining Office/text format matrices and additional adversarial fixtures ar
 - [x] Add a discriminated `migrate_to_latest` entry point for typed V1/V2 artifacts, JSON values/text, and binary MJKSIG/MJKSMAP containers.
 - [x] Preserve historical V1 payload versions and signature bytes during logical migration; re-encode binary containers to the current representation without treating migration as verification.
 - [x] Add migration and inspection tests for V1/V2 JSON and binary inputs, malformed/unknown inputs, and distinct container versus logical schema versions.
+- [x] Preserve and verify V1 envelope seal and revision-chain links across V1-to-V2 logical migration; retain historical payload/hash versions through JSON and CBOR round trips and reject a broken previous-version link.
+- [x] Verify V2 policy-v0 allowlist preimage/seal compatibility through JSON and CBOR round trips; exercise selected hash algorithms for allowlist, revision-entry, revision-chain, and seal commitments; verify the envelope algorithm union is derived and canonically sorted from all contained signature records.
 
 Durable one-time challenge consumption is not an SDK responsibility; the stateless SDK checks challenge uniqueness and authoritative context in the supplied envelope. Persistent replay prevention belongs to the SignRoom service.
 
@@ -122,7 +125,8 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 - [ ] Complete issuer-policy and append-authorization negative vectors, including exact signer key sets, issuer algorithm selection, permitted subsets, and all policy/version combinations.
 - [x] Migrate a V1 signature-scoped TSA token to V2 without re-signing; preserve V1 payload versions, digest bytes, nonce/timestamp/identity, and the original nested TSA signature bytes, then verify with the trusted TSA key after CBOR round-trip.
-- [ ] Complete remaining envelope seal, revision, chain-anchor, CBOR, detached-sidecar, and broader shared V1 migration cases.
+- [x] Cover V1 seal/revision-link migration and V2 policy-v0 seal compatibility, including JSON/CBOR round trips and selected commitment-hash algorithms.
+- [ ] Complete remaining envelope append-authorization, chain-anchor, detached-sidecar, broader V1/V2 CBOR fixtures, and policy/version-combination negative vectors.
 - [x] Test independent content/signature-request/TSA-token digest algorithms, trusted verification, and signature-scope CBOR round trips.
 - [x] Test generated 32-byte canonical Base64 nonces, malformed/short/noncanonical nonce rejection, invalid timestamps, blank/oversized token IDs, and blank/mismatched TSA identities.
 - [ ] Complete nonce uniqueness, timestamp-boundary, malformed-token payload, nested-TSA, trusted-signer serialization, and broader nested/migration combinations.
@@ -140,7 +144,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 ## Validation status and merge gate
 
-**Implementation/test snapshot:** Commit `d8685a83173c09aec9f7c73403fec226dfd26fd6` passed all three jobs in [CI run #544](https://github.com/Majikah/majik-signature-rs/actions/runs/48455328674). This includes V1 TSA migration with original canonical-byte and trusted post-CBOR verification, alongside V1/V2 MJKSMAP, registry, validator, CLI, text-handler, hash-value, and native V2 TSA regressions. The documentation refresh itself must pass the next PR-head Actions run before merge.
+**Implementation/test snapshot:** Commit `cf8c4eff6447a7663da3557fde125ff11186bae1` passed all three jobs in [CI run #549](https://github.com/Majikah/majik-signature-rs/actions/runs/48459362333). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and both TypeScript 2.0.1 ↔ Rust CLI interoperability directions. Coverage includes the V1 TSA migration canonical-byte fix and the new V1/V2 envelope parity cases documented above.
 
 Passed checks in that run:
 
@@ -157,7 +161,7 @@ Before merge:
 1. Merge TypeScript PR #18 and update the Rust interoperability pin to the merged commit.
 2. Complete the remaining Stage 1 checklist above or explicitly agree on exclusions and record their rationale.
 3. Review the updated test map and agree on any explicitly deferred or language-specific exclusions.
-4. Rerun the full required CI against the final PR head after the documentation refresh, then obtain the final review.
+4. Confirm the full required CI is green on the final PR head (including any documentation-only commits), then obtain the final review.
 
 ## Explicitly deferred from this PR
 

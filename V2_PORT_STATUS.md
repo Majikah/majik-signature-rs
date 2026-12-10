@@ -15,13 +15,15 @@ acceptance items, and merge gate, use:
 - [STAGE_1_PARITY.md](STAGE_1_PARITY.md) — active Stage 1 checklist and merge gate.
 - [TEST_PARITY.md](TEST_PARITY.md) — current TypeScript-suite-to-Rust-test mapping.
 
-At the 10 December 2026 snapshot, PR #17 is still Draft. Its current head's CI
-run [#500](https://github.com/Majikah/majik-signature-rs/actions/runs/48436418649)
-passed Rust formatting, Clippy, workspace tests, Rust documentation, the Windows
-CLI path-containment regression, and bidirectional TypeScript↔Rust CLI
+At the 10 December 2026 snapshot, PR #17 remains Draft. Implementation/test
+commit `cf8c4eff6447a7663da3557fde125ff11186bae1` passed all three jobs in
+[CI run #549](https://github.com/Majikah/majik-signature-rs/actions/runs/48459362333):
+Rust formatting, Clippy, workspace tests, Rust documentation, the Windows CLI
+path-containment regression, and bidirectional TypeScript↔Rust CLI
 interoperability. TypeScript PR #18 remains an open Draft prerequisite; PR #17's
-interop workflow is pinned to its current commit and must be repinned to the
-merged commit after #18 merges.
+interop workflow is pinned to its current unmerged head and must be repinned to
+the exact merged commit after #18 merges. The current Stage 1 checklist and
+test-by-test map remain in the two active documents linked above.
 
 The sections below are retained as the historical V2 resynchronization record.
 

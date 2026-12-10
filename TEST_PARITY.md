@@ -4,17 +4,18 @@ This file tracks the TypeScript SDK and its Rust port:
 - TypeScript: https://github.com/Majikah/majik-signature
 - Rust: https://github.com/Majikah/majik-signature-rs
 
-**Snapshot:** 10 December 2026. The implementation/test head
-`d8685a83173c09aec9f7c73403fec226dfd26fd6` passed the required workflow in
-[CI run #544](https://github.com/Majikah/majik-signature-rs/actions/runs/48455328674).
-That run includes V1 TSA migration with original canonical-byte preservation
-and trusted verification after CBOR, alongside the V1/V2 MJKSMAP, expanded CLI,
-text, hash-value, native V2 TSA, registry, and validator regressions. This is
-not a claim of complete TypeScript assertion parity; this documentation refresh
-needs its own PR-head CI run. The
-interop workflow is pinned to TypeScript `fc4e20134de1b22fedeebfbf8c67592f69a55dda`,
-the currently open Draft TypeScript PR #18 commit; merge #18 and move the pin
-to its merged commit before merging Rust PR #17.
+**Snapshot:** 10 December 2026. Implementation/test commit
+`cf8c4eff6447a7663da3557fde125ff11186bae1` passed all three jobs in
+[CI run #549](https://github.com/Majikah/majik-signature-rs/actions/runs/48459362333):
+Rust fmt/Clippy/workspace tests/docs, the Windows CLI path-containment
+regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability.
+That run includes the new envelope migration, policy-v0 seal, selected-hash,
+and algorithm-union regressions, as well as the V1 TSA migration canonical-byte
+fix. This is not a claim of complete TypeScript assertion parity. The interop
+workflow is pinned to TypeScript
+`fc4e20134de1b22fedeebfbf8c67592f69a55dda`, the head of the still-open Draft
+TypeScript PR #18; merge #18 and move the pin to its exact merged commit before
+merging Rust PR #17.
 
 ## What parity means
 
@@ -48,7 +49,7 @@ Rust test filename alone does not count as parity.
 | input-hardening.test.ts | V1/V2 validators, tests/cbor.rs, tests/mjksmap_hardening.rs | Partial: major byte, collection, nesting, and metadata limits exist; remaining validator fields/builders need table-driven positive and negative tests |
 | majik-hash-streaming.test.ts | tests/protocol_v2.rs, tests/streaming.rs, tests/v2_streaming.rs | Substantial for bounded Rust readers and the V2 sign/verify path across SHA-256/SHA-384/SHA-512/SHA3-256/SHA3-512, including fragmented reads, tampering, expected/maximum lengths, cancellation, and protocol/root-facade dispatch; remaining TypeScript writer edge cases and shared digest fixtures remain |
 | majik-hash.test.ts | tests/hash_value.rs, tests/protocol_v2.rs, tests/cbor.rs | Substantial value-object coverage: SHA-256/SHA-384/SHA-512/SHA3-256/SHA3-512 known-answer vectors, canonical JSON and CBOR byte strings, explicit Base64 compatibility, legacy hex normalization, defensive copies, algorithm-sensitive equality, and writer finalization |
-| majik-signature-envelope-v2.test.ts | src/protocol/v2/envelope.rs, tests/protocol_v2_runtime.rs, tests/envelope_policy_v2.rs | Partial-to-substantial: issuer-first policy signing, policy-hash commitment and tamper rejection, allowlisted participants, permitted algorithm subsets, and trusted-key-profile mismatch are covered; complete append-authorization, seal/revision/anchor, sidecar, and expanded V2 CBOR fixture matrices remain |
+| majik-signature-envelope-v2.test.ts | src/protocol/v2/envelope.rs, tests/protocol_v2_runtime.rs, tests/envelope_policy_v2.rs, tests/envelope_v2_parity.rs | Substantial targeted coverage: issuer-first policy signing, policy-hash commitment/tamper rejection, allowlisted participants and algorithm subsets, trusted-key-profile mismatch, V1 seal/revision-link preservation across V2 migration, V2 policy-v0 seal-preimage compatibility through JSON/CBOR, selected hash algorithms for allowlist/revision-entry/revision-chain/seal commitments, and canonical algorithm-union derivation; append authorization, chain anchors, detached sidecars, exhaustive policy/version combinations, and broader shared V2 CBOR fixtures remain |
 | majik-signature-v2-file.test.ts | src/protocol/v2/embed.rs, tests/protocol_v2_runtime.rs, tests/cli.rs, tests/ts_v2_cli_interop.rs, tests/office_hardening.rs | Partial-to-substantial: V2 embedded/detached signing and verification, sidecar overwrite/tamper behavior, and bidirectional CLI interoperability are covered; all per-handler MIME/malformed-input cases, complete sidecar failure vectors, and the full multi-signer matrix remain |
 | majik-signature-v2-tsa.test.ts | src/protocol/v2/signature.rs, tests/protocol_v2.rs, tests/signroom_v2.rs, tests/migration.rs, tests/ts_v2_cli_interop.rs | Substantial targeted coverage: content/signature scopes, independently selected subject/request/token digest algorithms, trusted pinning, tamper rejection, CBOR round trip, canonical 32-byte nonce validation, malformed/short/noncanonical nonce rejection, timestamp validation, token-ID bounds, TSA identity binding, and V1 TSA migration preserving the original V1 canonical payload/nested signature bytes with trusted verification after CBOR; nonce uniqueness, timestamp boundaries, malformed token payload, and nested-TSA combinations remain |
 | majik-signature-v2.test.ts | tests/protocol_v2.rs, tests/protocol_v2_runtime.rs, tests/v2_streaming.rs | Partial: default hybrid profile, trusted-key verification, tamper rejection, and all five V2 reader-sign/verify hash choices are covered; Falcon registry resolution, remaining serialization/migration vectors, and broader algorithm KATs remain |
@@ -126,8 +127,10 @@ suite-level gaps remain:
 
 1. Complete the CLI per-command JSON result schemas, remaining TSA CLI token
    cases, command diagnostics, process interruption, and atomic-output behavior.
-2. Complete V2 envelope append-authorization, seal/revision/anchor, CBOR,
-   detached-sidecar, and full policy negative vectors.
+2. Complete V2 envelope append-authorization, chain-anchor, detached-sidecar,
+   exhaustive policy/version negative vectors, and broader shared CBOR fixtures.
+   Targeted V1 seal/revision migration and V2 policy-v0 seal/hash-selection
+   compatibility now have dedicated regression coverage.
 3. Complete the text/Office/per-format handler matrices and remaining ZIP
    path-traversal, unsupported-compression, CRC, overlapping-data, and realistic
    expansion-bomb fixtures.
