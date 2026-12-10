@@ -13,14 +13,17 @@ The Rust port is behavioral, not a literal translation of Vitest syntax. Keep se
 
 - [x] Add pinned NIST ACVP FIPS 204 pure external-interface `sigVer` vectors for ML-DSA-44/65/87: one positive and one standards-defined negative case for each parameter set. The test also rejects each positive signature when its explicit context is changed.
 - [x] Add pinned NIST ACVP FIPS 205 pure external-interface `sigVer` vectors for all twelve SLH-DSA parameter sets, plus standards-defined negative vectors from SHA2 and SHAKE families. Vectors live in `tests/fixtures/slh_dsa_acvp_fips205.json`; ML-DSA vectors live in `tests/fixtures/ml_dsa_acvp_fips204.json`. The test fixture metadata pins ACVP-Server commit `c719d09ba78c58c8a2083f0967c23fafb2e088bc`.
-- [x] Cover all six V2 signer-rule × algorithm-rule append combinations in `tests/envelope_policy_v2.rs` and reject open-signer cases that violate the issuer-exact profile or explicit algorithm allowlist.
+- [x] Cover all six V2 signer-rule × algorithm-rule append combinations in `tests/envelope_policy_v2.rs` and reject invalid profiles for every constrained combination, including allowlist identity, issuer-exact profile, and explicit algorithm-allowlist violations.
+- [x] Reject FN-DSA, non-signature KEM/hash identifiers, and unknown signature IDs in both V2 JSON and CBOR record key/signature fields.
+- [x] Add malformed logical-V2 no-downgrade coverage in a current-CBOR MJKSIG binary container; both versioned envelope loaders, migration, and artifact inspection reject the malformed payload.
 
 ACVP `keyGen` is outside this crate's API boundary: key generation is owned by Majik Key, not Majik Signature. Exact ACVP `sigGen` output vectors are also not a direct public-API parity target because the SDK signing API does not expose the deterministic seed/randomness input used by ACVP test-generation. Seeded TypeScript↔Rust signature interoperability remains covered separately.
 
 ## 1. Independent cryptographic vectors and algorithm wire compatibility
 
 - [x] Expand independent pure-mode FIPS 204/205 `sigVer` coverage across every registered ML-DSA and SLH-DSA parameter set, including representative standards-defined negative cases and explicit context mismatch rejection. See `tests/fips_acvp.rs` and `tests/fixtures/*_acvp_fips20*.json`.
-- [ ] Add broader V1/V2 cross-version signature and unsupported-algorithm wire vectors, including explicit reject/fail-closed expectations. Keep Falcon Round 3 distinct from FN-DSA.
+- [x] Add V2 JSON and CBOR record-wire rejection vectors for FN-DSA, KEM/hash IDs, and unknown signature IDs.
+- [ ] Add broader V1/V2 cross-version signature and envelope wire vectors beyond the current JSON/CBOR parser matrix, including additional historical payload and unsupported-version combinations. Keep Falcon Round 3 distinct from FN-DSA.
 
 Key-generation vectors are owned by Majik Key and are not an API implemented by this crate. ACVP signature-generation output vectors require deterministic randomness control that the Majik Signature public signing API does not expose; keep the existing seeded cross-SDK interoperability suite as the applicable signing compatibility check.
 
@@ -28,7 +31,7 @@ Key-generation vectors are owned by Majik Key and are not an API implemented by 
 
 - [ ] Finish TypeScript convenience overloads and static helpers only where a meaningful Rust equivalent exists; document language-specific exclusions rather than inventing JavaScript runtime behavior in Rust.
 - [ ] Complete remaining serialized/compact-record helpers, inspection results/limits, and public-facade behavior against the pinned TypeScript 2.0.1 API.
-- [ ] Extend fail-closed/no-downgrade coverage across remaining public API, compact-record, binary-container, and migration combinations.
+- [x] Extend fail-closed/no-downgrade coverage across the root facade's typed/JSON/compact/stream entrypoints, V1/V2 record and envelope JSON/CBOR parsers, legacy JSON MJKSIG and current-CBOR MJKSIG containers, MJKSMAP schema/container headers, migration, and inspection.
 - [ ] Complete canonical hex, JSON, CBOR, malformed-field/container-combination, and cross-language hash/signature fixture vectors, including reverse verification of Rust-produced records in TypeScript.
 
 ## 3. CLI contracts and filesystem edge cases
@@ -48,7 +51,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 ## 5. V2 envelopes, detached sidecars, TSA, and SignRoom
 
 - [x] Cover all six V2 signer-rule × algorithm-rule positive append combinations and reject issuer-profile / algorithm-allowlist violations for open signer rules. Existing cases also reject non-allowlisted identities, mismatched key profiles, unknown policy versions, missing issuers, and tampered policy commitments.
-- [ ] Add remaining negative combinations for allowlisted signer-key sets, malformed key/algorithm set relationships, and unsupported policy-version combinations not covered by the current table-driven and deserialization cases.
+- [x] Cover negative V2 policy append combinations for every constrained signer/algorithm rule pair: allowlisted identity violations, exact issuer-profile mismatch, algorithm allowlist violations, and malformed/unknown policy schema cases.
 - [ ] Extend detached-sidecar coverage from the existing missing/malformed CLI sidecars to direct handler/container I/O failure cases, and complete remaining V1/V2 envelope CBOR combinations.
 - [ ] Complete remaining TSA payload semantics and nested-token/migration combinations. Trusted-signer serialization and authority verification are already covered by `v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification`.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption is service-owned and remains outside this stateless SDK.
