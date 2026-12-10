@@ -423,7 +423,6 @@ fn unsupported_mime_hints_do_not_override_builtin_content_detection() {
     assert!(OfficeHandler.can_handle(&odf_archive("application/vnd.oasis.opendocument.text"), unsupported));
 }
 
-
 #[test]
 fn built_in_content_detection_survives_every_other_declared_mime_hint() {
     let handlers: [&dyn FormatHandler; 10] = [
