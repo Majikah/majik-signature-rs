@@ -519,10 +519,7 @@ fn mp4_legacy_trailing_bytes_are_preserved_by_strip_and_canonicalization() {
     let mut expected = original;
     expected.extend_from_slice(&[0x00, 0x01, 0xaa, 0xbb, 0xcc]);
     assert_eq!(handler.strip(&appended).unwrap(), expected);
-    assert_eq!(
-        assert_canonical(&handler, &appended, ENVELOPE),
-        CanonicalResult::Ok { original: expected }
-    );
+    assert_eq!(assert_canonical(&handler, &appended, ENVELOPE), CanonicalResult::Ok { original: expected });
 }
 
 #[test]
@@ -537,10 +534,7 @@ fn flac_legacy_audio_append_is_preserved_by_strip_and_canonicalization() {
     let mut expected = original;
     expected.extend_from_slice(&[0x04, 0x05, 0x06]);
     assert_eq!(handler.strip(&appended).unwrap(), expected);
-    assert_eq!(
-        assert_canonical(&handler, &appended, ENVELOPE),
-        CanonicalResult::Ok { original: expected }
-    );
+    assert_eq!(assert_canonical(&handler, &appended, ENVELOPE), CanonicalResult::Ok { original: expected });
 }
 
 #[test]
