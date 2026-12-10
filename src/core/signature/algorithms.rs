@@ -29,7 +29,7 @@ pub struct SignatureAlgorithmInfo {
     pub signature_bytes: usize,
 }
 
-const SIGNATURE_ALGORITHMS: [
+const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
     SignatureAlgorithmInfo {
         id: "classic:ed25519",
         name: "Ed25519",
@@ -158,7 +158,6 @@ const SIGNATURE_ALGORITHMS: [
         private_key_bytes: SLH_DSA_256S_SECRET_KEY_LEN,
         signature_bytes: SLH_DSA_256S_SIGNATURE_LEN,
     },
-
 ];
 
 /// Immutable registry of concrete signature primitives supported by this Rust build.
