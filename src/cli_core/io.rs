@@ -473,6 +473,41 @@ mod hardening_tests {
 
     #[cfg(unix)]
     #[test]
+    fn overwrite_replaces_a_symlink_entry_without_following_its_target() {
+        use std::os::unix::fs::{symlink, FileTypeExt};
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let destination = directory.path().join("linked-output.txt");
+        fs::write(&target, b"target must remain unchanged").unwrap();
+        symlink(&target, &destination).unwrap();
+
+        write_bytes(&destination, b"replacement bytes", true).unwrap();
+
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+        assert_eq!(fs::read(&destination).unwrap(), b"replacement bytes");
+        assert!(!fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_clobber_refuses_a_symlink_destination_without_touching_its_target() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let destination = directory.path().join("linked-output.txt");
+        fs::write(&target, b"target must remain unchanged").unwrap();
+        symlink(&target, &destination).unwrap();
+
+        let error = write_bytes(&destination, b"attacker bytes", false).unwrap_err();
+        assert!(error.to_string().contains("already exists"));
+        assert!(fs::symlink_metadata(&destination).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read(&target).unwrap(), b"target must remain unchanged");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn file_reader_refuses_symlink_inputs() {
         use std::os::unix::fs::symlink;
         let directory = tempfile::tempdir().unwrap();
