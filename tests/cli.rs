@@ -31,17 +31,13 @@ fn office_docx_with_unsupported_compression() -> Vec<u8> {
     // succeeds, while extraction fails when the Office handler tries to
     // inflate the entry using an intentionally unsupported method.
     let eocd = archive.len() - 22;
-    let central_start =
-        u32::from_le_bytes(archive[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+    let central_start = u32::from_le_bytes(archive[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
     let count = u16::from_le_bytes(archive[eocd + 10..eocd + 12].try_into().unwrap()) as usize;
     let mut cursor = central_start;
     for _ in 0..count {
-        let name_len =
-            u16::from_le_bytes(archive[cursor + 28..cursor + 30].try_into().unwrap()) as usize;
-        let extra_len =
-            u16::from_le_bytes(archive[cursor + 30..cursor + 32].try_into().unwrap()) as usize;
-        let comment_len =
-            u16::from_le_bytes(archive[cursor + 32..cursor + 34].try_into().unwrap()) as usize;
+        let name_len = u16::from_le_bytes(archive[cursor + 28..cursor + 30].try_into().unwrap()) as usize;
+        let extra_len = u16::from_le_bytes(archive[cursor + 30..cursor + 32].try_into().unwrap()) as usize;
+        let comment_len = u16::from_le_bytes(archive[cursor + 32..cursor + 34].try_into().unwrap()) as usize;
         let name_start = cursor + 46;
         let name = &archive[name_start..name_start + name_len];
         if name == b"word/document.xml" {
@@ -946,7 +942,6 @@ fn v2_cli_map_cosigning_continues_after_a_tampered_entry_and_commits_successful_
     assert_eq!(second_status["status"], "verified");
 }
 
-
 #[test]
 fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_entries() {
     let dir = tempdir("cli_map_create_continue");
@@ -971,10 +966,7 @@ fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_ent
     assert_eq!(code, 1, "map creation without continue-on-error must stop: {stdout} {stderr}");
     assert!(stdout.is_empty());
     assert!(stderr.contains("MJKSMAP signing stopped"));
-    assert!(
-        !fail_fast_map.exists(),
-        "fail-fast map signing must not publish an incomplete manifest"
-    );
+    assert!(!fail_fast_map.exists(), "fail-fast map signing must not publish an incomplete manifest");
 
     let partial_map = dir.join("partial.mjksmap");
     let (code, stdout, stderr) = mjksig(&[
