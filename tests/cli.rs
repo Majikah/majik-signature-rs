@@ -811,11 +811,14 @@ fn v2_cli_map_verification_does_not_guess_between_duplicate_content_candidates()
 
     let (code, stdout, stderr) =
         mjksig(&["verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json"]);
-    assert_eq!(code, 1, "duplicate-content renamed path must fail path-exact verification: {stdout} {stderr}");
+    assert_eq!(
+        code, 1,
+        "duplicate-content renamed path must fail path-exact verification: {stdout} {stderr}"
+    );
     let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(verified["valid"], false);
-    let renamed = verified["files"].as_array().unwrap().iter()
-        .find(|item| item["path"] == "renamed.txt").unwrap();
+    let renamed =
+        verified["files"].as_array().unwrap().iter().find(|item| item["path"] == "renamed.txt").unwrap();
     assert_eq!(renamed["status"], "not_in_map");
     assert!(renamed.get("relocatedFrom").is_none());
     assert_eq!(verified["missing"], serde_json::json!(["first.txt", "second.txt"]));
