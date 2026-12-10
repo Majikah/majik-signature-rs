@@ -220,7 +220,6 @@ fn normalize_sign(a: SignArgs) -> SignCliOptions {
     }
 }
 
-
 fn finish(outcome: Result<CliResult, Box<dyn std::error::Error + Send + Sync>>, json: bool) -> i32 {
     match outcome {
         Ok(r) => {
