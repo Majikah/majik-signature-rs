@@ -194,9 +194,9 @@ impl<'de> Deserialize<'de> for EnvelopeSignerRuleV2 {
         let value = StrictSignerRule::deserialize(deserializer)?;
         match (value.mode.as_str(), value.allowed_signers) {
             ("open", None) => Ok(Self::Open),
-            ("open", Some(_)) => Err(serde::de::Error::custom(
-                "Open signer policy must not contain allowedSigners",
-            )),
+            ("open", Some(_)) => {
+                Err(serde::de::Error::custom("Open signer policy must not contain allowedSigners"))
+            }
             ("allowlist", Some(allowed_signers)) => Ok(Self::Allowlist { allowed_signers }),
             ("allowlist", None) => Err(serde::de::Error::missing_field("allowedSigners")),
             _ => Err(serde::de::Error::unknown_variant(&value.mode, &["open", "allowlist"])),
