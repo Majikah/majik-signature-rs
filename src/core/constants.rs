@@ -221,6 +221,8 @@ pub const MAX_ALGORITHM_ID_CHARS: usize = 64;
 pub const MAX_ALLOWLIST_ENTRIES: usize = 1024;
 /// Maximum serialized envelope JSON/CBOR/MJKSIG parser payload size (header excluded where applicable).
 pub const MAX_ENVELOPE_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum UTF-8 byte length accepted for a directly supplied signature-record JSON string.
+pub const MAX_SIGNATURE_RECORD_JSON_BYTES: usize = MAX_ENVELOPE_BYTES;
 /// Maximum serialized MJKSMAP binary payload (header excluded).
 pub const MAX_MJKSMAP_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum JSON model input size. Base64 expands raw binary fields, so the
