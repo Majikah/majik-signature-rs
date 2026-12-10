@@ -8,7 +8,7 @@ use majik_signature::core::embed::canonical::{
     assert_canonical, prepare_detached_bytes, CanonicalResult, DetachedPrepareOptions,
 };
 use majik_signature::core::embed::handlers::{
-    JpegHandler, Mp3Handler, OfficeHandler, PdfHandler, TextHandler, WavHandler,
+    JpegHandler, Mp3Handler, MsixHandler, OfficeHandler, PdfHandler, TextHandler, WavHandler,
 };
 use majik_signature::core::embed::types::FormatHandler;
 use majik_signature::core::embed::zipio::{zip_stored, ZipEntries};
@@ -283,4 +283,25 @@ fn detached_preparation_rejects_signature_shaped_text_and_pdf_mutations() {
     assert_detached_attack_rejected(&text, source, "prepend UTF-8 BOM", |mutated| {
         prepend(&mutated, b"\xef\xbb\xbf")
     });
+}
+
+#[test]
+fn msix_is_detected_but_embedded_signature_mutation_is_explicitly_unsupported() {
+    let handler = MsixHandler;
+    let mut entries = ZipEntries::new();
+    entries.set("AppxManifest.xml".into(), b"<Package/>".to_vec());
+    entries.set("AppxBlockMap.xml".into(), b"<BlockMap/>".to_vec());
+    let package = zip_stored(&entries).unwrap();
+
+    for mime in handler.supported_mime_types() {
+        assert!(handler.can_handle(&package, Some(mime)), "MSIX must claim {mime}");
+    }
+    assert!(handler.can_handle(&package, None));
+    assert!(handler.can_handle(&package, Some("application/octet-stream")) == false);
+    assert!(!handler.can_handle(b"not a package", Some("application/msix")));
+
+    let error = handler.embed(&package, ENVELOPE).unwrap_err();
+    assert!(error.to_string().contains("detached"));
+    assert_eq!(handler.extract(&package).unwrap(), None);
+    assert_eq!(handler.strip(&package).unwrap(), package);
 }
