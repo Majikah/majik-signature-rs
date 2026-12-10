@@ -175,7 +175,7 @@ fn sign_falcon_round3_padded(
     // The low-level Falcon API deliberately does not self-check its output.
     // Verify with the Round 3 verifier: the FN-DSA wrapper adds a domain header
     // that is not part of Noble's Falcon Round 3 nonce || message transcript.
-    let verify_tmp = Zeroizing::new(vec![0u8; falcon_tmpsize_verify(expected_logn)]);
+    let mut verify_tmp = Zeroizing::new(vec![0u8; falcon_tmpsize_verify(expected_logn)]);
     let verify_status = falcon_verify(
         &signature,
         FALCON_SIG_PADDED,
