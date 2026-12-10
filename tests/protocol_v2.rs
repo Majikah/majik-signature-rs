@@ -434,3 +434,61 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, mismatched_identity, None).unwrap_err();
     assert_eq!(error.field(), Some("tsa"));
 }
+
+
+#[test]
+fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
+    use base64::engine::general_purpose::STANDARD as B64;
+    use base64::Engine as _;
+    use majik_signature::protocol::v1::types::TsaDigestScope;
+    use majik_signature::protocol::v2::types::{SignTsaOptionsV2, TsaIdentityV2};
+
+    const TSA_MNEMONIC: &str =
+        "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let signer_key = create_key();
+    let tsa_key = MajikKey::create(
+        TSA_MNEMONIC,
+        PASSPHRASE,
+        Some("TSA nonce and nesting test key"),
+        &MajikKeyCreateOptions::default(),
+    )
+    .unwrap();
+    assert_ne!(signer_key.fingerprint(), tsa_key.fingerprint());
+
+    let subject =
+        MajikSignatureRecordV2::sign(b"TSA nonce uniqueness and nested attestation limits", &signer_key, None)
+            .unwrap();
+    let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    let identity = TsaIdentityV2 {
+        id: "tsa-nonce-uniqueness".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+
+    let first = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), None).unwrap();
+    let second = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity, None).unwrap();
+    assert_ne!(first.payload.nonce, second.payload.nonce);
+    assert_ne!(first.id, second.id);
+    assert_eq!(B64.decode(&first.payload.nonce).unwrap().len(), 32);
+    assert_eq!(B64.decode(&second.payload.nonce).unwrap().len(), 32);
+
+    let trust =
+        ExpectedSignerV2::from_majik_key(&tsa_key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();
+    let attested = subject.with_tsa(first.clone(), Some(&trust)).unwrap();
+    let replacement = attested.with_tsa(second, Some(&trust)).unwrap_err();
+    assert!(replacement.to_string().contains("already attached"));
+
+    // The nested token is structurally wrapped one level deeper per iteration.
+    // Validation is bounded before callers can recurse through attacker-controlled TSA records.
+    let mut nested = first;
+    for _ in 0..9 {
+        let mut wrapper = nested.clone();
+        let mut signed_record = (*wrapper.signature).clone();
+        signed_record.tsa = Some(Box::new(nested));
+        wrapper.signature = Box::new(signed_record);
+        nested = wrapper;
+    }
+    let mut record = subject.to_json();
+    record.tsa = Some(Box::new(nested));
+    let error = MajikSignatureRecordV2::from_json(record).unwrap_err();
+    assert!(error.to_string().contains("Nested TSA signature depth"), "{error}");
+}

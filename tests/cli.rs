@@ -455,3 +455,75 @@ fn v2_detached_folder_continue_on_error_returns_structured_failures() {
         "the second file must still be signed after the first file fails"
     );
 }
+
+
+#[test]
+fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
+    let dir = tempdir("cli_json_schema");
+    let key = write_key(&dir, "schema-signer");
+    let input = dir.join("schema.txt");
+    std::fs::write(&input, b"Machine-readable CLI contract").unwrap();
+    let input_path = input.to_str().unwrap();
+
+    let (code, stdout, stderr) = mjksig(&["can-sign", input_path, "-k", &key, "--json"]);
+    assert_eq!(code, 0, "can-sign failed: {stdout} {stderr}");
+    let can_sign: serde_json::Value = serde_json::from_str(&stdout).expect("can-sign JSON");
+    assert_eq!(can_sign["command"], "can-sign");
+    assert_eq!(can_sign["ok"], true);
+    assert!(can_sign["message"].as_str().is_some_and(|value| !value.is_empty()));
+    assert_eq!(can_sign["permitted"], true);
+
+    let (code, stdout, stderr) = mjksig(&["sign", input_path, "-k", &key, "--v2", "--json"]);
+    assert_eq!(code, 0, "sign failed: {stdout} {stderr}");
+    let signed: serde_json::Value = serde_json::from_str(&stdout).expect("sign JSON");
+    assert_eq!(signed["command"], "sign");
+    assert_eq!(signed["ok"], true);
+    assert_eq!(signed["schemaVersion"], 2);
+    assert_eq!(signed["mode"], "embedded");
+    assert!(signed["message"].as_str().is_some_and(|value| !value.is_empty()));
+
+    let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v2", "--json"]);
+    assert_eq!(code, 0, "verify failed: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).expect("verify JSON");
+    assert_eq!(verified["command"], "verify");
+    assert_eq!(verified["ok"], true);
+    assert_eq!(verified["schemaVersion"], 2);
+    assert_eq!(verified["verdict"], "valid");
+    assert_eq!(verified["valid"], true);
+    assert!(verified["signatures"].is_array());
+
+    let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--json"]);
+    assert_eq!(code, 0, "inspect failed: {stdout} {stderr}");
+    let inspected: serde_json::Value = serde_json::from_str(&stdout).expect("inspect JSON");
+    assert_eq!(inspected["command"], "inspect");
+    assert_eq!(inspected["ok"], true);
+    assert_eq!(inspected["schemaVersion"], 2);
+    assert_eq!(inspected["signed"], true);
+    assert!(inspected["envelope"].is_object());
+
+    let (code, stdout, stderr) = mjksig(&["seal", input_path, "-k", &key, "--v2", "--json"]);
+    assert_eq!(code, 0, "seal failed: {stdout} {stderr}");
+    let sealed: serde_json::Value = serde_json::from_str(&stdout).expect("seal JSON");
+    assert_eq!(sealed["command"], "seal");
+    assert_eq!(sealed["ok"], true);
+    assert_eq!(sealed["schemaVersion"], 2);
+    assert!(sealed["sealedBy"].as_str().is_some());
+    assert!(sealed["sealHash"]["hash"].as_str().is_some());
+
+    let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--json"]);
+    assert_eq!(code, 0, "inspect sealed file failed: {stdout} {stderr}");
+    let sealed_inspection: serde_json::Value =
+        serde_json::from_str(&stdout).expect("sealed inspect JSON");
+    assert_eq!(sealed_inspection["sealed"], true);
+
+    let missing_key = dir.join("missing-key.json");
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input_path, "--v2", "--key", missing_key.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 1, "operation errors must remain verification failures: {stdout} {stderr}");
+    assert!(stderr.is_empty(), "JSON mode must not leak plain-text errors to stderr: {stderr}");
+    let failed: serde_json::Value = serde_json::from_str(&stdout).expect("JSON operation-error result");
+    assert_eq!(failed["command"], "verify");
+    assert_eq!(failed["ok"], false);
+    assert_eq!(failed["schemaVersion"], 2);
+    assert!(failed["message"].as_str().is_some_and(|value| !value.is_empty()));
+}
