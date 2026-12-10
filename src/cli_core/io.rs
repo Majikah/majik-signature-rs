@@ -347,6 +347,20 @@ mod hardening_tests {
     }
 
     #[test]
+    fn failed_atomic_replace_preserves_an_existing_directory_destination() {
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("existing-output");
+        fs::create_dir(&destination).unwrap();
+        let sentinel = destination.join("sentinel.txt");
+        fs::write(&sentinel, b"original destination contents").unwrap();
+
+        let error = write_bytes(&destination, b"replacement bytes", true).unwrap_err();
+        assert!(error.to_string().contains("Unable to replace output"));
+        assert!(destination.is_dir());
+        assert_eq!(fs::read(&sentinel).unwrap(), b"original destination contents");
+    }
+
+    #[test]
     fn concurrent_no_overwrite_writers_have_exactly_one_winner() {
         let directory = tempfile::tempdir().unwrap();
         let path = Arc::new(directory.path().join("race.bin"));
@@ -369,5 +383,24 @@ mod hardening_tests {
         fs::write(&target, b"secret").unwrap();
         symlink(&target, &link).unwrap();
         assert!(read_bytes(&link).unwrap_err().to_string().contains("symlink"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_reader_skips_symlinked_files_and_directories() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("regular.txt"), b"inside root").unwrap();
+        let external_file = external.path().join("outside.txt");
+        fs::write(&external_file, b"outside root").unwrap();
+
+        symlink(&external_file, root.path().join("linked-file.txt")).unwrap();
+        symlink(external.path(), root.path().join("linked-directory")).unwrap();
+
+        let files = read_folder_files(root.path()).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].relative_path, "regular.txt");
+        assert_eq!(files[0].bytes, b"inside root");
     }
 }

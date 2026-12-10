@@ -186,6 +186,28 @@ fn v2_envelope_revision_and_allowlist_commitments_use_selected_hash_algorithms()
 }
 
 #[test]
+fn sealed_v2_envelope_rejects_signature_append_without_mutating_the_seal() {
+    let issuer = new_key("sealed-envelope-append-issuer");
+    let additional = new_key("sealed-envelope-append-additional");
+    let content = b"a sealed envelope must not accept another signature";
+    let original = MajikSignatureRecordV2::sign(content, &issuer, None).unwrap();
+    let unsigned = MajikSignatureEnvelopeV2::empty().with_signature(&original).unwrap();
+    let issuer_id = issuer.fingerprint().to_string();
+    let sealed = unsigned.with_seal(&issuer_id, STAMP, Some(HashAlgorithmId::Sha3_512)).unwrap();
+    assert!(sealed.is_sealed());
+    assert!(sealed.verify_seal().valid);
+
+    let attempted = MajikSignatureRecordV2::sign(content, &additional, None).unwrap();
+    let error = sealed.with_signature(&attempted).unwrap_err();
+    assert!(error.to_string().contains("Cannot append a signature to a sealed V2 envelope"));
+
+    // A rejected append is immutable: the original signed record and seal remain intact.
+    assert_eq!(sealed.signatures().len(), 1);
+    assert_eq!(sealed.to_json().seal.as_ref().unwrap().signer_id, issuer_id);
+    assert!(sealed.verify_seal().valid);
+}
+
+#[test]
 fn replacing_a_signer_record_is_immutable_and_recomputes_algorithm_union() {
     let key = new_key("envelope-signer-replacement");
     let content = b"replace the same signer's V2 record with a new algorithm profile";

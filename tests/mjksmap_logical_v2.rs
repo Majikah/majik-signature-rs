@@ -133,6 +133,40 @@ fn v2_map_hash_lookup_and_resolution_keep_the_digest_algorithm_identity() {
 }
 
 #[test]
+fn v2_map_hash_lookup_returns_all_duplicate_content_candidates() {
+    let content = b"duplicate content can exist at multiple V2 manifest paths";
+    let original = signed_entry(
+        "docs/original.txt",
+        content,
+        "mjksmap-v2-relocation-original",
+        HashAlgorithmId::Sha3_512,
+    );
+    let duplicate = signed_entry(
+        "archive/copy.txt",
+        content,
+        "mjksmap-v2-relocation-copy",
+        HashAlgorithmId::Sha3_512,
+    );
+    let digest = original.content_hash.clone();
+    let map = empty_map().with_entry(original).unwrap().with_entry(duplicate).unwrap();
+
+    let candidates = map.find_by_hash(&digest).unwrap();
+    assert_eq!(candidates.len(), 2);
+    assert_eq!(
+        candidates.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
+        vec!["docs/original.txt", "archive/copy.txt"]
+    );
+
+    // TypeScript 2.0.1 V2 resolve remains path-exact. A caller resolving a
+    // moved file uses find_by_hash to obtain every possible original-path
+    // candidate; duplicates are not silently collapsed to one entry.
+    let missing_path = map.resolve("recovered/renamed.txt", content).unwrap();
+    assert!(!missing_path.found);
+    assert!(missing_path.entry.is_none());
+    assert_eq!(missing_path.hash_matches, None);
+}
+
+#[test]
 fn v2_map_json_normalizes_legacy_hashless_input_and_rejects_stale_root_hashes() {
     let entry = signed_entry(
         "docs/integrity.txt",
