@@ -2,6 +2,7 @@ mod common;
 
 use common::new_key;
 use majik_signature::core::embed::handlers::MsixHandler;
+use majik_signature::core::embed::types::FormatHandler;
 use majik_signature::protocol::v1::signature::MajikSignature;
 use majik_signature::*;
 
