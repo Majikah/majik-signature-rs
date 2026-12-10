@@ -73,18 +73,18 @@ jobs:
       MAJIK_KEY_PASSPHRASE: interop-test-only-passphrase
       MAJIK_TS_INTEROP_DIR: .ci/majik-ts-v2-interop
       RUST_TS_INTEROP_OUTPUT_DIR: .ci/majik-rust-v2-interop
-      MAJIK_SIGNATURE_TS_REF: d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d
+      MAJIK_SIGNATURE_TS_REF: 0f9a1897bef45db6d11f6d112bfbd61b1af091d6
 
     steps:
       - uses: actions/checkout@v4
 
-      # Pin the TypeScript 2.0.1 source plus fixed-length padded Falcon Round 3
+      # Pin the merged TypeScript 2.0.1 source with fixed-length padded Falcon Round 3
       # compatibility from Majikah/majik-signature PR #19; do not float main.
       # The SDK package is packed locally and executed with npx.
       - uses: actions/checkout@v4
         with:
           repository: Majikah/majik-signature
-          ref: d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d
+          ref: 0f9a1897bef45db6d11f6d112bfbd61b1af091d6
           path: .interop/majik-signature-ts
 
       - uses: actions/setup-node@v4
