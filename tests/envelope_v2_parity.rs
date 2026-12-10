@@ -203,7 +203,7 @@ fn sealed_v2_envelope_rejects_signature_append_without_mutating_the_seal() {
 
     // A rejected append is immutable: the original signed record and seal remain intact.
     assert_eq!(sealed.signatures().len(), 1);
-    assert_eq!(sealed.to_json().seal.as_ref().unwrap().signer_id, issuer_id);
+    assert_eq!(sealed.to_json().seal.as_ref().unwrap().sealed_by, issuer_id);
     assert!(sealed.verify_seal().valid);
 }
 
