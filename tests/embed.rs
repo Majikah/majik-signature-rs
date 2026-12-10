@@ -57,7 +57,6 @@ fn samples() -> Vec<(&'static str, Vec<u8>, Option<&'static str>)> {
     ]
 }
 
-
 #[test]
 fn msix_handler_is_detection_only_and_preserves_package_bytes() {
     let mut entries = majik_signature::core::embed::zipio::ZipEntries::new();
@@ -334,7 +333,6 @@ fn detached_revision_chain_and_verification() {
     assert!(mismatched.is_err());
 }
 
-
 #[test]
 fn detached_batch_separate_mode_emits_one_valid_mjksig_per_file() {
     let key = new_key("separate-detached-batch");
@@ -367,7 +365,8 @@ fn detached_batch_separate_mode_emits_one_valid_mjksig_per_file() {
         assert_eq!(signature.path, file.path);
         assert!(MajikSignatureEnvelope::is_mjksig(&signature.blob));
         let verified =
-            MajikSignature::verify_file_detached(&file.blob, signature.blob.clone(), &public_keys, None).unwrap();
+            MajikSignature::verify_file_detached(&file.blob, signature.blob.clone(), &public_keys, None)
+                .unwrap();
         assert_eq!(verified.len(), 1);
         assert!(verified[0].valid, "{:?}", verified[0].reason);
     }
