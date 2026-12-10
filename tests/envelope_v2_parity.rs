@@ -3,8 +3,8 @@
 mod common;
 
 use common::new_key;
-use majik_signature::core::hash::{bytes_to_base64, hash_content};
 use majik_signature::core::constants::{MJKSIG_HEADER_LEN, MJKSIG_MAGIC_LEN};
+use majik_signature::core::hash::{bytes_to_base64, hash_content};
 use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSignatureEnvelopeV1;
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
 use majik_signature::protocol::v1::types::FileVersion;
@@ -265,7 +265,6 @@ fn envelope_algorithm_union_is_derived_from_all_contained_signature_records() {
         MajikSignatureEnvelopeV2::empty().with_signature(&hybrid).unwrap().with_signature(&pq_only).unwrap();
     assert_eq!(envelope.to_json().alg, vec!["classic:ed25519", "pq:ml-dsa-87"]);
 }
-
 
 #[test]
 fn v2_mjksig_sidecar_parser_rejects_malformed_header_lengths_and_payloads() {
