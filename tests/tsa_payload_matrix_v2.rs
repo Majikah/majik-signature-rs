@@ -184,7 +184,7 @@ fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
         assert_eq!(result.signer_id.as_deref(), Some(tsa_key.fingerprint().as_str()));
     }
 
-    let mut untrusted_record = cbor_roundtrip;
+    let untrusted_record = cbor_roundtrip;
     let wrong_authority = new_key("tsa-serialization-wrong-authority");
     let wrong_trust =
         MajikSignatureEmbedV2::expected_signer_from_key(&wrong_authority, &algorithms).unwrap();
