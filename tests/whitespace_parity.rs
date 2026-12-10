@@ -5,18 +5,27 @@ use majik_signature::{
     MajikSignatureMap, MjksMapEntry, MultiSigEnvelope,
 };
 
+fn empty_envelope() -> MultiSigEnvelope {
+    MultiSigEnvelope {
+        version: 1,
+        allowlist: None,
+        allowlist_signer_id: None,
+        signatures: vec![],
+        seal_hash: None,
+        seal_timestamp: None,
+        sealed_by: None,
+        chain_anchors: None,
+        file_versions: None,
+    }
+}
+
 fn entry(path: &str) -> MjksMapEntry {
-    MultiSigEnvelope;
     MjksMapEntry {
         path: path.into(),
         content_hash: bytes_to_base64(&hash_content(b"whitespace parity fixture")),
-        size: Some(26),
+        size: None,
         mime_type: Some("text/plain".into()),
-        envelope: serde_json::from_value(serde_json::json!({
-            "version": 1,
-            "signatures": []
-        }))
-        .unwrap(),
+        envelope: empty_envelope(),
     }
 }
 
