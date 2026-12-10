@@ -5,8 +5,9 @@
 //! ML-DSA FIPS 204: ML-DSA-sigVer-FIPS204, vector set 42, group 1, ML-DSA-44, tcId 1.
 //! SLH-DSA FIPS 205: SLH-DSA-sigVer-FIPS205, vector set 53, group 19, SLH-DSA-SHA2-128s, tcId 258.
 //!
-//! The selected vectors are pure external-interface positive cases. These test the raw
-//! primitive APIs including their explicit context bytes. They are independent of the
+//! The selected vectors are pure external-interface verification cases, including
+//! accepted and rejected signatures across the ML-DSA and SLH-DSA parameter sets. These
+//! test the raw primitive APIs including explicit context bytes. They are independent of
 //! seeded Noble↔Rust interoperability fixtures and do not claim ACVP validation/certification.
 
 use majik_signature::MajikSignatureHandler;
@@ -112,3 +113,48 @@ fn fips205_slh_dsa_verifies_all_nist_acvp_pure_parameter_vectors() {
         }
     }
 }
+
+#[derive(serde::Deserialize)]
+struct MlDsaAcvpFixture {
+    id: String,
+    algorithm: String,
+    tg_id: u32,
+    tc_id: u32,
+    expected_valid: bool,
+    public_key: String,
+    message: String,
+    context: String,
+    signature: String,
+}
+
+#[test]
+fn fips204_ml_dsa_verifies_all_nist_acvp_pure_parameter_vectors() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("fixtures/ml_dsa_acvp_fips204.json"))
+        .expect("pinned NIST ML-DSA ACVP fixture is valid JSON");
+    let cases: Vec<MlDsaAcvpFixture> = serde_json::from_value(fixture["cases"].clone())
+        .expect("NIST ML-DSA ACVP cases match the fixture schema");
+
+    assert_eq!(cases.len(), 6, "all three ML-DSA parameter sets must include positive and negative vectors");
+
+    for case in cases {
+        assert!(case.tg_id > 0 && case.tc_id > 0, "invalid ACVP ids in {}", case.id);
+        if case.expected_valid {
+            verify_acvp_vector(
+                &case.algorithm,
+                &case.public_key,
+                &case.message,
+                &case.context,
+                &case.signature,
+            );
+        } else {
+            reject_acvp_vector(
+                &case.algorithm,
+                &case.public_key,
+                &case.message,
+                &case.context,
+                &case.signature,
+            );
+        }
+    }
+}
+
