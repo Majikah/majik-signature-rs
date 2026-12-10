@@ -9,9 +9,7 @@ use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1
 use majik_signature::protocol::v1::types::FileVersion;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
-use majik_signature::protocol::v2::types::{
-    EnvelopePolicyDataV2, EnvelopeSignerRuleV2, ExpectedSignerV2, FileVersionV2Input, SignOptionsV2,
-};
+use majik_signature::protocol::v2::types::{ExpectedSignerV2, FileVersionV2Input, SignOptionsV2};
 use majik_signature::HashAlgorithmId;
 use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
