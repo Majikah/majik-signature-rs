@@ -2,8 +2,8 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; Stage 1 parity acceptance is still in progress. The previous implementation/test head passed all three jobs in [CI run #604](https://github.com/Majikah/majik-signature-rs/actions/runs/48490384922), and the parity-document reconciliation passed all three jobs in [run #605](https://github.com/Majikah/majik-signature-rs/actions/runs/48491070377). This commit adds sealed-envelope append rejection, MJKSMAP V2 duplicate-content candidate coverage, and atomic-output/symlink-boundary regressions; it therefore requires a fresh full run on the new head. PR #17 remains Draft and has no submitted reviews or inline threads.  
-**Previous failure resolved:** Run [#603](https://github.com/Majikah/majik-signature-rs/actions/runs/48488920126) failed at Rust formatting because of an extra blank line; the correction is in the passing #604 head.
+**Current state:** Draft; Stage 1 parity acceptance is still in progress. Current implementation/test head `ab519b1099ff8425fbccd8fb1b49dae12552fcbf` passed every required job in [CI run #608](https://github.com/Majikah/majik-signature-rs/actions/runs/48491889177): Rust formatting, Clippy, workspace tests, Rust docs, Windows path containment, TypeScript → Rust artifact verification, and Rust → TypeScript artifact verification. This run includes the sealed-envelope append, duplicate-content MJKSMAP lookup, atomic-output failure, and Unix symlink folder-walk regressions. PR #17 remains Draft and has no submitted reviews or inline threads.  
+**Formatting retry resolved:** An earlier attempt (#607) stopped at rustfmt on the newly added duplicate-content test; the line-folding correction is included and all jobs passed in #608.
 
 ## Scope and compatibility baseline
 
@@ -176,7 +176,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Latest completed CI checkpoints:** Implementation/test commit `eaac318560d15f6775b14342203509a99579c6a8` passed all three jobs in [run #604](https://github.com/Majikah/majik-signature-rs/actions/runs/48490384922). The parity-documentation commit `d9965c9bda2f36999cc7b65ebe31c0de374166c9` also passed all three jobs in [run #605](https://github.com/Majikah/majik-signature-rs/actions/runs/48491070377). The current test additions must pass on the final head before merge.
+**Latest complete validation:** Implementation/test head `ab519b1099ff8425fbccd8fb1b49dae12552fcbf` passed all three required jobs in [CI run #608](https://github.com/Majikah/majik-signature-rs/actions/runs/48491889177): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. The passing run includes the latest sealed-envelope, duplicate-content map, atomic-write failure, and Unix symlink-walk regressions. Revalidate after any subsequent PR change.
 
 Required workflow commands:
 
