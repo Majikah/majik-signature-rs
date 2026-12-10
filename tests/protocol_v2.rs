@@ -268,12 +268,13 @@ fn v2_envelope_revision_chain_seal_and_anchor_commitments_are_verified() {
 
     let anchored = sealed.with_chain_anchor(correct_anchor.clone()).unwrap();
     assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
-    assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap()[0].tx_signature, "test-transaction-signature");
+    assert_eq!(
+        anchored.to_json().chain_anchors.as_ref().unwrap()[0].tx_signature,
+        "test-transaction-signature"
+    );
 
-    let replacement_anchor = ChainAnchorV2 {
-        tx_signature: "replacement-transaction-signature".into(),
-        ..correct_anchor
-    };
+    let replacement_anchor =
+        ChainAnchorV2 { tx_signature: "replacement-transaction-signature".into(), ..correct_anchor };
     let reanchored = anchored.with_chain_anchor(replacement_anchor).unwrap();
     assert_eq!(anchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
     assert_eq!(reanchored.to_json().chain_anchors.as_ref().unwrap().len(), 1);
