@@ -50,11 +50,7 @@ fn v2_map_path_operations_are_immutable_and_replace_by_normalized_path() {
     assert_eq!(original_map.size(), 1);
     assert_eq!(original_map.entries()[0].path, "docs/report.txt");
     assert_eq!(
-        original_map
-            .get_by_path(r"C:\docs\report.txt")
-            .unwrap()
-            .unwrap()
-            .size,
+        original_map.get_by_path(r"C:\docs\report.txt").unwrap().unwrap().size,
         Some(original_content.len() as u64)
     );
 
@@ -70,18 +66,12 @@ fn v2_map_path_operations_are_immutable_and_replace_by_normalized_path() {
     // replacement. The same normalized path never produces two entries.
     assert_eq!(original_map.size(), 1);
     assert_eq!(replaced_map.size(), 1);
-    assert_eq!(
-        original_map.resolve("docs/report.txt", original_content).unwrap().hash_matches,
-        Some(true)
-    );
+    assert_eq!(original_map.resolve("docs/report.txt", original_content).unwrap().hash_matches, Some(true));
     assert_eq!(
         replaced_map.resolve("docs/report.txt", replacement_content).unwrap().hash_matches,
         Some(true)
     );
-    assert_eq!(
-        replaced_map.resolve("docs/report.txt", original_content).unwrap().hash_matches,
-        Some(false)
-    );
+    assert_eq!(replaced_map.resolve("docs/report.txt", original_content).unwrap().hash_matches, Some(false));
 
     let removed = replaced_map.without_path(r"C:\docs\report.txt").unwrap();
     assert_eq!(removed.size(), 0);
@@ -114,18 +104,10 @@ fn v2_map_rejects_duplicate_json_paths_after_normalization() {
 #[test]
 fn v2_map_hash_lookup_and_resolution_keep_the_digest_algorithm_identity() {
     let content = b"same content, different digest algorithms";
-    let sha256_entry = signed_entry(
-        "docs/sha256.txt",
-        content,
-        "mjksmap-logical-sha256",
-        HashAlgorithmId::Sha256,
-    );
-    let sha3_entry = signed_entry(
-        "docs/sha3.txt",
-        content,
-        "mjksmap-logical-sha3",
-        HashAlgorithmId::Sha3_512,
-    );
+    let sha256_entry =
+        signed_entry("docs/sha256.txt", content, "mjksmap-logical-sha256", HashAlgorithmId::Sha256);
+    let sha3_entry =
+        signed_entry("docs/sha3.txt", content, "mjksmap-logical-sha3", HashAlgorithmId::Sha3_512);
     let map = empty_map().with_entry(sha256_entry.clone()).unwrap().with_entry(sha3_entry.clone()).unwrap();
 
     let sha256_matches = map.find_by_hash(&sha256_entry.content_hash).unwrap();
@@ -215,12 +197,8 @@ fn v2_map_json_normalizes_legacy_hashless_input_and_rejects_stale_root_hashes() 
 #[test]
 fn v2_map_cbor_container_round_trips_and_rejects_framing_tampering() {
     let content = b"framed MJKSMAP v2 payload";
-    let entry = signed_entry(
-        "docs/container.txt",
-        content,
-        "mjksmap-logical-container",
-        HashAlgorithmId::Sha3_512,
-    );
+    let entry =
+        signed_entry("docs/container.txt", content, "mjksmap-logical-container", HashAlgorithmId::Sha3_512);
     let map = empty_map().with_entry(entry).unwrap();
 
     let encoded = map.to_mjksmap_bytes().unwrap();
