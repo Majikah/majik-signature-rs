@@ -1,5 +1,8 @@
 //! Direct tests for the Falcon Round 3 padded signature adapter.
-use falcon::round3::{DomainSeparation, FnDsaKeyPair, FnDsaSignature};
+use falcon::round3::{
+    falcon::{falcon_tmpsize_verify, falcon_verify, FALCON_SIG_PADDED},
+    FnDsaKeyPair,
+};
 use majik_signature::{MajikSignatureHandler, SignatureHandlerRegistry, SignatureValidator};
 
 const MESSAGE: &[u8] = b"Majik Signature Falcon Round 3 padded wire-format parity";
@@ -20,7 +23,11 @@ fn assert_round3_case(algorithm: &str, logn: u32, signature_len: usize, header: 
     assert_eq!(signature[0], header, "Falcon Round 3 must use the 0x30 padded format");
 
     assert!(SignatureValidator::verify_bytes(algorithm, MESSAGE, &signature, &public_key).unwrap());
-    assert!(FnDsaSignature::verify(&signature, &public_key, MESSAGE, &DomainSeparation::None).is_ok());
+    let mut verify_tmp = vec![0u8; falcon_tmpsize_verify(logn)];
+    assert_eq!(
+        falcon_verify(&signature, FALCON_SIG_PADDED, &public_key, MESSAGE, &mut verify_tmp),
+        0
+    );
     assert!(!MajikSignatureHandler::verify(algorithm, b"tampered content", &signature, &public_key).unwrap());
 
     let mut corrupted = signature;

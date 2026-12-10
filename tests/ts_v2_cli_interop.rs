@@ -522,7 +522,6 @@ fn rust_and_noble_interoperate_with_padded_falcon_round3_signatures() {
         let public_key = fs::read(&public_path)
             .unwrap_or_else(|error| panic!("Unable to read TypeScript Falcon-{variant} public key: {error}"));
         assert_eq!(public_key.len(), public_len, "TypeScript Falcon-{variant} public-key length");
-        assert_eq!(public_key.first().copied(), Some(variant.parse::<u8>().map_or(0, |_| 0))); // header is checked below.
 
         let private_key = zeroize::Zeroizing::new(
             fs::read(&private_path)

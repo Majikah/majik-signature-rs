@@ -2,11 +2,13 @@
 
 use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
 use falcon::round3::{
-    falcon::{falcon_sig_padded_size, falcon_sign_dyn, falcon_tmpsize_signdyn, FALCON_SIG_PADDED},
+    falcon::{
+        falcon_sig_padded_size, falcon_sign_dyn, falcon_tmpsize_signdyn, falcon_tmpsize_verify,
+        falcon_verify, FALCON_SIG_PADDED,
+    },
     rng::get_seed as falcon_get_seed,
     shake::{i_shake256_flip, i_shake256_init, i_shake256_inject, InnerShake256Context},
-    DomainSeparation as FalconDomainSeparation, FnDsaKeyPair as FalconRound3KeyPair,
-    FnDsaSignature as FalconRound3Signature,
+    FnDsaKeyPair as FalconRound3KeyPair,
 };
 use fips204::traits::{SerDes as _, Signer as _, Verifier as _};
 use fips204::{ml_dsa_44, ml_dsa_65, ml_dsa_87};
@@ -171,13 +173,21 @@ fn sign_falcon_round3_padded(
     }
 
     // The low-level Falcon API deliberately does not self-check its output.
-    // Never release a signature until it verifies against the imported public key.
-    FalconRound3Signature::verify(&signature, keypair.public_key(), message, &FalconDomainSeparation::None)
-        .map_err(|error| {
-        MajikSignatureError::new(format!(
-            "Falcon Round 3 signing self-check failed for {algorithm}: {error:?}"
-        ))
-    })?;
+    // Verify with the Round 3 verifier: the FN-DSA wrapper adds a domain header
+    // that is not part of Noble's Falcon Round 3 nonce || message transcript.
+    let verify_tmp = Zeroizing::new(vec![0u8; falcon_tmpsize_verify(expected_logn)]);
+    let verify_status = falcon_verify(
+        &signature,
+        FALCON_SIG_PADDED,
+        keypair.public_key(),
+        message,
+        verify_tmp.as_mut_slice(),
+    );
+    if verify_status != 0 {
+        return Err(MajikSignatureError::new(format!(
+            "Falcon Round 3 signing self-check failed for {algorithm} (status {verify_status})"
+        )));
+    }
 
     Ok(signature)
 }
@@ -310,13 +320,14 @@ impl MajikSignatureHandler {
                 if public_key.first().map(|header| (header & 0x0f) as u32) != Some(expected_logn) {
                     return Ok(false);
                 }
-                Ok(FalconRound3Signature::verify(
+                let mut temporary = Zeroizing::new(vec![0u8; falcon_tmpsize_verify(expected_logn)]);
+                Ok(falcon_verify(
                     signature,
+                    FALCON_SIG_PADDED,
                     public_key,
                     message,
-                    &FalconDomainSeparation::None,
-                )
-                .is_ok())
+                    temporary.as_mut_slice(),
+                ) == 0)
             }
             "classic:ed25519" => {
                 let public: [u8; ED25519_PUBLIC_KEY_LEN] = public_key
