@@ -663,3 +663,55 @@ fn crate_root_version_dispatch_rejects_unknown_schemas_and_never_downgrades_malf
     let error = MajikSignature::from_json_value(&unsupported).unwrap_err();
     assert!(error.to_string().contains("Unsupported signature schema version"), "{error}");
 }
+#[test]
+fn mjksmap_legacy_container_header_never_downgrades_a_non_v1_logical_schema() {
+    use majik_signature::core::constants::{
+        MJKSMAP_HEADER_LEN, MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC,
+    };
+    use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureMapV1;
+    use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
+    use majik_signature::utils::{inspect_majik_artifact, migrate_to_latest_bytes};
+    use majik_signature::core::inspection::MajikArtifactValidation;
+
+    let valid_v1 = MajikSignatureMapV1::empty().to_mjksmap_bytes();
+    assert!(MajikSignatureMapV1::from_mjksmap(&valid_v1).is_ok());
+    assert!(MajikSignatureMapV2::from_mjksmap(&valid_v1).is_ok());
+
+    let legacy_payload = &valid_v1[MJKSMAP_HEADER_LEN..];
+    let legacy_json: serde_json::Value = serde_json::from_slice(legacy_payload).unwrap();
+
+    for claimed_version in [2, 99] {
+        let mut contradictory = legacy_json.clone();
+        contradictory["version"] = serde_json::json!(claimed_version);
+        let payload = serde_json::to_vec(&contradictory).unwrap();
+
+        let mut container = MJKSMAP_MAGIC.to_vec();
+        container.push(MJKSMAP_JSON_VERSION);
+        container.push(0);
+        container.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        container.extend_from_slice(&payload);
+
+        assert!(
+            MajikSignatureMapV1::from_mjksmap(&container).is_err(),
+            "V1 parser must reject a logical schema version of {claimed_version}"
+        );
+        assert!(
+            MajikSignatureMapV2::from_mjksmap(&container).is_err(),
+            "V2 migration loader must not treat a non-V1 JSON payload as legacy V1"
+        );
+        assert!(
+            migrate_to_latest_bytes(&container).is_err(),
+            "latest migration must not repair an invalid version declaration by downgrading"
+        );
+
+        let inspection = inspect_majik_artifact(&container, true);
+        assert_eq!(
+            inspection.validation,
+            MajikArtifactValidation::Invalid,
+            "inspection must not report a contradictory container as valid"
+        );
+        assert!(!inspection.supported);
+        assert!(inspection.schema_version.is_none());
+    }
+}
+
