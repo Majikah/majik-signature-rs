@@ -129,6 +129,72 @@ fn root_facade_fails_closed_across_record_compact_stream_and_json_entrypoints() 
 }
 
 #[test]
+fn record_and_envelope_parsers_reject_cross_generation_json_cbor_and_binary_inputs() {
+    use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as V1Envelope;
+    use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
+    use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2 as V2Envelope;
+    use majik_signature::protocol::v2::signature::MajikSignatureRecordV2 as V2Record;
+    use majik_signature::protocol::v2::types::{MajikSignatureV2JSON, MultiSigEnvelopeV2JSON};
+
+    let key = new_key("cross-generation-parser-matrix");
+    let content = b"ordinary parsing must reject other-generation records";
+    let v1_record = V1Record::sign(content, &key, None).unwrap();
+    let v2_record = V2Record::sign(content, &key, None).unwrap();
+
+    let v1_json = serde_json::to_value(v1_record.to_json()).unwrap();
+    let v2_json = serde_json::to_value(v2_record.to_json()).unwrap();
+    assert!(V1Record::from_json_value(&v2_json).is_err());
+    let v1_as_v2: Result<MajikSignatureV2JSON, _> = serde_json::from_value(v1_json.clone());
+    assert!(
+        v1_as_v2
+            .map(V2Record::from_json)
+            .unwrap_or_else(|_| Err(majik_signature::MajikSignatureError::serialization(
+                "V1 JSON is not a V2 record"
+            )))
+            .is_err()
+    );
+
+    let v1_cbor = v1_record.to_cbor().unwrap();
+    let v2_cbor = v2_record.to_cbor().unwrap();
+    assert!(V1Record::from_cbor(&v2_cbor).is_err());
+    assert!(V2Record::from_cbor(&v1_cbor).is_err());
+
+    let v1_envelope = V1Envelope::empty().with_signature(v1_record.to_json()).unwrap();
+    let v2_envelope = V2Envelope::empty().with_signature(&v2_record).unwrap();
+    let v1_envelope_json = serde_json::to_value(v1_envelope.to_json()).unwrap();
+    let v2_envelope_json = serde_json::to_value(v2_envelope.to_json()).unwrap();
+
+    assert!(V1Envelope::from_json_value(v2_envelope_json.clone()).is_err());
+    let v1_envelope_as_v2: Result<MultiSigEnvelopeV2JSON, _> =
+        serde_json::from_value(v1_envelope_json.clone());
+    assert!(
+        v1_envelope_as_v2
+            .map(V2Envelope::from_json)
+            .unwrap_or_else(|_| Err(majik_signature::MajikSignatureError::serialization(
+                "V1 JSON is not a V2 envelope"
+            )))
+            .is_err()
+    );
+
+    let v1_envelope_cbor = v1_envelope.to_cbor().unwrap();
+    let v2_envelope_cbor = v2_envelope.to_cbor().unwrap();
+    assert!(V1Envelope::from_cbor(&v2_envelope_cbor).is_err());
+    assert!(V2Envelope::from_cbor(&v1_envelope_cbor).is_err());
+
+    let v1_container = v1_envelope.to_mjksig_bytes().unwrap();
+    let v2_container = v2_envelope.to_mjksig_bytes().unwrap();
+    assert!(V1Envelope::from_mjksig(&v2_container).is_err());
+    assert!(V2Envelope::from_mjksig(&v1_container).is_err());
+
+    // Cross-generation conversion is available only through the explicit
+    // migration route, and it preserves the historical signature payload.
+    let migrated = V2Envelope::from_legacy_json(&v1_envelope.to_json()).unwrap();
+    assert_eq!(migrated.to_json().version, 2);
+    assert_eq!(migrated.signatures()[0].to_json().payload_version, 1);
+    assert!(migrated.signatures()[0].verify(content, &MajikSignature::expected_signer_from_key(&key).unwrap(), None).unwrap().valid);
+}
+
+#[test]
 fn versioned_handler_facades_expose_embedded_detached_tsa_and_session_operations() {
     use std::collections::HashMap;
 
