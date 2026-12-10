@@ -714,3 +714,48 @@ fn mjksmap_legacy_container_header_never_downgrades_a_non_v1_logical_schema() {
         assert!(inspection.schema_version.is_none());
     }
 }
+
+#[test]
+fn malformed_logical_v2_cbor_container_never_falls_back_to_v1() {
+    use ciborium::value::Value;
+    use majik_signature::core::cbor::{decode_cbor, encode_cbor};
+    use majik_signature::core::constants::{MJKSIG_CBOR_VERSION, MJKSIG_MAGIC};
+    use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as V1Envelope;
+    use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2 as V2Envelope;
+    use majik_signature::utils::{
+        inspect_majik_artifact, migrate_to_latest_bytes, MajikArtifactValidation,
+    };
+
+    let key = new_key("binary-v2-no-downgrade");
+    let signature = MajikSignature::sign(b"malformed V2 binary envelope", &key, None).unwrap();
+    let valid = V2Envelope::empty().with_signature(&signature).unwrap();
+    let mut logical = decode_cbor(&valid.to_cbor().unwrap()).unwrap();
+
+    let Value::Map(fields) = &mut logical else {
+        panic!("V2 envelope CBOR must have a map root");
+    };
+    let signatures = fields
+        .iter_mut()
+        .find_map(|(key, value)| match key {
+            Value::Text(key) if key == "signatures" => Some(value),
+            _ => None,
+        })
+        .expect("V2 envelope CBOR contains signatures");
+    *signatures = Value::Array(vec![Value::Null]);
+
+    let payload = encode_cbor(&logical).unwrap();
+    let mut container = MJKSIG_MAGIC.to_vec();
+    container.push(MJKSIG_CBOR_VERSION);
+    container.push(0);
+    container.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    container.extend_from_slice(&payload);
+
+    assert!(V1Envelope::from_mjksig(&container).is_err());
+    assert!(V2Envelope::from_mjksig(&container).is_err());
+    assert!(migrate_to_latest_bytes(&container).is_err());
+
+    let inspection = inspect_majik_artifact(&container, true);
+    assert_eq!(inspection.validation, MajikArtifactValidation::Invalid);
+    assert!(!inspection.supported);
+    assert!(inspection.schema_version.is_none());
+}
