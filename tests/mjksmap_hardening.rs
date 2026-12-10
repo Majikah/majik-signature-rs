@@ -298,13 +298,10 @@ fn enforces_binary_header_length_utf8_and_payload_limits() {
     assert!(MajikSignatureMap::from_json_str(&oversized_json).is_err());
 }
 
-
 #[test]
 fn resolves_v1_map_path_match_tampering_relocation_and_absence() {
     let content = b"content-addressed V1 map entry";
-    let map = MajikSignatureMap::empty()
-        .with_entry(content_entry("docs/original.txt", content))
-        .unwrap();
+    let map = MajikSignatureMap::empty().with_entry(content_entry("docs/original.txt", content)).unwrap();
 
     let direct = map.resolve_entry(r"docs\original.txt", content);
     assert_eq!(direct.status, MjksMapResolveStatus::PathMatch);
@@ -342,9 +339,7 @@ fn v1_map_immutable_upsert_and_removal_preserve_unrelated_entries() {
     assert!(original.has_entry("docs/first.txt"));
     assert!(original.has_entry(r"C:\docs\first.txt"));
 
-    let upserted = original
-        .with_entry(content_entry("docs/first.txt", replacement))
-        .unwrap();
+    let upserted = original.with_entry(content_entry("docs/first.txt", replacement)).unwrap();
 
     assert_eq!(original.size(), 2);
     assert_eq!(upserted.size(), 2);
