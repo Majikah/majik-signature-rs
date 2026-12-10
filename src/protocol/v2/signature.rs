@@ -126,20 +126,27 @@ fn legacy_signature_json_from_v2(record: &MajikSignatureV2JSON) -> R<MajikSignat
         .iter()
         .find(|entry| entry.id == "classic:ed25519")
         .map(|entry| entry.public_key.clone())
-        .ok_or_else(|| MajikSignatureError::validation("Migrated V1 record is missing its Ed25519 key", Some("keys")))?;
+        .ok_or_else(|| {
+            MajikSignatureError::validation("Migrated V1 record is missing its Ed25519 key", Some("keys"))
+        })?;
     let ml_dsa_public_key = record
         .keys
         .iter()
         .find(|entry| entry.id == "pq:ml-dsa-87")
         .map(|entry| entry.public_key.clone())
-        .ok_or_else(|| MajikSignatureError::validation("Migrated V1 record is missing its ML-DSA-87 key", Some("keys")))?;
+        .ok_or_else(|| {
+            MajikSignatureError::validation("Migrated V1 record is missing its ML-DSA-87 key", Some("keys"))
+        })?;
     let ed_signature = record
         .signatures
         .iter()
         .find(|entry| entry.alg == "classic:ed25519")
         .map(|entry| entry.signature.clone())
         .ok_or_else(|| {
-            MajikSignatureError::validation("Migrated V1 record is missing its Ed25519 signature", Some("signatures"))
+            MajikSignatureError::validation(
+                "Migrated V1 record is missing its Ed25519 signature",
+                Some("signatures"),
+            )
         })?;
     let ml_dsa_signature = record
         .signatures
@@ -147,7 +154,10 @@ fn legacy_signature_json_from_v2(record: &MajikSignatureV2JSON) -> R<MajikSignat
         .find(|entry| entry.alg == "pq:ml-dsa-87")
         .map(|entry| entry.signature.clone())
         .ok_or_else(|| {
-            MajikSignatureError::validation("Migrated V1 record is missing its ML-DSA-87 signature", Some("signatures"))
+            MajikSignatureError::validation(
+                "Migrated V1 record is missing its ML-DSA-87 signature",
+                Some("signatures"),
+            )
         })?;
 
     Ok(MajikSignatureJSON {
@@ -736,7 +746,10 @@ impl MajikSignatureRecordV2 {
                 TsaDigestScope::Content => self.content_hash()?,
                 TsaDigestScope::Signature => {
                     let legacy_record = legacy_signature_json_from_v2(&self.data)?;
-                    MajikHash::digest(&build_signature_attestation_bytes(&legacy_record), HashAlgorithmId::Sha256)
+                    MajikHash::digest(
+                        &build_signature_attestation_bytes(&legacy_record),
+                        HashAlgorithmId::Sha256,
+                    )
                 }
             };
             let legacy_payload = legacy_tsa_payload_from_v2(timestamp)?;
@@ -744,9 +757,10 @@ impl MajikSignatureRecordV2 {
         } else {
             let expected = match timestamp.payload.digest.scope.unwrap_or(TsaDigestScope::Content) {
                 TsaDigestScope::Content => self.content_hash()?,
-                TsaDigestScope::Signature => {
-                    MajikHash::digest(&build_signature_attestation_bytes_v2(&self.data), declared_digest.alg())
-                }
+                TsaDigestScope::Signature => MajikHash::digest(
+                    &build_signature_attestation_bytes_v2(&self.data),
+                    declared_digest.alg(),
+                ),
             };
             (expected, build_tsa_canonical_bytes_v2(&timestamp.payload))
         };
