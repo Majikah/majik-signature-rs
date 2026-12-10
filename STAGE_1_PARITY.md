@@ -2,8 +2,8 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; implementation and current CI are passing, but Stage 1 parity acceptance is not yet complete.  
-**Latest PR-head CI:** [run #701](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382) passed all three jobs on commit `b45e28a75830f3952203fbd2ee49210bfe4388d2`, including Rust fmt/Clippy/workspace tests/docs, Windows path containment, and bidirectional TypeScript 2.0.1 ↔ Rust interoperability.
+**Current state:** Draft; the latest implementation/test head passed all required jobs, the parity trackers have since received documentation-only corrections, and Stage 1 parity acceptance is not yet complete.  
+**Last passing implementation/test CI:** [run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382) passed all three jobs on implementation/test commit `b45e28a75830f3952203fbd2ee49210bfe4388d2`, including Rust fmt/Clippy/workspace tests/docs, Windows path containment, and bidirectional TypeScript 2.0.1 ↔ Rust interoperability. Later parity-tracker-only edits require a fresh green workflow on the final PR head.
 
 ## Scope and compatibility baseline
 
@@ -156,7 +156,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Latest PR-head validation:** Commit `b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in [CI run #701](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. It includes Noble/Rust Falcon-512 and Falcon-1024 padded Round 3 signing and verification in both directions, registry-limit alignment, the V1 TSA migration canonical-byte fix, and the envelope parity regressions.
+**Last passing implementation/test validation:** Commit `b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in [CI run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. It includes Noble/Rust Falcon-512 and Falcon-1024 padded Round 3 signing and verification in both directions, registry-limit alignment, the V1 TSA migration canonical-byte fix, and the envelope parity regressions.
 
 Passed checks in that run:
 
