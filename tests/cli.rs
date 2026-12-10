@@ -1238,3 +1238,40 @@ fn v2_cli_rejects_malformed_legacy_and_v2_tsa_tokens_before_writing_sidecars() {
         assert_eq!(std::fs::read(&input).unwrap(), original, "the source file must remain unchanged");
     }
 }
+
+#[test]
+fn cli_custom_usage_diagnostics_match_the_stable_typescript_messages_exactly() {
+    let cases: &[(&[&str], &str)] = &[
+        (
+            &["sign", "input.txt", "--key", "key.json", "--map", "--detached"],
+            "--map and --detached cannot be combined.",
+        ),
+        (
+            &["verify", "input.txt", "--strict"],
+            "--strict requires --order.",
+        ),
+        (
+            &["sign", "input.txt", "--key", "key.json", "--bundle"],
+            "--bundle requires --map or --cosign.",
+        ),
+        (
+            &["sign", "input.txt", "--key", "key.json", "--tsa-token", "token.json"],
+            "--tsa-token requires single-file --detached signing for v2; legacy v1 cosign may still use it with --v1.",
+        ),
+        (
+            &["seal", "input.mjksig", "--key", "key.json", "--v1", "--hash-algorithm", "hash:sha3-512"],
+            "--hash-algorithm requires the v2 protocol.",
+        ),
+    ];
+
+    for (args, message) in cases {
+        let (code, stdout, stderr) = mjksig(args);
+        assert_eq!(code, 2, "usage case {args:?} must exit 2: {stdout} {stderr}");
+        assert!(stdout.is_empty(), "usage errors must not write stdout: {stdout}");
+        assert_eq!(
+            stderr,
+            format!("✘ {message}\n"),
+            "custom usage diagnostic drifted for {args:?}"
+        );
+    }
+}
