@@ -1,5 +1,6 @@
 //! Targeted format-handler capability and malformed-container regression matrix.
 
+use majik_signature::core::embed::canonical::{assert_canonical, CanonicalResult};
 use majik_signature::core::embed::handlers::{
     FlacHandler, JpegHandler, MkvHandler, Mp3Handler, Mp4Handler, OfficeHandler, PdfHandler, PngHandler,
     TextHandler, WavHandler,
@@ -338,4 +339,78 @@ fn matroska_trailer_roundtrips_and_rejects_trailing_mutation() {
     let mut appended = signed;
     appended.push(b'!');
     assert!(handler.extract(&appended).unwrap().is_none());
+}
+
+
+#[test]
+fn unsupported_mime_hints_do_not_override_builtin_content_detection() {
+    let unsupported = Some("application/x-majik-signature-unsupported");
+    let handlers: [&dyn FormatHandler; 10] = [
+        &FlacHandler,
+        &JpegHandler,
+        &MkvHandler,
+        &Mp3Handler,
+        &Mp4Handler,
+        &OfficeHandler,
+        &PdfHandler,
+        &PngHandler,
+        &TextHandler,
+        &WavHandler,
+    ];
+    for handler in handlers {
+        assert!(
+            !handler.can_handle(&[], unsupported),
+            "{} must not claim an unrelated MIME hint for empty input",
+            handler.name()
+        );
+    }
+
+    // A correct content signature remains authoritative even if the caller's
+    // MIME hint is absent or unrelated.
+    assert!(PdfHandler.can_handle(b"%PDF-1.7", unsupported));
+    assert!(PngHandler.can_handle(PNG_SIGNATURE, unsupported));
+    assert!(JpegHandler.can_handle(&minimal_jpeg(), unsupported));
+    assert!(Mp3Handler.can_handle(b"ID3\x03\x00\x00\x00\x00\x00\x00", unsupported));
+    assert!(FlacHandler.can_handle(b"fLaC", unsupported));
+}
+
+#[test]
+fn every_builtin_handler_roundtrips_through_the_canonical_signed_form() {
+    let odf = odf_archive("application/vnd.oasis.opendocument.text");
+    let cases: [(&dyn FormatHandler, Vec<u8>); 10] = [
+        (&TextHandler, b"Canonical text document\n".to_vec()),
+        (&PdfHandler, b"%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n".to_vec()),
+        (&PngHandler, minimal_png()),
+        (&JpegHandler, minimal_jpeg()),
+        (&WavHandler, minimal_wav()),
+        (&Mp3Handler, minimal_mp3()),
+        (&Mp4Handler, minimal_mp4()),
+        (&FlacHandler, minimal_flac()),
+        (&MkvHandler, vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01]),
+        (&OfficeHandler, odf),
+    ];
+
+    for (handler, original) in cases {
+        let signed = handler.embed(&original, ENVELOPE).unwrap_or_else(|error| {
+            panic!("{} failed to embed its canonical fixture: {error}", handler.name())
+        });
+        assert_eq!(
+            handler.extract(&signed).unwrap().as_deref(),
+            Some(ENVELOPE),
+            "{} must extract the envelope it embedded",
+            handler.name()
+        );
+        assert_eq!(
+            assert_canonical(handler, &signed, ENVELOPE),
+            CanonicalResult::Ok { original: original.clone() },
+            "{} must reproduce byte-for-byte canonical signed output",
+            handler.name()
+        );
+        assert_eq!(
+            handler.strip(&signed).unwrap(),
+            original,
+            "{} must strip back to the exact original bytes",
+            handler.name()
+        );
+    }
 }
