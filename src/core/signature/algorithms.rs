@@ -41,20 +41,20 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         signature_bytes: ED25519_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
-        id: "pq:falcon-512",
-        name: "Falcon-512 (Round 3)",
-        standard: "Falcon Round 3 (padded signature encoding)",
-        public_key_bytes: FALCON_512_PUBLIC_KEY_LEN,
-        private_key_bytes: FALCON_512_SECRET_KEY_LEN,
-        signature_bytes: FALCON_512_SIGNATURE_LEN,
-    },
-    SignatureAlgorithmInfo {
         id: "pq:falcon-1024",
         name: "Falcon-1024 (Round 3)",
         standard: "Falcon Round 3 (padded signature encoding)",
         public_key_bytes: FALCON_1024_PUBLIC_KEY_LEN,
         private_key_bytes: FALCON_1024_SECRET_KEY_LEN,
         signature_bytes: FALCON_1024_SIGNATURE_LEN,
+    },
+    SignatureAlgorithmInfo {
+        id: "pq:falcon-512",
+        name: "Falcon-512 (Round 3)",
+        standard: "Falcon Round 3 (padded signature encoding)",
+        public_key_bytes: FALCON_512_PUBLIC_KEY_LEN,
+        private_key_bytes: FALCON_512_SECRET_KEY_LEN,
+        signature_bytes: FALCON_512_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:ml-dsa-44",

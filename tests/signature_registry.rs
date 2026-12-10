@@ -63,13 +63,17 @@ fn registry_rejects_invalid_identifiers_and_selections_over_the_limit() {
     let empty = SignatureHandlerRegistry::resolve(&[String::new()]).unwrap_err();
     assert!(empty.to_string().to_lowercase().contains("unique bounded strings"));
 
-    let too_long = format!("pq:{}", "x".repeat(126));
-    assert_eq!(too_long.len(), 129);
+    let too_long = format!("pq:{}", "x".repeat(62));
+    assert_eq!(too_long.len(), 65);
     assert!(SignatureHandlerRegistry::resolve(&[too_long]).is_err());
 
-    let too_many = vec![ED25519.to_string(); 17];
+    let all_supported = SignatureHandlerRegistry::list().iter().map(|entry| entry.id.to_string()).collect::<Vec<_>>();
+    assert_eq!(all_supported.len(), 18);
+    assert_eq!(SignatureHandlerRegistry::resolve(&all_supported).unwrap().len(), 18);
+
+    let too_many = vec![ED25519.to_string(); 33];
     let error = SignatureHandlerRegistry::resolve(&too_many).unwrap_err();
-    assert!(error.to_string().contains("At most 16"));
+    assert!(error.to_string().contains("At most 32"));
 }
 
 #[test]
