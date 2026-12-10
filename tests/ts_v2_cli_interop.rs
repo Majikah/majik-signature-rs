@@ -497,6 +497,55 @@ fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
     key.lock();
 }
 
+
+#[test]
+fn rust_and_noble_interoperate_with_ml_dsa_and_slh_dsa_fixtures() {
+    let (Some(directory), Some(output)) = (fixture_dir(), rust_output_dir()) else {
+        eprintln!("Skipping ML-DSA/SLH-DSA cross-language interoperability: fixture/output directories are not set.");
+        return;
+    };
+    fs::create_dir_all(&output).unwrap();
+
+    let cases = [
+        ("ml-dsa-44", "pq:ml-dsa-44"),
+        ("ml-dsa-65", "pq:ml-dsa-65"),
+        ("slh-dsa-sha2-128s", "pq:slh-dsa-sha2-128s"),
+        ("slh-dsa-sha2-128f", "pq:slh-dsa-sha2-128f"),
+    ];
+
+    for (variant, algorithm) in cases {
+        let message = fs::read(directory.join(format!("typescript-{variant}-message.bin")))
+            .unwrap_or_else(|error| panic!("Unable to read TypeScript {variant} message: {error}"));
+        let public_key = fs::read(directory.join(format!("typescript-{variant}-public-key.bin")))
+            .unwrap_or_else(|error| panic!("Unable to read TypeScript {variant} public key: {error}"));
+        let private_path = directory.join(format!("typescript-{variant}-private-key.bin"));
+        let private_key = zeroize::Zeroizing::new(
+            fs::read(&private_path)
+                .unwrap_or_else(|error| panic!("Unable to read TypeScript {variant} private key: {error}")),
+        );
+        let typescript_signature = fs::read(directory.join(format!("typescript-{variant}-signature.bin")))
+            .unwrap_or_else(|error| panic!("Unable to read TypeScript {variant} signature: {error}"));
+
+        assert!(
+            SignatureValidator::verify_bytes(algorithm, &message, &typescript_signature, &public_key)
+                .unwrap_or_else(|error| panic!("Rust could not verify TypeScript {variant}: {error}")),
+            "Rust must verify the Noble-generated {variant} signature"
+        );
+
+        let rust_signature = MajikSignatureHandler::sign(algorithm, &message, &private_key)
+            .unwrap_or_else(|error| panic!("Rust {variant} signing failed: {error}"));
+        assert!(
+            MajikSignatureHandler::verify(algorithm, &message, &rust_signature, &public_key)
+                .unwrap_or_else(|error| panic!("Rust could not self-verify {variant}: {error}")),
+            "Rust must verify its generated {variant} signature"
+        );
+        fs::write(output.join(format!("rust-generated-{variant}-signature.bin")), &rust_signature)
+            .unwrap_or_else(|error| panic!("Unable to write Rust {variant} signature: {error}"));
+        fs::remove_file(&private_path)
+            .unwrap_or_else(|error| panic!("Unable to remove {variant} test private key: {error}"));
+    }
+}
+
 #[test]
 fn rust_and_noble_interoperate_with_padded_falcon_round3_signatures() {
     let (Some(directory), Some(output)) = (fixture_dir(), rust_output_dir()) else {

@@ -241,6 +241,36 @@ async function main() {
       writeFile(join(outputDir, `typescript-falcon-${variant}-signature.bin`), signature),
     ]);
   }
+
+  // Exercise the same Noble post-quantum primitives registered by the TypeScript
+  // SDK. Seeds are deterministic test-only material; private-key files are
+  // deleted by the Rust interop test after each primitive has been exercised.
+  const nobleMlDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/ml-dsa.js");
+  const { ml_dsa44, ml_dsa65 } = await import(pathToFileURL(nobleMlDsaPath).href);
+  const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
+  const { slh_dsa_sha2_128s, slh_dsa_sha2_128f } = await import(pathToFileURL(nobleSlhDsaPath).href);
+  const pqMessage = Buffer.from("Majik Signature pinned-source ML-DSA and SLH-DSA compatibility fixture.");
+  const pqCases = [
+    ["ml-dsa-44", ml_dsa44, 0x44],
+    ["ml-dsa-65", ml_dsa65, 0x65],
+    ["slh-dsa-sha2-128s", slh_dsa_sha2_128s, 0x28],
+    ["slh-dsa-sha2-128f", slh_dsa_sha2_128f, 0x2f],
+  ];
+  for (const [algorithm, primitive, seedByte] of pqCases) {
+    const seed = new Uint8Array(primitive.lengths.seed).fill(seedByte);
+    const { publicKey, secretKey } = primitive.keygen(seed);
+    const signature = primitive.sign(pqMessage, secretKey);
+    if (!primitive.verify(signature, pqMessage, publicKey)) {
+      throw new Error(`Noble ${algorithm} generated a signature that did not verify locally.`);
+    }
+    await Promise.all([
+      writeFile(join(outputDir, `typescript-${algorithm}-message.bin`), pqMessage),
+      writeFile(join(outputDir, `typescript-${algorithm}-public-key.bin`), publicKey),
+      writeFile(join(outputDir, `typescript-${algorithm}-private-key.bin`), secretKey),
+      writeFile(join(outputDir, `typescript-${algorithm}-signature.bin`), signature),
+    ]);
+  }
+
   run("npm", ["run", "build"], { cwd: tsSdkDir, env, stage: "TypeScript SDK build" });
   const packedOutput = run(
     "npm",
