@@ -229,7 +229,7 @@ fn office_parser_rejects_local_and_central_declared_size_disagreement() {
     let handler = OfficeHandler;
     let mut archive = office_archive();
     let (local, _) = entry_directory_offsets(&archive, b"word/document.xml");
-    let declared = read_u32(&archive, local + 22);
+    let declared = read_u32(&archive, local + 22) as u32;
     archive[local + 22..local + 26].copy_from_slice(&(declared + 1).to_le_bytes());
 
     assert!(!handler.can_handle(&archive, None));
