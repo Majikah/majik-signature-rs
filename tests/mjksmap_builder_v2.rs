@@ -202,10 +202,10 @@ fn reader_builder_propagates_source_errors_and_rejects_short_declared_lengths() 
         None,
     )
     .unwrap_err();
-    assert!(
-        error.to_string().contains("simulated source read failure")
-            || error.to_string().to_lowercase().contains("interrupted"),
-        "reader failure should be preserved in the returned error: {error}"
+    assert_eq!(
+        error.to_string(),
+        "Unable to read MJKSMAP content source",
+        "reader failures must not be mistaken for clean EOF"
     );
 
     let mut short_reader = io::Cursor::new(content);
