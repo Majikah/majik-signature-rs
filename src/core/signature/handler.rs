@@ -250,10 +250,24 @@ impl MajikSignatureHandler {
                 Ok(signing_key.sign(message).to_bytes().to_vec())
             }
             "pq:ml-dsa-44" => {
-                ml_dsa_sign!(ml_dsa_44, ML_DSA_44_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                ml_dsa_sign!(
+                    ml_dsa_44,
+                    ML_DSA_44_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:ml-dsa-65" => {
-                ml_dsa_sign!(ml_dsa_65, ML_DSA_65_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                ml_dsa_sign!(
+                    ml_dsa_65,
+                    ML_DSA_65_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:ml-dsa-87" => {
                 let mut secret = Zeroizing::new([0u8; ML_DSA_87_SECRET_KEY_LEN]);
@@ -266,22 +280,64 @@ impl MajikSignatureHandler {
                     .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
             }
             "pq:slh-dsa-sha2-128s" => {
-                slh_dsa_sign!(slh_dsa_sha2_128s, SLH_DSA_128S_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                slh_dsa_sign!(
+                    slh_dsa_sha2_128s,
+                    SLH_DSA_128S_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:slh-dsa-sha2-128f" => {
-                slh_dsa_sign!(slh_dsa_sha2_128f, SLH_DSA_128F_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                slh_dsa_sign!(
+                    slh_dsa_sha2_128f,
+                    SLH_DSA_128F_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:slh-dsa-sha2-192s" => {
-                slh_dsa_sign!(slh_dsa_sha2_192s, SLH_DSA_192S_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                slh_dsa_sign!(
+                    slh_dsa_sha2_192s,
+                    SLH_DSA_192S_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:slh-dsa-sha2-192f" => {
-                slh_dsa_sign!(slh_dsa_sha2_192f, SLH_DSA_192F_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                slh_dsa_sign!(
+                    slh_dsa_sha2_192f,
+                    SLH_DSA_192F_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:slh-dsa-sha2-256s" => {
-                slh_dsa_sign!(slh_dsa_sha2_256s, SLH_DSA_256S_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                slh_dsa_sign!(
+                    slh_dsa_sha2_256s,
+                    SLH_DSA_256S_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:slh-dsa-sha2-256f" => {
-                slh_dsa_sign!(slh_dsa_sha2_256f, SLH_DSA_256F_SECRET_KEY_LEN, algorithm, message, private_key, context)
+                slh_dsa_sign!(
+                    slh_dsa_sha2_256f,
+                    SLH_DSA_256F_SECRET_KEY_LEN,
+                    algorithm,
+                    message,
+                    private_key,
+                    context
+                )
             }
             "pq:slh-dsa-shake-128s" => {
                 slh_dsa_sign!(
@@ -289,7 +345,8 @@ impl MajikSignatureHandler {
                     SLH_DSA_128S_SECRET_KEY_LEN,
                     algorithm,
                     message,
-                    private_key, context
+                    private_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-128f" => {
@@ -298,7 +355,8 @@ impl MajikSignatureHandler {
                     SLH_DSA_128F_SECRET_KEY_LEN,
                     algorithm,
                     message,
-                    private_key, context
+                    private_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-192s" => {
@@ -307,7 +365,8 @@ impl MajikSignatureHandler {
                     SLH_DSA_192S_SECRET_KEY_LEN,
                     algorithm,
                     message,
-                    private_key, context
+                    private_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-192f" => {
@@ -316,7 +375,8 @@ impl MajikSignatureHandler {
                     SLH_DSA_192F_SECRET_KEY_LEN,
                     algorithm,
                     message,
-                    private_key, context
+                    private_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-256s" => {
@@ -325,7 +385,8 @@ impl MajikSignatureHandler {
                     SLH_DSA_256S_SECRET_KEY_LEN,
                     algorithm,
                     message,
-                    private_key, context
+                    private_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-256f" => {
@@ -334,7 +395,8 @@ impl MajikSignatureHandler {
                     SLH_DSA_256F_SECRET_KEY_LEN,
                     algorithm,
                     message,
-                    private_key, context
+                    private_key,
+                    context
                 )
             }
             _ => unreachable!("handler lookup is authoritative"),
@@ -389,7 +451,8 @@ impl MajikSignatureHandler {
                 algorithm,
                 message,
                 signature,
-                public_key, context
+                public_key,
+                context
             ),
             "pq:ml-dsa-65" => ml_dsa_verify!(
                 ml_dsa_65,
@@ -398,7 +461,8 @@ impl MajikSignatureHandler {
                 algorithm,
                 message,
                 signature,
-                public_key, context
+                public_key,
+                context
             ),
             "pq:ml-dsa-87" => {
                 let public: [u8; ML_DSA_87_PUBLIC_KEY_LEN] = public_key
@@ -419,7 +483,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-sha2-128f" => {
@@ -430,7 +495,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-sha2-192s" => {
@@ -441,7 +507,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-sha2-192f" => {
@@ -452,7 +519,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-sha2-256s" => {
@@ -463,7 +531,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-sha2-256f" => {
@@ -474,7 +543,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-128s" => {
@@ -485,7 +555,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-128f" => {
@@ -496,7 +567,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-192s" => {
@@ -507,7 +579,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-192f" => {
@@ -518,7 +591,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-256s" => {
@@ -529,7 +603,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             "pq:slh-dsa-shake-256f" => {
@@ -540,7 +615,8 @@ impl MajikSignatureHandler {
                     algorithm,
                     message,
                     signature,
-                    public_key, context
+                    public_key,
+                    context
                 )
             }
             _ => unreachable!("handler lookup is authoritative"),
