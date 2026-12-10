@@ -354,7 +354,6 @@ fn v2_tsa_preserves_independent_content_signature_and_token_hash_algorithms() {
     assert_eq!(round_trip.digest.unwrap().hash.alg, HashAlgorithmId::Sha384.as_str());
 }
 
-
 #[test]
 fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     use base64::engine::general_purpose::STANDARD as B64;
@@ -365,28 +364,21 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     let signer_key = create_key();
     let tsa_key = create_key();
     let subject = MajikSignatureRecordV2::sign(b"TSA validation matrix", &signer_key, None).unwrap();
-    let request =
-        subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
-    let identity = TsaIdentityV2 {
-        id: "bounded-tsa".into(),
-        signer_fingerprint: tsa_key.fingerprint().to_string(),
-    };
+    let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Content), None).unwrap();
+    let identity =
+        TsaIdentityV2 { id: "bounded-tsa".into(), signer_fingerprint: tsa_key.fingerprint().to_string() };
 
     let generated = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), None).unwrap();
     let decoded_nonce = B64.decode(&generated.payload.nonce).unwrap();
     assert_eq!(decoded_nonce.len(), 32);
     assert_eq!(B64.encode(&decoded_nonce), generated.payload.nonce);
 
-    let invalid_nonces = [
-        "!not-base64".to_string(),
-        "AA==".to_string(),
-        {
-            let mut value = B64.encode([0_u8; 32]).into_bytes();
-            let last_data_byte = value.len() - 2;
-            value[last_data_byte] = b'B';
-            String::from_utf8(value).unwrap()
-        },
-    ];
+    let invalid_nonces = ["!not-base64".to_string(), "AA==".to_string(), {
+        let mut value = B64.encode([0_u8; 32]).into_bytes();
+        let last_data_byte = value.len() - 2;
+        value[last_data_byte] = b'B';
+        String::from_utf8(value).unwrap()
+    }];
     for nonce in invalid_nonces {
         let options = SignTsaOptionsV2 { nonce: Some(nonce), ..SignTsaOptionsV2::default() };
         let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&options))
@@ -398,39 +390,27 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
         timestamp: Some("2026-02-30T00:00:00.000Z".into()),
         ..SignTsaOptionsV2::default()
     };
-    let error =
-        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&bad_timestamp))
-            .unwrap_err();
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&bad_timestamp))
+        .unwrap_err();
     assert_eq!(error.field(), Some("timestamp"));
 
     let blank_id = SignTsaOptionsV2 { id: Some("  ".into()), ..SignTsaOptionsV2::default() };
     let error =
-        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&blank_id))
-            .unwrap_err();
+        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&blank_id)).unwrap_err();
     assert_eq!(error.field(), Some("id"));
 
-    let oversized_id = SignTsaOptionsV2 {
-        id: Some("x".repeat(4096)),
-        ..SignTsaOptionsV2::default()
-    };
-    let error =
-        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&oversized_id))
-            .unwrap_err();
+    let oversized_id = SignTsaOptionsV2 { id: Some("x".repeat(4096)), ..SignTsaOptionsV2::default() };
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, identity.clone(), Some(&oversized_id))
+        .unwrap_err();
     assert_eq!(error.field(), Some("id"));
 
-    let blank_identity = TsaIdentityV2 {
-        id: " ".into(),
-        signer_fingerprint: tsa_key.fingerprint().to_string(),
-    };
-    let error =
-        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, blank_identity, None).unwrap_err();
+    let blank_identity =
+        TsaIdentityV2 { id: " ".into(), signer_fingerprint: tsa_key.fingerprint().to_string() };
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, blank_identity, None).unwrap_err();
     assert_eq!(error.field(), Some("tsa"));
 
-    let mismatched_identity = TsaIdentityV2 {
-        id: "valid-id".into(),
-        signer_fingerprint: signer_key.fingerprint().to_string(),
-    };
-    let error =
-        MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, mismatched_identity, None).unwrap_err();
+    let mismatched_identity =
+        TsaIdentityV2 { id: "valid-id".into(), signer_fingerprint: signer_key.fingerprint().to_string() };
+    let error = MajikSignatureRecordV2::sign_tsa(&request, &tsa_key, mismatched_identity, None).unwrap_err();
     assert_eq!(error.field(), Some("tsa"));
 }
