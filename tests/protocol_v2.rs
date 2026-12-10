@@ -435,6 +435,42 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     assert_eq!(error.field(), Some("tsa"));
 }
 
+
+#[test]
+fn signature_valid_until_is_inclusive_and_expires_after_the_boundary() {
+    let key = create_key();
+    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string);
+    let trusted = ExpectedSignerV2::from_majik_key(&key, &algorithms).unwrap();
+    let valid_until = "2030-01-01T00:00:00.000Z";
+    let record = MajikSignatureRecordV2::sign(
+        b"V2 validUntil inclusive-boundary fixture",
+        &key,
+        Some(&SignOptionsV2 {
+            timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+            valid_until: Some(valid_until.into()),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+
+    let before: jiff::Timestamp = "2029-12-31T23:59:59.999Z".parse().unwrap();
+    let exact: jiff::Timestamp = valid_until.parse().unwrap();
+    let after: jiff::Timestamp = "2030-01-01T00:00:00.001Z".parse().unwrap();
+
+    let before_result = record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(before)).unwrap();
+    assert!(before_result.valid);
+    assert_eq!(before_result.expired, Some(false));
+
+    let exact_result = record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(exact)).unwrap();
+    assert!(exact_result.valid, "validUntil is inclusive at its exact timestamp");
+    assert_eq!(exact_result.expired, Some(false));
+
+    let after_result = record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(after)).unwrap();
+    assert!(!after_result.valid);
+    assert_eq!(after_result.expired, Some(true));
+    assert!(after_result.reason.as_deref().is_some_and(|reason| reason.contains(valid_until)));
+}
+
 #[test]
 fn tsa_nonces_are_unique_and_nested_timestamp_records_are_bounded() {
     use base64::engine::general_purpose::STANDARD as B64;
