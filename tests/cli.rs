@@ -28,6 +28,22 @@ fn write_key(dir: &Path, name: &str) -> String {
 }
 
 #[test]
+fn cli_help_and_version_advertise_the_complete_supported_command_surface() {
+    let (code, stdout, stderr) = mjksig(&["--help"]);
+    assert_eq!(code, 0, "help must exit successfully: {stdout} {stderr}");
+    for command in ["sign", "verify", "seal", "can-sign", "inspect"] {
+        assert!(stdout.contains(command), "help output omitted {command}: {stdout}");
+    }
+
+    let (code, stdout, stderr) = mjksig(&["--version"]);
+    assert_eq!(code, 0, "version must exit successfully: {stdout} {stderr}");
+    assert!(
+        stdout.contains(env!("CARGO_PKG_VERSION")),
+        "version output must match the crate version: {stdout}"
+    );
+}
+
+#[test]
 fn embedded_sign_inspect_verify_seal() {
     let dir = tempdir("cli_embedded");
     let key = write_key(&dir, "alice");
