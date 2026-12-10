@@ -474,7 +474,7 @@ mod hardening_tests {
     #[cfg(unix)]
     #[test]
     fn overwrite_replaces_a_symlink_entry_without_following_its_target() {
-        use std::os::unix::fs::{symlink, FileTypeExt};
+        use std::os::unix::fs::symlink;
 
         let directory = tempfile::tempdir().unwrap();
         let target = directory.path().join("target.txt");
