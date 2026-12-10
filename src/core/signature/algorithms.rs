@@ -29,7 +29,7 @@ pub struct SignatureAlgorithmInfo {
     pub signature_bytes: usize,
 }
 
-const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
+const SIGNATURE_ALGORITHMS: [
     SignatureAlgorithmInfo {
         id: "classic:ed25519",
         name: "Ed25519",
@@ -63,14 +63,6 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         signature_bytes: ML_DSA_87_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
-        id: "pq:slh-dsa-sha2-128s",
-        name: "SLH-DSA-SHA2-128s",
-        standard: "FIPS 205 (SHA2-128s)",
-        public_key_bytes: SLH_DSA_128S_PUBLIC_KEY_LEN,
-        private_key_bytes: SLH_DSA_128S_SECRET_KEY_LEN,
-        signature_bytes: SLH_DSA_128S_SIGNATURE_LEN,
-    },
-    SignatureAlgorithmInfo {
         id: "pq:slh-dsa-sha2-128f",
         name: "SLH-DSA-SHA2-128f",
         standard: "FIPS 205 (SHA2-128f)",
@@ -79,12 +71,12 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         signature_bytes: SLH_DSA_128F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
-        id: "pq:slh-dsa-sha2-192s",
-        name: "SLH-DSA-SHA2-192s",
-        standard: "FIPS 205 (SHA2-192s)",
-        public_key_bytes: SLH_DSA_192S_PUBLIC_KEY_LEN,
-        private_key_bytes: SLH_DSA_192S_SECRET_KEY_LEN,
-        signature_bytes: SLH_DSA_192S_SIGNATURE_LEN,
+        id: "pq:slh-dsa-sha2-128s",
+        name: "SLH-DSA-SHA2-128s",
+        standard: "FIPS 205 (SHA2-128s)",
+        public_key_bytes: SLH_DSA_128S_PUBLIC_KEY_LEN,
+        private_key_bytes: SLH_DSA_128S_SECRET_KEY_LEN,
+        signature_bytes: SLH_DSA_128S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:slh-dsa-sha2-192f",
@@ -95,12 +87,12 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         signature_bytes: SLH_DSA_192F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
-        id: "pq:slh-dsa-sha2-256s",
-        name: "SLH-DSA-SHA2-256s",
-        standard: "FIPS 205 (SHA2-256s)",
-        public_key_bytes: SLH_DSA_256S_PUBLIC_KEY_LEN,
-        private_key_bytes: SLH_DSA_256S_SECRET_KEY_LEN,
-        signature_bytes: SLH_DSA_256S_SIGNATURE_LEN,
+        id: "pq:slh-dsa-sha2-192s",
+        name: "SLH-DSA-SHA2-192s",
+        standard: "FIPS 205 (SHA2-192s)",
+        public_key_bytes: SLH_DSA_192S_PUBLIC_KEY_LEN,
+        private_key_bytes: SLH_DSA_192S_SECRET_KEY_LEN,
+        signature_bytes: SLH_DSA_192S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:slh-dsa-sha2-256f",
@@ -111,12 +103,12 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         signature_bytes: SLH_DSA_256F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
-        id: "pq:slh-dsa-shake-128s",
-        name: "SLH-DSA-SHAKE-128s",
-        standard: "FIPS 205 (SHAKE-128s)",
-        public_key_bytes: SLH_DSA_128S_PUBLIC_KEY_LEN,
-        private_key_bytes: SLH_DSA_128S_SECRET_KEY_LEN,
-        signature_bytes: SLH_DSA_128S_SIGNATURE_LEN,
+        id: "pq:slh-dsa-sha2-256s",
+        name: "SLH-DSA-SHA2-256s",
+        standard: "FIPS 205 (SHA2-256s)",
+        public_key_bytes: SLH_DSA_256S_PUBLIC_KEY_LEN,
+        private_key_bytes: SLH_DSA_256S_SECRET_KEY_LEN,
+        signature_bytes: SLH_DSA_256S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:slh-dsa-shake-128f",
@@ -127,12 +119,12 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         signature_bytes: SLH_DSA_128F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
-        id: "pq:slh-dsa-shake-192s",
-        name: "SLH-DSA-SHAKE-192s",
-        standard: "FIPS 205 (SHAKE-192s)",
-        public_key_bytes: SLH_DSA_192S_PUBLIC_KEY_LEN,
-        private_key_bytes: SLH_DSA_192S_SECRET_KEY_LEN,
-        signature_bytes: SLH_DSA_192S_SIGNATURE_LEN,
+        id: "pq:slh-dsa-shake-128s",
+        name: "SLH-DSA-SHAKE-128s",
+        standard: "FIPS 205 (SHAKE-128s)",
+        public_key_bytes: SLH_DSA_128S_PUBLIC_KEY_LEN,
+        private_key_bytes: SLH_DSA_128S_SECRET_KEY_LEN,
+        signature_bytes: SLH_DSA_128S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:slh-dsa-shake-192f",
@@ -143,12 +135,12 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         signature_bytes: SLH_DSA_192F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
-        id: "pq:slh-dsa-shake-256s",
-        name: "SLH-DSA-SHAKE-256s",
-        standard: "FIPS 205 (SHAKE-256s)",
-        public_key_bytes: SLH_DSA_256S_PUBLIC_KEY_LEN,
-        private_key_bytes: SLH_DSA_256S_SECRET_KEY_LEN,
-        signature_bytes: SLH_DSA_256S_SIGNATURE_LEN,
+        id: "pq:slh-dsa-shake-192s",
+        name: "SLH-DSA-SHAKE-192s",
+        standard: "FIPS 205 (SHAKE-192s)",
+        public_key_bytes: SLH_DSA_192S_PUBLIC_KEY_LEN,
+        private_key_bytes: SLH_DSA_192S_SECRET_KEY_LEN,
+        signature_bytes: SLH_DSA_192S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:slh-dsa-shake-256f",
@@ -158,6 +150,15 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 16] = [
         private_key_bytes: SLH_DSA_256F_SECRET_KEY_LEN,
         signature_bytes: SLH_DSA_256F_SIGNATURE_LEN,
     },
+    SignatureAlgorithmInfo {
+        id: "pq:slh-dsa-shake-256s",
+        name: "SLH-DSA-SHAKE-256s",
+        standard: "FIPS 205 (SHAKE-256s)",
+        public_key_bytes: SLH_DSA_256S_PUBLIC_KEY_LEN,
+        private_key_bytes: SLH_DSA_256S_SECRET_KEY_LEN,
+        signature_bytes: SLH_DSA_256S_SIGNATURE_LEN,
+    },
+
 ];
 
 /// Immutable registry of concrete signature primitives supported by this Rust build.
