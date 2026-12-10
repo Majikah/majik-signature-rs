@@ -953,7 +953,7 @@ fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_ent
         partial_map.to_str().unwrap(),
         "--json",
     ]);
-    assert_eq!(code, 1, "one Office handler failure should return partial-success exit 1: {stdout} {stderr}");
+    assert_eq!(code, 1, "one invalid manifest path should return partial-success exit 1: {stdout} {stderr}");
     let result: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(result["command"], "sign");
     assert_eq!(result["mode"], "map");
@@ -967,7 +967,7 @@ fn v2_cli_map_creation_fail_fast_is_atomic_and_continue_on_error_keeps_valid_ent
     let map = MajikSignatureMapV2::from_mjksmap(&std::fs::read(&partial_map).unwrap()).unwrap();
     assert_eq!(map.size(), 1);
     assert!(map.get_by_path("z-good.txt").unwrap().is_some());
-    assert!(map.get_by_path("a-bad\nname.txt").is_err());
+    assert!(map.get_by_path("a-bad\\u{0001}name.txt").is_err());
 }
 
 #[test]
