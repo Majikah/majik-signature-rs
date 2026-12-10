@@ -95,7 +95,6 @@ fn assert_v1_policy_append_allowed(
     assert_eq!(issuer_algorithms, algorithms());
 }
 
-
 fn assert_v2_policy_append_allowed(
     issuer: &majik_key::MajikKey,
     signer_rule: EnvelopeSignerRuleV2,
@@ -128,7 +127,6 @@ fn assert_v2_policy_append_allowed(
     assert_eq!(completed.signatures().len(), 2, "{label}");
     assert!(completed.verify_policy_integrity().valid, "{label}");
 }
-
 
 fn assert_v2_policy_append_rejected(
     issuer: &majik_key::MajikKey,
@@ -575,9 +573,7 @@ fn issuer_policy_append_authorization_covers_every_signer_and_algorithm_rule_pai
     // allowlist × issuer: the permitted participant uses the exact issuer profile.
     assert_v2_policy_append_allowed(
         &issuer,
-        EnvelopeSignerRuleV2::Allowlist {
-            allowed_signers: vec![issuer_trust.clone(), full_trust],
-        },
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), full_trust] },
         EnvelopeAlgorithmRuleV2::Issuer,
         &allowlisted_full,
         &issuer_algorithms,
@@ -587,12 +583,8 @@ fn issuer_policy_append_authorization_covers_every_signer_and_algorithm_rule_pai
     // allowlist × allowlist: participant identity and algorithm profile are both bounded.
     assert_v2_policy_append_allowed(
         &issuer,
-        EnvelopeSignerRuleV2::Allowlist {
-            allowed_signers: vec![issuer_trust.clone(), subset_trust.clone()],
-        },
-        EnvelopeAlgorithmRuleV2::Allowlist {
-            allowed_algorithms: issuer_algorithms.clone(),
-        },
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), subset_trust.clone()] },
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: issuer_algorithms.clone() },
         &allowlisted_subset,
         &subset,
         "v2-allowlist-allowlist",
@@ -601,9 +593,7 @@ fn issuer_policy_append_authorization_covers_every_signer_and_algorithm_rule_pai
     // allowlist × open: identity is restricted but the algorithm policy is open.
     assert_v2_policy_append_allowed(
         &issuer,
-        EnvelopeSignerRuleV2::Allowlist {
-            allowed_signers: vec![issuer_trust.clone(), subset_trust],
-        },
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), subset_trust] },
         EnvelopeAlgorithmRuleV2::Open,
         &allowlisted_subset,
         &subset,
@@ -624,9 +614,7 @@ fn issuer_policy_append_authorization_covers_every_signer_and_algorithm_rule_pai
     assert_v2_policy_append_allowed(
         &issuer,
         EnvelopeSignerRuleV2::Open,
-        EnvelopeAlgorithmRuleV2::Allowlist {
-            allowed_algorithms: issuer_algorithms,
-        },
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: issuer_algorithms },
         &open_subset,
         &subset,
         "v2-open-allowlist",
@@ -666,9 +654,7 @@ fn issuer_policy_rejects_invalid_profiles_for_each_open_signer_rule_pair() {
     assert_v2_policy_append_rejected(
         &issuer,
         EnvelopeSignerRuleV2::Open,
-        EnvelopeAlgorithmRuleV2::Allowlist {
-            allowed_algorithms: subset,
-        },
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: subset },
         &participant_full,
         &issuer_algorithms,
         "Signer selected an algorithm outside policy.algorithms.allowedAlgorithms",
