@@ -291,3 +291,72 @@ fn legacy_v2_policy_v0_append_matrix_requires_allowlist_hash_and_forbids_policy_
     assert_eq!(completed.signatures().len(), 2);
     assert!(completed.verify_policy_integrity().valid);
 }
+
+#[test]
+fn v2_policy_deserialization_rejects_unknown_fields_and_requires_its_issuer() {
+    use majik_signature::protocol::v2::types::MultiSigEnvelopeV2JSON;
+
+    let issuer = new_key("policy-v2-strict-issuer");
+    let participant = new_key("policy-v2-strict-participant");
+    let issuer_id = issuer.fingerprint().to_string();
+
+    let open_policy = MajikSignatureEnvelopeV2::empty()
+        .with_policy(
+            EnvelopePolicyOptionsV2 {
+                signers: EnvelopeSignerRuleV2::Open,
+                algorithms: EnvelopeAlgorithmRuleV2::Issuer,
+            },
+            &issuer_id,
+        )
+        .unwrap();
+    let open_json = serde_json::to_value(open_policy.to_json()).unwrap();
+
+    let mut unknown_policy = open_json.clone();
+    unknown_policy["policy"]["futureRule"] = serde_json::json!({"mode": "open"});
+    assert!(
+        serde_json::from_value::<MultiSigEnvelopeV2JSON>(unknown_policy).is_err(),
+        "unknown top-level policy fields must be rejected"
+    );
+
+    let mut unknown_signer_rule = open_json.clone();
+    unknown_signer_rule["policy"]["signers"] =
+        serde_json::json!({"mode": "open", "allowedSigners": []});
+    assert!(
+        serde_json::from_value::<MultiSigEnvelopeV2JSON>(unknown_signer_rule).is_err(),
+        "unknown tagged-union rule fields must be rejected"
+    );
+
+    let allowlist = policy_envelope(
+        trusted(&issuer, &algorithms()),
+        trusted(&participant, &algorithms()),
+        algorithms(),
+    );
+    let mut unknown_key = serde_json::to_value(allowlist.to_json()).unwrap();
+    unknown_key["policy"]["signers"]["allowedSigners"][0]["keys"][0]["futureKeyField"] =
+        serde_json::json!(true);
+    assert!(
+        serde_json::from_value::<MultiSigEnvelopeV2JSON>(unknown_key).is_err(),
+        "unknown signer-key fields must be rejected"
+    );
+
+    let mut unsupported_version = open_policy.to_json();
+    unsupported_version.policy.as_mut().unwrap().version = 2;
+    assert!(
+        MajikSignatureEnvelopeV2::from_json(unsupported_version).is_err(),
+        "unknown policy versions must not be accepted as the current policy"
+    );
+
+    let mut missing_issuer = allowlist.to_json();
+    let policy = missing_issuer.policy.as_mut().unwrap();
+    match &mut policy.signers {
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers } => {
+            *allowed_signers = vec![trusted(&participant, &algorithms())];
+        }
+        EnvelopeSignerRuleV2::Open => panic!("expected an allowlist policy"),
+    }
+    assert!(
+        MajikSignatureEnvelopeV2::from_json(missing_issuer).is_err(),
+        "an allowlist policy must include its recorded issuer"
+    );
+}
+
