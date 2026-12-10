@@ -781,7 +781,7 @@ fn verify_map_folder(
         let valid = verification.valid && order_ok;
         let identity_trusted = !verification.results.is_empty()
             && verification.results.iter().all(|entry| entry.key_source == VerificationKeySourceV2::Caller);
-        let mut file_result = json!({
+        let file_result = json!({
             "path": file.relative_path,
             "status": if valid { "verified" } else { "invalid" },
             "signatures": verification_results_json(&verification),
