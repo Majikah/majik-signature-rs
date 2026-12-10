@@ -3,7 +3,7 @@
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
 **Current state:** Draft; implementation and current CI are passing, but Stage 1 parity acceptance is not yet complete.  
-**Latest implementation/test CI:** [run #700](https://github.com/Majikah/majik-signature-rs/actions/runs/48470075438) passed all three jobs on commit `4265d911c447d3cfd712afda36f3fc7c7db78b38`.
+**Latest PR-head CI:** [run #701](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382) passed all three jobs on commit `b45e28a75830f3952203fbd2ee49210bfe4388d2`, including Rust fmt/Clippy/workspace tests/docs, Windows path containment, and bidirectional TypeScript 2.0.1 ↔ Rust interoperability.
 
 ## Scope and compatibility baseline
 
@@ -156,7 +156,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Implementation/test snapshot:** Commit `4265d911c447d3cfd712afda36f3fc7c7db78b38` passed all three jobs in [CI run #700](https://github.com/Majikah/majik-signature-rs/actions/runs/48470075438). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. It includes Noble/Rust Falcon-512 and Falcon-1024 padded Round 3 signing and verification in both directions, registry-limit alignment, the V1 TSA migration canonical-byte fix, and the envelope parity regressions.
+**Latest PR-head validation:** Commit `b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in [CI run #701](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. It includes Noble/Rust Falcon-512 and Falcon-1024 padded Round 3 signing and verification in both directions, registry-limit alignment, the V1 TSA migration canonical-byte fix, and the envelope parity regressions.
 
 Passed checks in that run:
 
