@@ -46,6 +46,9 @@ jobs:
       - name: Reject folder output nested inside the input tree
         run: cargo test --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
 
+      - name: Reject Windows symlink inputs and skip symlinked folder entries
+        run: cargo test --features cli --lib windows_symlink_ -- --nocapture
+
       # - uses: actions/setup-python@v5
       #   with:
       #     python-version: "3.11"
