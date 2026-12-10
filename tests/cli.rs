@@ -1,8 +1,11 @@
 #![cfg(feature = "cli")]
 mod common;
 
+use std::fs::File;
 use std::path::Path;
 use std::process::Command;
+
+use majik_signature::MajikSignatureMapV2;
 
 fn mjksig(args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_mjksig"))
@@ -208,4 +211,220 @@ fn folder_output_cannot_be_nested_inside_the_input_tree() {
     let diagnostic = format!("{stdout}{stderr}");
     assert!(diagnostic.contains("cannot be inside input directory"), "{diagnostic}");
     assert!(!output_dir.exists(), "rejected nested output directory must not be created");
+}
+
+
+fn key_fingerprint(path: &str) -> String {
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    value["fingerprint"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn v2_cli_algorithm_and_hash_selection_roundtrip() {
+    let dir = tempdir("cli_v2_algorithm_selection");
+    let key = write_key(&dir, "selected-signer");
+    let input = dir.join("selected.txt");
+    std::fs::write(&input, b"V2 CLI algorithm and hash selection").unwrap();
+    let input_path = input.to_str().unwrap();
+
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        input_path,
+        "-k",
+        &key,
+        "--v2",
+        "--algorithm",
+        "pq:ml-dsa-87",
+        "--hash-algorithm",
+        "hash:sha3-512",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "V2 selected-profile signing failed: {stdout} {stderr}");
+
+    let signed: serde_json::Value = serde_json::from_str(&stdout).expect("sign JSON output");
+    assert_eq!(signed["ok"].as_bool(), Some(true));
+    assert_eq!(signed["schemaVersion"].as_u64(), Some(2));
+    assert_eq!(signed["algorithms"], serde_json::json!(["pq:ml-dsa-87"]));
+    assert_eq!(signed["contentHash"]["alg"].as_str(), Some("hash:sha3-512"));
+
+    let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v2", "--key", &key, "--json"]);
+    assert_eq!(code, 0, "V2 selected-profile verification failed: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).expect("verify JSON output");
+    assert_eq!(verified["schemaVersion"].as_u64(), Some(2));
+    assert_eq!(verified["verdict"].as_str(), Some("valid"));
+    assert_eq!(verified["valid"].as_bool(), Some(true));
+}
+
+#[test]
+fn v2_cli_allowlisted_map_bundle_and_cosigning_workflow() {
+    let dir = tempdir("cli_v2_map_bundle_cosign");
+    let issuer_key = write_key(&dir, "issuer");
+    let allowed_key = write_key(&dir, "allowed");
+    let unlisted_key = write_key(&dir, "unlisted");
+    let issuer_fingerprint = key_fingerprint(&issuer_key);
+    let allowed_fingerprint = key_fingerprint(&allowed_key);
+
+    let docs = dir.join("docs");
+    std::fs::create_dir_all(docs.join("nested")).unwrap();
+    std::fs::write(docs.join("alpha.txt"), b"alpha evidence").unwrap();
+    std::fs::write(docs.join("nested/beta.txt"), b"beta evidence").unwrap();
+
+    // Keep the map and generated bundle outside the input tree so the second
+    // pass sees precisely the same set of signed source files.
+    let map_path = dir.join("issued.mjksmap");
+    let docs_path = docs.to_str().unwrap();
+    let map_arg = map_path.to_str().unwrap();
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs_path,
+        "-k",
+        &issuer_key,
+        "--v2",
+        "--map",
+        "--allow-key",
+        &allowed_key,
+        "--bundle",
+        "--output",
+        map_arg,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "allowlisted map creation failed: {stdout} {stderr}");
+
+    let created: serde_json::Value = serde_json::from_str(&stdout).expect("map creation JSON");
+    assert_eq!(created["mode"].as_str(), Some("map"));
+    assert_eq!(created["entries"].as_u64(), Some(2));
+    let bundle_path = created["bundle"].as_str().expect("bundle path");
+    assert!(Path::new(bundle_path).exists(), "bundle was not created: {bundle_path}");
+
+    let archive = zip::ZipArchive::new(File::open(bundle_path).unwrap()).unwrap();
+    let names = archive.file_names().map(str::to_string).collect::<Vec<_>>();
+    assert!(names.iter().any(|name| name == "alpha.txt"), "{names:?}");
+    assert!(names.iter().any(|name| name == "nested/beta.txt"), "{names:?}");
+    assert!(names.iter().any(|name| name == "issued.mjksmap"), "{names:?}");
+
+    let original_map_bytes = std::fs::read(&map_path).unwrap();
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs_path,
+        "-k",
+        &unlisted_key,
+        "--v2",
+        "--cosign",
+        map_arg,
+        "--json",
+    ]);
+    assert_eq!(code, 1, "an unlisted signer must not cosign the map: {stdout} {stderr}");
+    assert_eq!(
+        std::fs::read(&map_path).unwrap(),
+        original_map_bytes,
+        "a rejected cosign attempt must not modify the manifest"
+    );
+
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs_path,
+        "-k",
+        &allowed_key,
+        "--v2",
+        "--cosign",
+        map_arg,
+        "--overwrite",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "allowlisted map cosigning failed: {stdout} {stderr}");
+    let cosigned: serde_json::Value = serde_json::from_str(&stdout).expect("cosign JSON output");
+    assert_eq!(cosigned["mode"].as_str(), Some("cosign-map"));
+    assert_eq!(cosigned["updatedEntries"].as_u64(), Some(2));
+
+    let manifest =
+        MajikSignatureMapV2::from_mjksmap(&std::fs::read(&map_path).unwrap()).unwrap();
+    assert_eq!(manifest.size(), 2);
+    assert!(manifest.verify_hash().unwrap());
+    for entry in manifest.entries() {
+        let signer_ids = entry
+            .envelope
+            .signatures
+            .iter()
+            .map(|record| record.signer_id.as_str())
+            .collect::<Vec<_>>();
+        assert!(signer_ids.contains(&issuer_fingerprint.as_str()), "{signer_ids:?}");
+        assert!(signer_ids.contains(&allowed_fingerprint.as_str()), "{signer_ids:?}");
+    }
+
+    let (code, stdout, stderr) =
+        mjksig(&["verify", docs_path, "--v2", "--map", map_arg, "--json"]);
+    assert_eq!(code, 0, "verification of the cosigned map failed: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).expect("map verification JSON");
+    assert_eq!(verified["verdict"].as_str(), Some("valid"));
+}
+
+#[test]
+fn v2_cli_can_sign_respects_embedded_signer_allowlist() {
+    let dir = tempdir("cli_v2_can_sign_allowlist");
+    let issuer_key = write_key(&dir, "policy-issuer");
+    let allowed_key = write_key(&dir, "policy-allowed");
+    let unlisted_key = write_key(&dir, "policy-unlisted");
+    let input = dir.join("policy.txt");
+    std::fs::write(&input, b"Policy-constrained signing").unwrap();
+    let input_path = input.to_str().unwrap();
+
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        input_path,
+        "-k",
+        &issuer_key,
+        "--v2",
+        "--allow-key",
+        &allowed_key,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "policy envelope creation failed: {stdout} {stderr}");
+
+    let (code, stdout, stderr) = mjksig(&["can-sign", input_path, "-k", &allowed_key, "--json"]);
+    assert_eq!(code, 0, "allowlisted key should be permitted: {stdout} {stderr}");
+    let allowed: serde_json::Value = serde_json::from_str(&stdout).expect("allowed can-sign JSON");
+    assert_eq!(allowed["permitted"].as_bool(), Some(true));
+
+    let (code, stdout, stderr) = mjksig(&["can-sign", input_path, "-k", &unlisted_key, "--json"]);
+    assert_eq!(code, 1, "unlisted key must be denied: {stdout} {stderr}");
+    let denied: serde_json::Value = serde_json::from_str(&stdout).expect("denied can-sign JSON");
+    assert_eq!(denied["permitted"].as_bool(), Some(false));
+    assert!(denied["reason"].as_str().unwrap_or_default().to_lowercase().contains("allowlist"));
+}
+
+#[test]
+fn v2_detached_folder_continue_on_error_returns_structured_failures() {
+    let dir = tempdir("cli_v2_continue_on_error");
+    let key = write_key(&dir, "batch-signer");
+    let docs = dir.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let first = docs.join("first.txt");
+    let second = docs.join("second.txt");
+    std::fs::write(&first, b"first batch file").unwrap();
+    std::fs::write(&second, b"second batch file").unwrap();
+
+    // Force one deterministic write failure while allowing the second file to finish.
+    std::fs::write(format!("{}.mjksig", first.display()), b"existing sidecar").unwrap();
+
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v2",
+        "--detached",
+        "--continue-on-error",
+        "--json",
+    ]);
+    assert_eq!(code, 1, "a batch with one failed file should exit 1: {stdout} {stderr}");
+    let result: serde_json::Value = serde_json::from_str(&stdout).expect("batch result JSON");
+    assert_eq!(result["ok"].as_bool(), Some(false));
+    let failures = result["failures"].as_array().expect("structured failures array");
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0]["path"].as_str(), Some("first.txt"));
+    assert!(failures[0]["error"].as_str().is_some_and(|value| !value.is_empty()));
+    assert!(
+        docs.join("second.txt.mjksig").exists(),
+        "the second file must still be signed after the first file fails"
+    );
 }

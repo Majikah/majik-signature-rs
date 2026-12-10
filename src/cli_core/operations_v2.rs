@@ -30,6 +30,15 @@ fn effective_seal_timestamp(value: Option<&str>) -> String {
     value.map(str::to_string).unwrap_or_else(now_iso)
 }
 
+fn failures_value(failures: &[(String, String)]) -> Value {
+    Value::Array(
+        failures
+            .iter()
+            .map(|(path, error)| json!({ "path": path, "error": error }))
+            .collect(),
+    )
+}
+
 fn result(command: &str, data: Value, ok: bool, message: &str) -> CliResult {
     let data = match data {
         Value::Object(map) => map,
@@ -290,7 +299,7 @@ fn sign_folder_embedded(
         json!({
             "mode": "embedded", "schemaVersion": 2, "input": path_s(input_dir),
             "output": path_s(&output_dir), "signerId": key.fingerprint(),
-            "files": count, "bytes": bytes, "failures": failures,
+            "files": count, "bytes": bytes, "failures": failures_value(&failures),
             "sealed": options.seal, "algorithms": algorithms(options),
         }),
         failures.is_empty(),
@@ -347,7 +356,7 @@ fn sign_folder_detached(
         json!({
             "mode": "detached", "schemaVersion": 2, "input": path_s(input_dir),
             "output": path_s(&output_dir), "signerId": key.fingerprint(),
-            "files": files.len(), "failures": failures, "sealed": options.seal,
+            "files": files.len(), "failures": failures_value(&failures), "sealed": options.seal,
             "algorithms": algorithms(options),
         }),
         failures.is_empty(),
@@ -453,7 +462,7 @@ fn sign_folder_map(
             "mode": "map", "schemaVersion": 2, "input": path_s(input_dir),
             "map": path_s(&map_path), "bundle": bundle_path.as_deref().map(path_s),
             "signerId": key.fingerprint(), "algorithms": selected,
-            "files": files.len(), "entries": map.size(), "failures": failures,
+            "files": files.len(), "entries": map.size(), "failures": failures_value(&failures),
             "sealed": options.seal,
         }),
         failures.is_empty(),
@@ -532,7 +541,7 @@ fn cosign_folder_map(input_dir: &Path, options: &SignCliOptions, key: &MajikKey)
             "mode": "cosign-map", "schemaVersion": 2, "input": path_s(input_dir),
             "map": path_s(&output_map_path), "bundle": bundle_path.as_deref().map(path_s),
             "signerId": key.fingerprint(), "algorithms": selected,
-            "files": files.len(), "updatedEntries": updated, "failures": failures,
+            "files": files.len(), "updatedEntries": updated, "failures": failures_value(&failures),
             "sealed": options.seal,
         }),
         failures.is_empty(),
