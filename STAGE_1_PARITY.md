@@ -2,8 +2,8 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; Stage 1 parity acceptance is still in progress. Current implementation/test head `ab519b1099ff8425fbccd8fb1b49dae12552fcbf` passed every required job in [CI run #608](https://github.com/Majikah/majik-signature-rs/actions/runs/48491889177): Rust formatting, Clippy, workspace tests, Rust docs, Windows path containment, TypeScript → Rust artifact verification, and Rust → TypeScript artifact verification. This run includes the sealed-envelope append, duplicate-content MJKSMAP lookup, atomic-output failure, and Unix symlink folder-walk regressions. PR #17 remains Draft and has no submitted reviews or inline threads.  
-**Formatting retry resolved:** An earlier attempt (#607) stopped at rustfmt on the newly added duplicate-content test; the line-folding correction is included and all jobs passed in #608.
+**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `d0165edb5f892575db15837e2071110da4bdc995` passed every required job in [CI run #618](https://github.com/Majikah/majik-signature-rs/actions/runs/48501360983): Rust formatting, Clippy, all workspace tests, docs, Windows path containment, TypeScript → Rust artifact verification, and Rust → TypeScript artifact verification. The run includes the new handler, TSA-payload, V2 record-validation, policy, and CLI map-result matrices alongside earlier parity coverage. PR #17 remains Draft.
+
 
 ## Scope and compatibility baseline
 
@@ -182,7 +182,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Latest complete validation:** Implementation/test head `ab519b1099ff8425fbccd8fb1b49dae12552fcbf` passed all three required jobs in [CI run #608](https://github.com/Majikah/majik-signature-rs/actions/runs/48491889177): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. The passing run includes the latest sealed-envelope, duplicate-content map, atomic-write failure, and Unix symlink-walk regressions. Revalidate after any subsequent PR change.
+**Latest complete validation:** Code/test head `d0165edb5f892575db15837e2071110da4bdc995` passed all three required jobs in [CI run #618](https://github.com/Majikah/majik-signature-rs/actions/runs/48501360983): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. This run includes the new handler, TSA, V2 record-validation, policy, and CLI map-result matrices. Revalidate after any subsequent PR change.
 
 Required workflow commands:
 
