@@ -67,7 +67,8 @@ fn registry_rejects_invalid_identifiers_and_selections_over_the_limit() {
     assert_eq!(too_long.len(), 65);
     assert!(SignatureHandlerRegistry::resolve(&[too_long]).is_err());
 
-    let all_supported = SignatureHandlerRegistry::list().iter().map(|entry| entry.id.to_string()).collect::<Vec<_>>();
+    let all_supported =
+        SignatureHandlerRegistry::list().iter().map(|entry| entry.id.to_string()).collect::<Vec<_>>();
     assert_eq!(all_supported.len(), 18);
     assert_eq!(SignatureHandlerRegistry::resolve(&all_supported).unwrap().len(), 18);
 
