@@ -134,3 +134,121 @@ fn v2_manifest_entry_builder_enforces_stream_size_and_maximum() {
     .unwrap_err();
     assert!(error.to_string().contains("maxBytes"));
 }
+
+
+#[test]
+fn v2_detached_file_verification_honors_valid_until_before_and_after_expiry() {
+    let key = new_key("v2-detached-expiry");
+    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+    let trusted = MajikSignatureEmbedV2::expected_signer_from_key(&key, &algorithms).unwrap();
+    let content = b"V2 detached expiry-boundary fixture";
+    let signed = MajikSignatureEmbedV2::sign_file_detached(
+        content,
+        &key,
+        Some(&SignFileV2Options {
+            content_type: Some("text/plain".into()),
+            timestamp: Some("2026-06-01T00:00:00.000Z".into()),
+            valid_until: Some("2026-07-01T00:00:00.000Z".into()),
+            mime_type: Some("text/plain".into()),
+            force_fallback: true,
+            ..SignFileV2Options::default()
+        }),
+    )
+    .unwrap();
+
+    let before: jiff::Timestamp = "2026-06-15T00:00:00.000Z".parse().unwrap();
+    let after: jiff::Timestamp = "2026-07-02T00:00:00.000Z".parse().unwrap();
+    let before_result = MajikSignatureEmbedV2::verify_file_detached(
+        content,
+        &EnvelopeInputV2::Mjksig(signed.mjksig.clone()),
+        Some(&VerifyFileV2Options {
+            expected_signers: Some(vec![trusted.clone()]),
+            allow_embedded_signers: false,
+            now: Some(before),
+            mime_type: Some("text/plain".into()),
+            force_fallback: true,
+        }),
+    )
+    .unwrap();
+    assert!(before_result.valid);
+    assert!(before_result.results.iter().all(|entry| entry.verification.valid));
+
+    let after_result = MajikSignatureEmbedV2::verify_file_detached(
+        content,
+        &EnvelopeInputV2::Mjksig(signed.mjksig),
+        Some(&VerifyFileV2Options {
+            expected_signers: Some(vec![trusted]),
+            allow_embedded_signers: false,
+            now: Some(after),
+            mime_type: Some("text/plain".into()),
+            force_fallback: true,
+        }),
+    )
+    .unwrap();
+    assert!(!after_result.valid);
+    assert!(after_result.results.iter().all(|entry| entry.verification.expired == Some(true)));
+}
+
+#[test]
+fn v2_detached_policy_supports_five_allowlisted_signers() {
+    let keys = [
+        new_key("v2-detached-five-issuer"),
+        new_key("v2-detached-five-signer-2"),
+        new_key("v2-detached-five-signer-3"),
+        new_key("v2-detached-five-signer-4"),
+        new_key("v2-detached-five-signer-5"),
+    ];
+    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+    let trusted = keys
+        .iter()
+        .map(|key| MajikSignatureEmbedV2::expected_signer_from_key(key, &algorithms).unwrap())
+        .collect::<Vec<_>>();
+    let content = b"V2 detached five-signer allowlist fixture";
+    let mut detached = MajikSignatureEmbedV2::sign_file_detached(
+        content,
+        &keys[0],
+        Some(&SignFileV2Options {
+            expected_signers: Some(trusted.clone()),
+            content_type: Some("text/plain".into()),
+            timestamp: Some("2026-08-01T10:00:00.000Z".into()),
+            mime_type: Some("text/plain".into()),
+            force_fallback: true,
+            ..SignFileV2Options::default()
+        }),
+    )
+    .unwrap();
+
+    for (index, key) in keys.iter().enumerate().skip(1) {
+        let current_envelope = MajikSignatureEnvelopeV2::from_json(detached.envelope.clone()).unwrap();
+        detached = MajikSignatureEmbedV2::sign_file_detached(
+            content,
+            key,
+            Some(&SignFileV2Options {
+                existing_envelope: Some(EnvelopeInputV2::Envelope(Box::new(current_envelope))),
+                timestamp: Some(format!("2026-08-01T10:{:02}:00.000Z", index * 5)),
+                mime_type: Some("text/plain".into()),
+                force_fallback: true,
+                ..SignFileV2Options::default()
+            }),
+        )
+        .unwrap();
+    }
+
+    assert_eq!(detached.envelope.signatures.len(), 5);
+    assert_eq!(detached.envelope.file_versions.as_ref().unwrap().len(), 5);
+    let verified = MajikSignatureEmbedV2::verify_file_detached(
+        content,
+        &EnvelopeInputV2::Mjksig(detached.mjksig),
+        Some(&VerifyFileV2Options {
+            expected_signers: Some(trusted),
+            allow_embedded_signers: false,
+            now: Some("2026-08-01T11:00:00.000Z".parse().unwrap()),
+            mime_type: Some("text/plain".into()),
+            force_fallback: true,
+        }),
+    )
+    .unwrap();
+    assert!(verified.valid, "{:?}", verified.reason);
+    assert_eq!(verified.results.len(), 5);
+    assert!(verified.results.iter().all(|entry| entry.verification.valid));
+}

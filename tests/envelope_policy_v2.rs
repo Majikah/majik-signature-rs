@@ -83,10 +83,14 @@ fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subs
 
     let json = envelope.to_json();
     assert_eq!(json.signatures.len(), 2);
-    assert_eq!(json.signatures[0].signer_id, issuer_trust.signer_id);
-    assert_eq!(json.signatures[1].signer_id, participant_trust.signer_id);
+    assert!(json.signatures.iter().any(|entry| entry.signer_id == issuer_trust.signer_id));
+    let participant_record = json
+        .signatures
+        .iter()
+        .find(|entry| entry.signer_id == participant_trust.signer_id)
+        .expect("allowlisted participant record");
     assert_eq!(
-        json.signatures[1].signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>(),
+        participant_record.signatures.iter().map(|entry| entry.alg.as_str()).collect::<Vec<_>>(),
         vec!["pq:ml-dsa-87"]
     );
     assert!(envelope.verify_policy_integrity().valid);

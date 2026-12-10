@@ -57,6 +57,26 @@ fn samples() -> Vec<(&'static str, Vec<u8>, Option<&'static str>)> {
     ]
 }
 
+
+#[test]
+fn msix_handler_is_detection_only_and_preserves_package_bytes() {
+    let mut entries = majik_signature::core::embed::zipio::ZipEntries::new();
+    entries.set("AppxManifest.xml".into(), b"<Package/>".to_vec());
+    entries.set("AppxBlockMap.xml".into(), b"<BlockMap/>".to_vec());
+    entries.set("AppxSignature.p7x".into(), b"detached package signature".to_vec());
+    let archive = majik_signature::core::embed::zipio::zip_stored(&entries).unwrap();
+    let handler = MsixHandler;
+
+    assert!(handler.can_handle(&archive, Some("application/msix")));
+    assert!(handler.can_handle(&archive, Some("application/appx")));
+    assert!(handler.can_handle(&archive, None));
+    assert!(!handler.can_handle(&archive, Some("application/pdf")));
+    assert_eq!(handler.strip(&archive).unwrap(), archive);
+    assert_eq!(handler.extract(&archive).unwrap(), None);
+    let error = handler.embed(&archive, "{\"v\":1}").unwrap_err();
+    assert!(error.to_string().contains("must be signed using detached"));
+}
+
 #[test]
 fn sign_embed_verify_strip_roundtrip_every_format() {
     let key = new_key("fmt");
@@ -203,6 +223,16 @@ fn detached_and_mjksmap_batch() {
     let sum = MajikSignature::summarize_batch_verification(&res);
     assert!(!sum.all_valid && sum.verified == 2 && sum.tampered == 1 && sum.not_in_map == 1);
 
+
+    let missing_error = MajikSignature::verify_files_from_mjksmap(
+        &loaded,
+        &[BatchVerifyInput { path: "missing/file.txt".into(), blob: b"unmapped".to_vec() }],
+        &pk,
+        Some(&BatchVerifyOptions { require_all_present: true, ..Default::default() }),
+    )
+    .unwrap_err();
+    assert!(missing_error.to_string().contains("was not found in the signature map"));
+
     // Detached single file + .mjksig round trip
     let d = MajikSignature::sign_file_detached(b"detached body", &key, None).unwrap();
     let mjksig = d.envelope.to_mjksig().unwrap();
@@ -302,6 +332,45 @@ fn detached_revision_chain_and_verification() {
         }),
     );
     assert!(mismatched.is_err());
+}
+
+
+#[test]
+fn detached_batch_separate_mode_emits_one_valid_mjksig_per_file() {
+    let key = new_key("separate-detached-batch");
+    let public_keys = MajikSignature::public_keys_from_majik_key(&key).unwrap();
+    let files = vec![
+        BatchFileInput {
+            path: "separate/one.txt".into(),
+            blob: b"first separate sidecar".to_vec(),
+            mime_type: Some("text/plain".into()),
+        },
+        BatchFileInput {
+            path: "separate/two.txt".into(),
+            blob: b"second separate sidecar".to_vec(),
+            mime_type: Some("text/plain".into()),
+        },
+    ];
+    let signed = MajikSignature::sign_batch_detached(
+        &files,
+        &key,
+        Some(&BatchSignOptions { mode: Some(BatchSignMode::Separate), ..Default::default() }),
+    )
+    .unwrap();
+    let BatchSignResult::Separate { signatures, failures } = signed else {
+        panic!("expected one detached MJKSIG sidecar per input file");
+    };
+    assert!(failures.is_empty());
+    assert_eq!(signatures.len(), files.len());
+
+    for (signature, file) in signatures.iter().zip(files.iter()) {
+        assert_eq!(signature.path, file.path);
+        assert!(MajikSignatureEnvelope::is_mjksig(&signature.blob));
+        let verified =
+            MajikSignature::verify_file_detached(&file.blob, signature.blob.clone(), &public_keys, None).unwrap();
+        assert_eq!(verified.len(), 1);
+        assert!(verified[0].valid, "{:?}", verified[0].reason);
+    }
 }
 
 /// Emits Rust-produced files for the TypeScript verifier (interop/verify_rust_files.mjs).
