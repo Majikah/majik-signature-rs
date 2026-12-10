@@ -457,15 +457,18 @@ fn signature_valid_until_is_inclusive_and_expires_after_the_boundary() {
     let exact: jiff::Timestamp = valid_until.parse().unwrap();
     let after: jiff::Timestamp = "2030-01-01T00:00:00.001Z".parse().unwrap();
 
-    let before_result = record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(before)).unwrap();
+    let before_result =
+        record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(before)).unwrap();
     assert!(before_result.valid);
     assert_eq!(before_result.expired, Some(false));
 
-    let exact_result = record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(exact)).unwrap();
+    let exact_result =
+        record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(exact)).unwrap();
     assert!(exact_result.valid, "validUntil is inclusive at its exact timestamp");
     assert_eq!(exact_result.expired, Some(false));
 
-    let after_result = record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(after)).unwrap();
+    let after_result =
+        record.verify(b"V2 validUntil inclusive-boundary fixture", &trusted, Some(after)).unwrap();
     assert!(!after_result.valid);
     assert_eq!(after_result.expired, Some(true));
     assert!(after_result.reason.as_deref().is_some_and(|reason| reason.contains(valid_until)));
