@@ -2,7 +2,7 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `d0165edb5f892575db15837e2071110da4bdc995` passed every required job in [CI run #618](https://github.com/Majikah/majik-signature-rs/actions/runs/48501360983): Rust formatting, Clippy, all workspace tests, docs, Windows path containment, TypeScript → Rust artifact verification, and Rust → TypeScript artifact verification. The run includes the new handler, TSA-payload, V2 record-validation, policy, and CLI map-result matrices alongside earlier parity coverage. PR #17 remains Draft.
+**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `6caf33e4f6c7d68137099be8db8c81a43c595c92` passed all required jobs in [CI run #624](https://github.com/Majikah/majik-signature-rs/actions/runs/48502751911): Rust formatting, Clippy, all workspace tests, docs, Windows path containment, TypeScript → Rust artifact verification, and Rust → TypeScript artifact verification. This includes subprocess interruption during staged output plus expanded JPEG, WAV, MP3, MP4, FLAC, and Matroska handler cases alongside the V2/CLI matrices. PR #17 remains Draft.
 
 
 ## Scope and compatibility baseline
@@ -57,7 +57,7 @@ The Rust interface is synchronous and reader-based (`Read`); it does not imitate
 - [x] Pin the TypeScript CLI source used by CI rather than testing against floating `main`.
 - [x] Run bidirectional CLI interoperability: TypeScript-generated V2 artifacts are verified by Rust, and Rust-generated V2 artifacts are verified by TypeScript.
 
-The remaining CLI result-schema gaps are now limited to command/mode families not yet asserted end-to-end; map creation, map co-signing, detached-folder batch, and missing/unexpected map-file results have dedicated assertions. Process-kill interruption injection and remaining command-specific diagnostics remain open below.
+The remaining CLI result-schema gaps are limited to command/mode families not yet asserted end-to-end. Map creation, map co-signing, detached-folder batch, missing/unexpected map-file results, and abrupt child termination during output staging now have dedicated assertions; remaining command-specific diagnostics and extra platform-specific race cases stay open below.
 
 ### Signature algorithms and cryptographic compatibility
 
@@ -131,17 +131,19 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [x] Add CLI subprocess coverage for selected algorithm/hash, repeated hybrid algorithm flags, allowlisted MJKSMAP creation/co-signing, ZIP bundle entries, `can-sign`, structured batch failures, and continue-on-error partial success.
 - [x] Cover usage rejections for missing signing keys, invalid bundle use, conflicting map/co-sign and detached/co-sign modes, allowlist-plus-co-sign, strict/order, V1 hash selection, and incompatible TSA mode.
 - [x] Assert JSON result fields for map creation, map co-signing, detached-folder continue-on-error, and verification with missing/unexpected MJKSMAP paths.
-- [ ] Complete remaining per-command parser/flag and diagnostic comparisons, process-kill interruption injection, and platform-specific filesystem race tests. Same-directory staging, sync-before-persist, no-clobber race, and replacement failure behavior are already tested.
+- [x] Kill a child process after a partial write reaches the same-directory staging file and assert that the published destination remains byte-for-byte unchanged.
+- [ ] Complete remaining per-command parser/flag and diagnostic comparisons and broader platform-specific filesystem race/symlink tests. Same-directory staging, sync-before-persist, no-clobber race, and replacement failure behavior are already tested.
 - [x] Assert stable JSON result fields for the currently exercised `can-sign`, `sign`, `verify`, `inspect`, and `seal` command paths, including operation-failure exit 1 versus usage-error exit 2 behavior.
 - [ ] Complete JSON result schemas and stable result/error fields for every remaining command, mode, and failure family; map, cosign-map, detached-folder, and map missing/unexpected-path cases are now explicitly covered.
 - [ ] Compare TypeScript and Rust validation diagnostics and exit codes for every command/option family, not only the currently covered usage regressions.
 - [x] Test same-directory staged output, sync-before-persist, no-clobber and overwrite behavior, exactly-one-winner behavior for twelve concurrent no-overwrite writers, and preservation of an existing directory when atomic replacement fails.
 - [x] On Unix, test direct symlink input rejection and folder-walk skipping of symlinked files/directories; these are explicit no-follow boundaries, not a claim of a filesystem sandbox.
-- [ ] Add process-interruption injection and broader platform-specific output/rename/symlink race tests; document residual race boundaries rather than claiming a filesystem sandbox.
+- [x] Add process-interruption testing at the output-staging boundary; abrupt child termination leaves the published destination unchanged.
+- [ ] Add broader platform-specific output/rename/symlink race tests; document residual race boundaries rather than claiming a filesystem sandbox.
 
 ### 4. Embedded format handlers and archive hardening
 
-- [x] Add `tests/handler_matrix.rs` coverage for every built-in handler's declared MIME claims, PDF malformed/trailing signature trailers, PNG truncated-chunk safety and metadata replacement, OOXML package sniffing, and all three ODF MIME families with embed/extract/strip round trips.
+- [x] Add `tests/handler_matrix.rs` coverage for every built-in handler's declared MIME claims; PDF malformed/trailing signature trailers; PNG truncated-chunk safety and metadata replacement; OOXML package sniffing; all three ODF MIME families; and JPEG APP15, WAV INFO/ISIG, MP3 ID3/TXXX, MP4 box, FLAC metadata, and Matroska trailer round-trip/mutation cases.
 - [ ] Complete the remaining per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: full verification, unsupported MIME variants, all malformed input boundaries, canonicalization, and legacy append behavior.
 - [x] Add Office ZIP adversarial fixtures for unsupported compression, CRC mismatch, local/central declared-size disagreement, reused local-header offsets/overlapping records, a high-ratio DEFLATE expansion bomb, and traversal-named members that remain inert virtual entries during in-memory processing.
 - [x] Add text-handler byte-fidelity tests for BOM and invalid UTF-8, U+FFFD distinction, source marker planting, exact LF/CRLF and EOF behavior, diagnostics, noncanonical Base64, and a deterministic arbitrary-byte corpus.
@@ -182,7 +184,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Latest complete validation:** Code/test head `d0165edb5f892575db15837e2071110da4bdc995` passed all three required jobs in [CI run #618](https://github.com/Majikah/majik-signature-rs/actions/runs/48501360983): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. This run includes the new handler, TSA, V2 record-validation, policy, and CLI map-result matrices. Revalidate after any subsequent PR change.
+**Latest complete validation:** Code/test head `6caf33e4f6c7d68137099be8db8c81a43c595c92` passed all three required jobs in [CI run #624](https://github.com/Majikah/majik-signature-rs/actions/runs/48502751911): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. The test run includes the child-process interruption regression and expanded media-handler matrix. Revalidate after any subsequent PR change.
 
 Required workflow commands:
 
