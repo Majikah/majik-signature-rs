@@ -45,7 +45,7 @@ macro_rules! ml_dsa_sign {
         let key = $module::PrivateKey::try_from_bytes(*secret).map_err(|error| {
             MajikSignatureError::key(format!("Invalid {} secret key: {error}", $algorithm))
         })?;
-        key.try_sign($message, &[])
+        key.try_sign($message, context)
             .map(|signature| signature.to_vec())
             .map_err(|error| MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm)))
     }};
@@ -71,7 +71,7 @@ macro_rules! ml_dsa_verify {
         let parsed: [u8; $signature_len] = $signature.try_into().map_err(|_| {
             MajikSignatureError::verification(format!("Invalid {} signature length", $algorithm))
         })?;
-        Ok(key.verify($message, &parsed, &[]))
+        Ok(key.verify($message, &parsed, context))
     }};
 }
 
@@ -83,7 +83,7 @@ macro_rules! slh_dsa_sign {
         let key = $module::PrivateKey::try_from_bytes(*secret).map_err(|error| {
             MajikSignatureError::key(format!("Invalid {} secret key: {error}", $algorithm))
         })?;
-        key.try_sign($message, &[], true)
+        key.try_sign($message, context, true)
             .map(|signature| signature.to_vec())
             .map_err(|error| MajikSignatureError::new(format!("{} signing failed: {error}", $algorithm)))
     }};
@@ -111,6 +111,24 @@ macro_rules! slh_dsa_verify {
         })?;
         Ok(key.verify($message, &parsed, &[]))
     }};
+}
+
+/// Validate an optional FIPS 204/205 signature context.
+fn validate_signature_context(algorithm: &str, context: &[u8]) -> R<()> {
+    if context.len() > 255 {
+        return Err(MajikSignatureError::validation(
+            "Signature context cannot exceed 255 bytes",
+            Some("context"),
+        ));
+    }
+    let supports_context = algorithm.starts_with("pq:ml-dsa-") || algorithm.starts_with("pq:slh-dsa-");
+    if !context.is_empty() && !supports_context {
+        return Err(MajikSignatureError::validation(
+            "Signature contexts are supported only by ML-DSA and SLH-DSA",
+            Some("context"),
+        ));
+    }
+    Ok(())
 }
 
 /// Sign with the exact Falcon Round 3 padded encoding expected by Noble's padded variants.
@@ -198,7 +216,21 @@ pub struct MajikSignatureHandler;
 impl MajikSignatureHandler {
     /// Sign canonical message bytes using the selected registered algorithm.
     pub fn sign(algorithm: &str, message: &[u8], private_key: &[u8]) -> R<Vec<u8>> {
+        Self::sign_with_context(algorithm, message, private_key, &[])
+    }
+
+    /// Sign message bytes with an explicit FIPS 204/205 context string.
+    ///
+    /// Contexts are encoded as bytes and are never implicitly UTF-8 normalized.
+    /// Existing callers use `Self::sign`, which supplies the empty context.
+    pub fn sign_with_context(
+        algorithm: &str,
+        message: &[u8],
+        private_key: &[u8],
+        context: &[u8],
+    ) -> R<Vec<u8>> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
+        validate_signature_context(algorithm, context)?;
         if private_key.len() != info.private_key_bytes {
             return Err(MajikSignatureError::key(format!(
                 "Private key for {algorithm} must contain exactly {} bytes",
@@ -227,7 +259,7 @@ impl MajikSignatureHandler {
                 let key = ml_dsa_87::PrivateKey::try_from_bytes(*secret).map_err(|error| {
                     MajikSignatureError::key(format!("Invalid ML-DSA-87 secret key: {error}"))
                 })?;
-                key.try_sign(message, &[])
+                key.try_sign(message, context)
                     .map(|signature| signature.to_vec())
                     .map_err(|error| MajikSignatureError::new(format!("ML-DSA-87 signing failed: {error}")))
             }
@@ -309,7 +341,21 @@ impl MajikSignatureHandler {
 
     /// Verify canonical message bytes using the selected registered algorithm.
     pub fn verify(algorithm: &str, message: &[u8], signature: &[u8], public_key: &[u8]) -> R<bool> {
+        Self::verify_with_context(algorithm, message, signature, public_key, &[])
+    }
+
+    /// Verify message bytes with an explicit FIPS 204/205 context string.
+    ///
+    /// Existing callers use `Self::verify`, which supplies the empty context.
+    pub fn verify_with_context(
+        algorithm: &str,
+        message: &[u8],
+        signature: &[u8],
+        public_key: &[u8],
+        context: &[u8],
+    ) -> R<bool> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
+        validate_signature_context(algorithm, context)?;
         if public_key.len() != info.public_key_bytes || signature.len() != info.signature_bytes {
             return Ok(false);
         }
@@ -361,7 +407,7 @@ impl MajikSignatureHandler {
                 let sig: [u8; ML_DSA_87_SIGNATURE_LEN] = signature
                     .try_into()
                     .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-87 signature length"))?;
-                Ok(key.verify(message, &sig, &[]))
+                Ok(key.verify(message, &sig, context))
             }
             "pq:slh-dsa-sha2-128s" => {
                 slh_dsa_verify!(
