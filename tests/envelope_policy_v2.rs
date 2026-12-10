@@ -95,7 +95,12 @@ fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subs
     );
     assert!(envelope.verify_policy_integrity().valid);
 
-    let issuer_policy_hash_json = envelope.to_json().signatures[0].policy_hash.clone().unwrap();
+    let issuer_policy_hash_json = json
+        .signatures
+        .iter()
+        .find(|entry| entry.signer_id == issuer_trust.signer_id)
+        .and_then(|entry| entry.policy_hash.clone())
+        .unwrap();
     let issuer_policy_hash = majik_signature::MajikHash::from_json(&issuer_policy_hash_json).unwrap();
     let participant_with_policy_hash = MajikSignatureRecordV2::sign(
         content,
