@@ -7,7 +7,8 @@ use base64::Engine as _;
 use common::new_key;
 use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
-use majik_signature::protocol::v2::types::{MajikTimestampV2, SignTsaOptionsV2, TsaIdentityV2};
+use majik_signature::protocol::v2::types::{ExpectedSignerV2, MajikTimestampV2, SignTsaOptionsV2, TsaIdentityV2};
+use majik_signature::{MajikSignatureEmbedV2, DEFAULT_SIGNATURE_ALGORITHMS};
 
 const FIXED_NONCE: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
@@ -129,4 +130,64 @@ fn v2_tsa_identity_mismatch_is_a_verification_failure_not_a_shape_acceptance() {
     let result = parsed.verify_tsa(None).unwrap();
     assert!(!result.valid);
     assert!(result.reason.as_deref().is_some_and(|reason| reason.contains("fingerprint")));
+}
+
+
+#[test]
+fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
+    let subject_key = new_key("tsa-serialization-subject");
+    let tsa_key = new_key("tsa-serialization-authority");
+    let subject = MajikSignatureRecordV2::sign(
+        b"TSA trust serialization must not change the authority identity",
+        &subject_key,
+        None,
+    )
+    .unwrap();
+    let request = subject.build_tsa_request_payload(Some(TsaDigestScope::Signature), None).unwrap();
+    let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+    let trusted_authority =
+        MajikSignatureEmbedV2::expected_signer_from_key(&tsa_key, &algorithms).unwrap();
+
+    let trust_bytes = serde_json::to_vec(&trusted_authority).unwrap();
+    let restored_trust: ExpectedSignerV2 = serde_json::from_slice(&trust_bytes).unwrap();
+    assert_eq!(restored_trust, trusted_authority);
+
+    let identity = TsaIdentityV2 {
+        id: "tsa.serialization.test".into(),
+        signer_fingerprint: tsa_key.fingerprint().to_string(),
+    };
+    let token = MajikSignatureRecordV2::sign_tsa(
+        &request,
+        &tsa_key,
+        identity,
+        Some(&SignTsaOptionsV2 {
+            timestamp: Some("2026-12-10T00:00:00.000Z".into()),
+            nonce: Some(FIXED_NONCE.into()),
+            id: Some("tsa-serialization-token".into()),
+            ..SignTsaOptionsV2::default()
+        }),
+    )
+    .unwrap();
+    let token_bytes = serde_json::to_vec(&token).unwrap();
+    let restored_token: MajikTimestampV2 = serde_json::from_slice(&token_bytes).unwrap();
+    assert_eq!(restored_token, token);
+
+    let attested = subject.with_tsa(restored_token, Some(&restored_trust)).unwrap();
+    let json_roundtrip = MajikSignatureRecordV2::from_json(attested.to_json()).unwrap();
+    let cbor_roundtrip = MajikSignatureRecordV2::from_cbor(&attested.to_cbor().unwrap()).unwrap();
+
+    for record in [&attested, &json_roundtrip, &cbor_roundtrip] {
+        let result = record.verify_tsa(Some(&restored_trust)).unwrap();
+        assert!(result.valid, "{:?}", result.reason);
+        assert!(result.trusted, "{:?}", result.reason);
+        assert_eq!(result.tsa_id.as_deref(), Some("tsa.serialization.test"));
+        assert_eq!(result.signer_id.as_deref(), Some(tsa_key.fingerprint().as_str()));
+    }
+
+    let mut untrusted_record = cbor_roundtrip;
+    let wrong_authority = new_key("tsa-serialization-wrong-authority");
+    let wrong_trust =
+        MajikSignatureEmbedV2::expected_signer_from_key(&wrong_authority, &algorithms).unwrap();
+    let rejected = untrusted_record.verify_tsa(Some(&wrong_trust)).unwrap();
+    assert!(!rejected.trusted);
 }
