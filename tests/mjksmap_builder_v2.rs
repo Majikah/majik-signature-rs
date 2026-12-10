@@ -14,7 +14,7 @@ use majik_signature::{
     create_majik_signature_map_v2, HashAlgorithmId, SignOptionsV2,
 };
 
-struct FragmentedReader<'a> {
+struct ErrorAfterPrefixReader {\n    emitted: bool,\n}\n\nimpl Read for ErrorAfterPrefixReader {\n    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {\n        if !self.emitted {\n            self.emitted = true;\n            let bytes = b\"partial reader bytes\";\n            let count = bytes.len().min(output.len());\n            output[..count].copy_from_slice(&bytes[..count]);\n            return Ok(count);\n        }\n        Err(io::Error::new(io::ErrorKind::Interrupted, \"simulated interrupted source\"))\n    }\n}\n\nstruct FragmentedReader<'a> {
     content: &'a [u8],
     offset: usize,
     fragments: &'a [usize],
@@ -170,4 +170,39 @@ fn reader_entry_builder_enforces_expected_length_maximum_and_cancellation() {
         Some(&mut cancelled_options),
     )
     .is_err());
+}
+
+
+#[test]
+fn reader_builder_propagates_source_errors_and_rejects_short_declared_lengths() {
+    let content = b"partial reader bytes";
+    let envelope = envelope_for(content, "mjksmap-reader-error", HashAlgorithmId::Sha256);
+    let mut failing_reader = ErrorAfterPrefixReader { emitted: false };
+    let error = create_majik_signature_map_entry_v2_from_reader(
+        "docs/interrupted.bin",
+        &mut failing_reader,
+        &envelope,
+        Some("application/octet-stream"),
+        None,
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("simulated interrupted source")
+            || error.to_string().to_lowercase().contains("interrupted"),
+        "reader failure should be preserved in the returned error: {error}"
+    );
+
+    let mut short_reader = io::Cursor::new(content);
+    let mut expected_more = StreamingHashOptions {
+        total_bytes: Some(content.len() as u64 + 1),
+        ..StreamingHashOptions::default()
+    };
+    let short = create_majik_signature_map_entry_v2_from_reader(
+        "docs/short.bin",
+        &mut short_reader,
+        &envelope,
+        Some("application/octet-stream"),
+        Some(&mut expected_more),
+    );
+    assert!(short.is_err(), "reader EOF before declared total length must fail closed");
 }
