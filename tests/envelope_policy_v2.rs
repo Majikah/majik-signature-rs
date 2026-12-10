@@ -211,7 +211,6 @@ fn issuer_policy_rejects_an_algorithm_outside_the_committed_allowlist() {
     assert!(error.to_string().contains("algorithm"), "unexpected policy algorithm diagnostic: {error}");
 }
 
-
 #[test]
 fn legacy_v2_policy_v0_append_matrix_requires_allowlist_hash_and_forbids_policy_hash() {
     let issuer = new_key("policy-v0-append-issuer");
@@ -251,7 +250,10 @@ fn legacy_v2_policy_v0_append_matrix_requires_allowlist_hash_and_forbids_policy_
         &participant,
         Some(&SignOptionsV2 {
             algorithms: Some(selected.clone()),
-            policy_hash: Some(majik_signature::MajikHash::digest(b"not a V0 commitment", HashAlgorithmId::Sha256)),
+            policy_hash: Some(majik_signature::MajikHash::digest(
+                b"not a V0 commitment",
+                HashAlgorithmId::Sha256,
+            )),
             ..SignOptionsV2::default()
         }),
     )
@@ -259,8 +261,12 @@ fn legacy_v2_policy_v0_append_matrix_requires_allowlist_hash_and_forbids_policy_
     let error = signed.with_signature(&invalid_participant).unwrap_err();
     assert!(error.to_string().contains("Legacy V2 allowlist signatures must not include policyHash"));
 
-    let valid_participant =
-        MajikSignatureRecordV2::sign(content, &participant, Some(&SignOptionsV2 { algorithms: Some(selected), ..SignOptionsV2::default() })).unwrap();
+    let valid_participant = MajikSignatureRecordV2::sign(
+        content,
+        &participant,
+        Some(&SignOptionsV2 { algorithms: Some(selected), ..SignOptionsV2::default() }),
+    )
+    .unwrap();
     let completed = signed.with_signature(&valid_participant).unwrap();
     assert_eq!(completed.signatures().len(), 2);
     assert!(completed.verify_policy_integrity().valid);
