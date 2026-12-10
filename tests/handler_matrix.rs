@@ -486,7 +486,6 @@ fn office_zip_legacy_trailing_bytes_are_handled_without_losing_package_entries()
     }
 }
 
-
 #[test]
 fn png_legacy_post_iend_chunk_is_preserved_and_canonicalized() {
     let handler = PngHandler;
@@ -505,10 +504,7 @@ fn png_legacy_post_iend_chunk_is_preserved_and_canonicalized() {
     let mut expected = original;
     expected.extend_from_slice(&chunk);
     assert_eq!(handler.strip(&appended).unwrap(), expected);
-    assert_eq!(
-        assert_canonical(&handler, &appended, ENVELOPE),
-        CanonicalResult::Ok { original: expected }
-    );
+    assert_eq!(assert_canonical(&handler, &appended, ENVELOPE), CanonicalResult::Ok { original: expected });
 }
 
 #[test]
