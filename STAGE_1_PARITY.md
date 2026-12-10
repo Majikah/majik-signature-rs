@@ -2,7 +2,7 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `6caf33e4f6c7d68137099be8db8c81a43c595c92` passed all required jobs in [CI run #624](https://github.com/Majikah/majik-signature-rs/actions/runs/48502751911): Rust formatting, Clippy, all workspace tests, docs, Windows path containment, TypeScript → Rust artifact verification, and Rust → TypeScript artifact verification. This includes subprocess interruption during staged output plus expanded JPEG, WAV, MP3, MP4, FLAC, and Matroska handler cases alongside the V2/CLI matrices. PR #17 remains Draft.
+**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `83f0c8321eea5a8bc442f83233f67fba31b0bdb2` passed all required jobs in [CI run #697](https://github.com/Majikah/majik-signature-rs/actions/runs/48523835009): formatting, strict Clippy, all workspace tests, docs, Windows path containment, and both TypeScript 2.0.1 ↔ Rust V2 CLI interoperability directions. This run includes the V2 trusted-key sign/verify/tamper matrix across the built-in embedded handlers and representative FIPS 204/205 ACVP context verification. A follow-up assertion requiring rejection under a mismatched FIPS context was added in commit `bdbfa5a` after run #697 and must be included in the next final-head CI pass. PR #17 remains Draft.
 
 
 ## Scope and compatibility baseline
@@ -67,6 +67,8 @@ The remaining CLI result-schema gaps are limited to command/mode families not ye
 - [x] Verify Rust validates Noble-generated Falcon signatures and Noble validates Rust-generated signatures using the same TypeScript-generated private/public key bytes.
 - [x] Self-verify every Rust-generated Falcon signature before returning it; zeroize temporary secret buffers and retain the Ed25519 + ML-DSA-87 default profile.
 - [x] Align registry behavior with TypeScript: canonical ordering, 18 registered algorithms, 32-item selection limit, and 64-character algorithm identifier limit.
+- [x] Expose explicit byte-context signing and verification for ML-DSA and SLH-DSA, enforce the FIPS 204/205 255-byte context limit, and reject nonempty contexts for other signature algorithms.
+- [x] Verify representative independent NIST ACVP pure-mode positive vectors for ML-DSA-44 and SLH-DSA-SHA2-128s using their explicit context bytes; negative wrong-context rejection was added after the latest green run and is awaiting revalidation.
 
 The Rust Majik Key port can consume TypeScript-created Falcon key bytes, but does not claim mnemonic/seed-based Falcon key-generation parity. FN-DSA remains a distinct, unregistered algorithm family.
 
@@ -79,6 +81,12 @@ The Rust Majik Key port can consume TypeScript-created Falcon key bytes, but doe
 - [x] Add Office integration tests for canonical round trips, rejecting generic ZIPs, duplicate package names, oversized entries, and trailing bytes.
 
 The remaining Office/text format matrices and additional adversarial fixtures are listed below. The earlier ZIP fixture-literal issue is resolved; there is no pending fixture correction from that failure.
+
+### V2 embedded-handler integration
+
+- [x] Add `tests/handler_signature_matrix.rs`: V2 embedded sign, caller-pinned trusted-key verification, and content-tamper rejection across text, PDF, PNG, JPEG, WAV, MP3, MP4, FLAC, Matroska, OOXML (DOCX/XLSX/PPTX), and ODF (ODT/ODS/ODP). This passed in CI run #697.
+
+The remaining unsupported-MIME, malformed-payload, canonicalization, and legacy-append combinations remain listed in the acceptance checklist.
 
 ### V2 policy, SignRoom, MJKSMAP, migration, and inspection
 
@@ -110,7 +118,8 @@ Do not mark Stage 1 complete just because the current CI is green. The following
 - [x] Verify the Ed25519 primitive against the RFC 8032 empty-message known-answer vector and reject tampered messages and signatures.
 - [x] Generate deterministic-seed TypeScript fixtures for ML-DSA-44/65/87 and all twelve SLH-DSA SHA2/SHAKE parameter sets from the pinned 2.0.1 source; Rust verifies each TypeScript signature and signs/self-verifies each matching fixture.
 - [x] Verify Rust-generated ML-DSA-44/65/87 and all twelve SLH-DSA signatures with Noble in the reverse interoperability job.
-- [ ] Add independent FIPS 204/205 ACVP or other published known-answer vectors; seeded cross-SDK fixtures are interoperability vectors and must not be described as standards KATs.
+- [x] Add representative independent NIST ACVP FIPS 204/205 pure-mode positive vectors (ML-DSA-44 and SLH-DSA-SHA2-128s) in `tests/fips_acvp.rs`; keep these distinct from seeded cross-SDK interoperability fixtures.
+- [ ] Expand independent ACVP coverage across the other parameter sets, keyGen/sigGen cases, and negative-vector families.
 - [ ] Complete broader cross-version and unsupported-algorithm wire vectors.
 
 Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the separate Round 3 API and the padded encoding confirmed against Noble. FN-DSA is not a fallback and remains unregistered.
@@ -144,7 +153,8 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 ### 4. Embedded format handlers and archive hardening
 
 - [x] Add `tests/handler_matrix.rs` coverage for every built-in handler's declared MIME claims; PDF malformed/trailing signature trailers; PNG truncated-chunk safety and metadata replacement; OOXML package sniffing; all three ODF MIME families; and JPEG APP15, WAV INFO/ISIG, MP3 ID3/TXXX, MP4 box, FLAC metadata, and Matroska trailer round-trip/mutation cases.
-- [ ] Complete the remaining per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: full verification, unsupported MIME variants, all malformed input boundaries, canonicalization, and legacy append behavior.
+- [x] Add V2 trusted-key sign/verify/tamper round trips for all built-in handler families in `tests/handler_signature_matrix.rs` (validated in CI run #697).
+- [ ] Complete the remaining per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: unsupported MIME variants, all malformed input boundaries, canonicalization, and legacy append behavior.
 - [x] Add Office ZIP adversarial fixtures for unsupported compression, CRC mismatch, local/central declared-size disagreement, reused local-header offsets/overlapping records, a high-ratio DEFLATE expansion bomb, and traversal-named members that remain inert virtual entries during in-memory processing.
 - [x] Add text-handler byte-fidelity tests for BOM and invalid UTF-8, U+FFFD distinction, source marker planting, exact LF/CRLF and EOF behavior, diagnostics, noncanonical Base64, and a deterministic arbitrary-byte corpus.
 - [x] Port the currently asserted ECMAScript trim code-point cases for MJKSMAP paths and SignRoom session/challenge identifiers.
@@ -184,7 +194,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Latest complete validation:** Code/test head `6caf33e4f6c7d68137099be8db8c81a43c595c92` passed all three required jobs in [CI run #624](https://github.com/Majikah/majik-signature-rs/actions/runs/48502751911): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. The test run includes the child-process interruption regression and expanded media-handler matrix. Revalidate after any subsequent PR change.
+**Latest fully green code/test validation:** Head `83f0c8321eea5a8bc442f83233f67fba31b0bdb2` passed all three required jobs in [CI run #697](https://github.com/Majikah/majik-signature-rs/actions/runs/48523835009): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. This run validates the V2 trusted-handler matrix and representative FIPS ACVP positive vectors. Commit `bdbfa5a` adds an additional wrong-context rejection assertion after that run; revalidate the current PR tip before review or merge.
 
 Required workflow commands:
 
