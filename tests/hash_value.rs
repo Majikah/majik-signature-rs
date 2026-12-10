@@ -59,21 +59,11 @@ fn hash_base64_is_an_explicit_canonical_compatibility_representation() {
 
     assert_eq!(json_base64.alg, original.alg().as_str());
     assert_eq!(json_base64.hash, original.to_base64());
-    assert_eq!(
-        MajikHash::from_base64(&json_base64.hash, HashAlgorithmId::Sha256).unwrap(),
-        original
-    );
-    assert_eq!(
-        MajikHash::from_legacy_base64(&json_base64.hash, HashAlgorithmId::Sha256).unwrap(),
-        original
-    );
+    assert_eq!(MajikHash::from_base64(&json_base64.hash, HashAlgorithmId::Sha256).unwrap(), original);
+    assert_eq!(MajikHash::from_legacy_base64(&json_base64.hash, HashAlgorithmId::Sha256).unwrap(), original);
 
     assert!(MajikHash::from_base64("not base64", HashAlgorithmId::Sha256).is_err());
-    assert!(MajikHash::from_base64(
-        &(json_base64.hash.clone() + "="),
-        HashAlgorithmId::Sha256
-    )
-    .is_err());
+    assert!(MajikHash::from_base64(&(json_base64.hash.clone() + "="), HashAlgorithmId::Sha256).is_err());
 }
 
 #[test]
@@ -81,10 +71,7 @@ fn hash_legacy_hex_accepts_uppercase_and_an_explicit_zero_x_prefix() {
     let original = MajikHash::digest(b"legacy", HashAlgorithmId::Sha256);
     let legacy = format!("0x{}", original.to_hex().to_uppercase());
 
-    assert_eq!(
-        MajikHash::from_legacy_hex(&legacy, HashAlgorithmId::Sha256).unwrap(),
-        original
-    );
+    assert_eq!(MajikHash::from_legacy_hex(&legacy, HashAlgorithmId::Sha256).unwrap(), original);
     assert_eq!(
         MajikHash::from_hex(&original.to_hex().to_uppercase(), HashAlgorithmId::Sha256).unwrap(),
         original
@@ -105,10 +92,7 @@ fn hash_json_requires_a_registered_algorithm_and_canonical_lowercase_hex() {
     assert!(MajikHash::from_json(&non_namespaced).is_err());
     assert!(HashValidator::get_handler("hash:unknown").is_err());
 
-    let malformed_cbor = MajikHashCBOR {
-        alg: HashAlgorithmId::Sha256.as_str().into(),
-        hash: vec![0; 31],
-    };
+    let malformed_cbor = MajikHashCBOR { alg: HashAlgorithmId::Sha256.as_str().into(), hash: vec![0; 31] };
     assert!(MajikHash::from_cbor(&malformed_cbor).is_err());
 }
 
@@ -119,10 +103,7 @@ fn hash_bytes_are_defensive_copies_and_algorithm_identity_is_part_of_equality() 
     exposed.fill(0);
 
     assert_eq!(original, MajikHash::digest(b"immutable", HashAlgorithmId::Sha256));
-    assert_ne!(
-        original,
-        MajikHash::digest(b"immutable", HashAlgorithmId::Sha3_256)
-    );
+    assert_ne!(original, MajikHash::digest(b"immutable", HashAlgorithmId::Sha3_256));
 }
 
 #[test]
