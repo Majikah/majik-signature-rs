@@ -1143,6 +1143,14 @@ fn v2_cli_detached_verify_fails_closed_for_missing_and_malformed_sidecars() {
     assert!(stdout.is_empty(), "malformed sidecar errors must not be reported as valid verification");
     assert!(!stderr.trim().is_empty());
 
+    // An existing directory is not a readable sidecar file. This exercises an
+    // I/O failure distinct from a missing path and malformed container bytes.
+    let (code, stdout, stderr) =
+        mjksig(&["verify", input_path, "--v2", "--detached", dir.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 1, "directory sidecar must fail as an I/O error: {stdout} {stderr}");
+    assert!(stdout.is_empty(), "sidecar I/O failures must not emit a verification result");
+    assert!(!stderr.trim().is_empty());
+
     // A valid sidecar remains accepted to ensure the negative cases are not
     // merely caused by this input file lacking a signed detached envelope.
     let (code, stdout, stderr) = mjksig(&["sign", input_path, "-k", &key, "--v2", "--detached", "--json"]);
