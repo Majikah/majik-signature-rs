@@ -520,7 +520,9 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     assert_eq!(code, 1, "operation errors must remain verification failures: {stdout} {stderr}");
     assert!(stdout.is_empty(), "TypeScript CLI operation errors do not emit JSON: {stdout}");
     assert!(
-        stderr.contains("missing-key.json") || stderr.contains("No such file") || stderr.contains("not found"),
+        stderr.contains("missing-key.json")
+            || stderr.contains("No such file")
+            || stderr.contains("not found"),
         "operation errors must be reported through the CLI failure channel: {stderr}"
     );
 
