@@ -340,7 +340,11 @@ fn v2_cli_allowlisted_map_bundle_and_cosigning_workflow() {
     assert_eq!(code, 0, "allowlisted map creation failed: {stdout} {stderr}");
 
     let created: serde_json::Value = serde_json::from_str(&stdout).expect("map creation JSON");
+    assert_eq!(created["command"].as_str(), Some("sign"));
+    assert_eq!(created["ok"].as_bool(), Some(true));
+    assert_eq!(created["schemaVersion"].as_u64(), Some(2));
     assert_eq!(created["mode"].as_str(), Some("map"));
+    assert!(created["failures"].as_array().is_some_and(|failures| failures.is_empty()));
     assert_eq!(created["entries"].as_u64(), Some(2));
     let bundle_path = created["bundle"].as_str().expect("bundle path");
     assert!(Path::new(bundle_path).exists(), "bundle was not created: {bundle_path}");
@@ -374,7 +378,11 @@ fn v2_cli_allowlisted_map_bundle_and_cosigning_workflow() {
     ]);
     assert_eq!(code, 0, "allowlisted map cosigning failed: {stdout} {stderr}");
     let cosigned: serde_json::Value = serde_json::from_str(&stdout).expect("cosign JSON output");
+    assert_eq!(cosigned["command"].as_str(), Some("sign"));
+    assert_eq!(cosigned["ok"].as_bool(), Some(true));
+    assert_eq!(cosigned["schemaVersion"].as_u64(), Some(2));
     assert_eq!(cosigned["mode"].as_str(), Some("cosign-map"));
+    assert!(cosigned["failures"].as_array().is_some_and(|failures| failures.is_empty()));
     assert_eq!(cosigned["updatedEntries"].as_u64(), Some(2));
 
     let manifest = MajikSignatureMapV2::from_mjksmap(&std::fs::read(&map_path).unwrap()).unwrap();
@@ -390,7 +398,13 @@ fn v2_cli_allowlisted_map_bundle_and_cosigning_workflow() {
     let (code, stdout, stderr) = mjksig(&["verify", docs_path, "--v2", "--map", map_arg, "--json"]);
     assert_eq!(code, 0, "verification of the cosigned map failed: {stdout} {stderr}");
     let verified: serde_json::Value = serde_json::from_str(&stdout).expect("map verification JSON");
+    assert_eq!(verified["command"].as_str(), Some("verify"));
+    assert_eq!(verified["ok"].as_bool(), Some(true));
+    assert_eq!(verified["schemaVersion"].as_u64(), Some(2));
     assert_eq!(verified["verdict"].as_str(), Some("valid"));
+    assert_eq!(verified["valid"].as_bool(), Some(true));
+    assert_eq!(verified["entries"].as_u64(), Some(2));
+    assert!(verified["files"].as_array().is_some_and(|files| files.len() == 2));
 }
 
 #[test]
@@ -445,6 +459,10 @@ fn v2_detached_folder_continue_on_error_returns_structured_failures() {
     ]);
     assert_eq!(code, 1, "a batch with one failed file should exit 1: {stdout} {stderr}");
     let result: serde_json::Value = serde_json::from_str(&stdout).expect("batch result JSON");
+    assert_eq!(result["command"].as_str(), Some("sign"));
+    assert_eq!(result["schemaVersion"].as_u64(), Some(2));
+    assert_eq!(result["mode"].as_str(), Some("detached"));
+    assert_eq!(result["files"].as_u64(), Some(2));
     assert_eq!(result["ok"].as_bool(), Some(false));
     let failures = result["failures"].as_array().expect("structured failures array");
     assert_eq!(failures.len(), 1);
@@ -530,4 +548,53 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     assert_eq!(code, 2, "usage errors must retain exit code 2: {stdout} {stderr}");
     assert!(stdout.is_empty(), "usage errors do not emit a JSON operation result: {stdout}");
     assert!(stderr.contains("--strict requires --order"), "usage diagnostic changed: {stderr}");
+}
+
+
+#[test]
+fn v2_cli_map_verification_reports_unexpected_and_missing_files() {
+    let dir = tempdir("cli_map_missing_unexpected");
+    let key = write_key(&dir, "map-matrix-signer");
+    let docs = dir.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let first = docs.join("first.txt");
+    let removed = docs.join("removed.txt");
+    std::fs::write(&first, b"first mapped file").unwrap();
+    std::fs::write(&removed, b"file later removed from the folder").unwrap();
+
+    let map_path = dir.join("fixture.mjksmap");
+    let (code, stdout, stderr) = mjksig(&[
+        "sign", docs.to_str().unwrap(), "-k", &key, "--v2", "--map", "--output",
+        map_path.to_str().unwrap(), "--json",
+    ]);
+    assert_eq!(code, 0, "map creation failed: {stdout} {stderr}");
+    let created: serde_json::Value = serde_json::from_str(&stdout).expect("map JSON");
+    assert_eq!(created["mode"].as_str(), Some("map"));
+    assert_eq!(created["files"].as_u64(), Some(2));
+    assert_eq!(created["entries"].as_u64(), Some(2));
+    assert!(created["failures"].as_array().unwrap().is_empty());
+
+    std::fs::remove_file(&removed).unwrap();
+    std::fs::write(docs.join("unexpected.txt"), b"not present in the map").unwrap();
+
+    let (code, stdout, stderr) = mjksig(&[
+        "verify", docs.to_str().unwrap(), "--v2", "--map", map_path.to_str().unwrap(), "--json",
+    ]);
+    assert_eq!(code, 1, "missing and unexpected files must invalidate the map result: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).expect("map verification JSON");
+    assert_eq!(verified["command"].as_str(), Some("verify"));
+    assert_eq!(verified["schemaVersion"].as_u64(), Some(2));
+    assert_eq!(verified["verdict"].as_str(), Some("invalid"));
+    assert_eq!(verified["valid"].as_bool(), Some(false));
+    assert_eq!(verified["entries"].as_u64(), Some(2));
+    assert_eq!(verified["missing"], serde_json::json!(["removed.txt"]));
+
+    let files = verified["files"].as_array().expect("per-file map results");
+    let status_for = |path: &str| {
+        files.iter().find(|entry| entry["path"].as_str() == Some(path))
+            .and_then(|entry| entry["status"].as_str())
+    };
+    assert_eq!(status_for("first.txt"), Some("verified"));
+    assert_eq!(status_for("unexpected.txt"), Some("not_in_map"));
+    assert_eq!(status_for("removed.txt"), Some("not_in_map"));
 }
