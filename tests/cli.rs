@@ -92,13 +92,7 @@ fn cli_accepts_and_loads_a_real_majik_key_json_backup() {
 
     let input = dir.join("key-load.txt");
     std::fs::write(&input, b"CLI loads a valid exported Majik Key").unwrap();
-    let (code, stdout, stderr) = mjksig(&[
-        "can-sign",
-        input.to_str().unwrap(),
-        "--key",
-        &key_path,
-        "--json",
-    ]);
+    let (code, stdout, stderr) = mjksig(&["can-sign", input.to_str().unwrap(), "--key", &key_path, "--json"]);
     assert_eq!(code, 0, "valid JSON backup must load: {stdout} {stderr}");
     let result: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(result["permitted"], true);
