@@ -181,7 +181,7 @@ fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
         assert!(result.valid, "{:?}", result.reason);
         assert!(result.trusted, "{:?}", result.reason);
         assert_eq!(result.tsa_id.as_deref(), Some("tsa.serialization.test"));
-        assert_eq!(result.signer_id.as_deref(), Some(tsa_key.fingerprint().as_str()));
+        assert_eq!(result.signer_id.as_deref(), Some(tsa_key.fingerprint()));
     }
 
     let untrusted_record = cbor_roundtrip;
