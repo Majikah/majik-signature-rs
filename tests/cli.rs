@@ -1195,3 +1195,46 @@ fn v1_cli_map_verification_recognizes_a_uniquely_relocated_file_by_content_hash(
     let unchanged = files.iter().find(|item| item["path"] == "beta.txt").unwrap();
     assert_eq!(unchanged["status"], "verified");
 }
+
+#[test]
+fn v2_cli_rejects_malformed_legacy_and_v2_tsa_tokens_before_writing_sidecars() {
+    let dir = tempdir("cli_tsa_token_failures");
+    let key = write_key(&dir, "tsa-cli-signer");
+    let input = dir.join("tsa-input.txt");
+    let original = b"Malformed timestamp tokens must not produce a signed sidecar.";
+    std::fs::write(&input, original).unwrap();
+
+    let cases = [
+        ("invalid-v2.json", br#"{ "version": 2 }"#.as_slice(), "Invalid V2 TSA token"),
+        ("invalid-v1.json", br#"{ "version": 1 }"#.as_slice(), "Invalid legacy TSA token"),
+    ];
+
+    for (token_name, token_bytes, expected_diagnostic) in cases {
+        let token = dir.join(token_name);
+        let sidecar = dir.join(format!("{}.mjksig", token_name));
+        std::fs::write(&token, token_bytes).unwrap();
+
+        let (code, stdout, stderr) = mjksig(&[
+            "sign",
+            input.to_str().unwrap(),
+            "--key",
+            &key,
+            "--v2",
+            "--detached",
+            "--tsa-token",
+            token.to_str().unwrap(),
+            "--output",
+            sidecar.to_str().unwrap(),
+            "--json",
+        ]);
+
+        assert_eq!(code, 1, "invalid TSA token must be an operation failure: {stdout} {stderr}");
+        assert!(stdout.is_empty(), "TSA parse failures must not emit a JSON success result: {stdout}");
+        assert!(
+            stderr.contains(expected_diagnostic),
+            "expected `{expected_diagnostic}` in CLI error: {stderr}"
+        );
+        assert!(!sidecar.exists(), "invalid TSA tokens must fail before sidecar staging");
+        assert_eq!(std::fs::read(&input).unwrap(), original, "the source file must remain unchanged");
+    }
+}
