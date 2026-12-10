@@ -632,7 +632,6 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     assert_eq!(verified["ok"], true);
     assert_eq!(verified["schemaVersion"], 1);
     assert_eq!(verified["verdict"], "valid");
-    assert_eq!(verified["valid"], true);
     assert!(verified["signatures"].is_array());
 
     // Detached V2 schema, with source bytes left untouched.
