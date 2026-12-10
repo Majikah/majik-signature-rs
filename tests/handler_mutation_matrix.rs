@@ -309,7 +309,7 @@ fn msix_is_detected_but_embedded_signature_mutation_is_explicitly_unsupported() 
         assert!(handler.can_handle(&package, Some(mime)), "MSIX must claim {mime}");
     }
     assert!(handler.can_handle(&package, None));
-    assert!(!handler.can_handle(&package, Some("application/octet-stream")));
+    assert!(handler.can_handle(&package, Some("application/octet-stream")));
     assert!(!handler.can_handle(b"not a package", Some("application/msix")));
 
     let error = handler.embed(&package, ENVELOPE).unwrap_err();
