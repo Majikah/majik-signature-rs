@@ -22,7 +22,11 @@ impl SignatureValidator {
             ));
         }
         let decoded = B64.decode(value).map_err(|error| {
-            MajikSignatureError::with_cause(format!("{field} must be canonical Base64"), error)
+            MajikSignatureError::validation_with_cause(
+                format!("{field} must be canonical Base64"),
+                Some(field),
+                MajikSignatureError::with_cause("Base64 decoding failed", error),
+            )
         })?;
         if decoded.len() != expected_bytes || B64.encode(&decoded) != value {
             return Err(MajikSignatureError::validation(
