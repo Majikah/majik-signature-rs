@@ -153,12 +153,12 @@ pub fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> CliOutcome
 ///
 /// No-overwrite uses atomic persist_noclobber rather than a check-then-write
 /// sequence. Explicit overwrite stages and syncs the complete file first.
-pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()> {
+fn write_reader(path: &Path, mut reader: impl Read, overwrite: bool) -> CliOutcome<()> {
     let parent = path.parent().filter(|value| !value.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
     let mut staged = tempfile::NamedTempFile::new_in(parent)
         .map_err(|error| err(format!("Unable to stage output \"{}\": {error}", path.display())))?;
-    staged.write_all(bytes)?;
+    std::io::copy(&mut reader, staged.as_file_mut())?;
     staged.as_file().sync_all()?;
     if overwrite {
         staged.persist(path).map_err(|error| {
@@ -174,6 +174,12 @@ pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()>
         })?;
     }
     Ok(())
+}
+
+/// Write bytes through a same-directory temporary file and atomically persist
+/// the complete, synced result according to the overwrite policy.
+pub fn write_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> CliOutcome<()> {
+    write_reader(path, bytes, overwrite)
 }
 
 #[derive(Default)]
@@ -371,6 +377,97 @@ mod hardening_tests {
         let wins = workers.into_iter().map(|worker| worker.join().unwrap()).filter(|won| *won).count();
         assert_eq!(wins, 1);
         assert_eq!(fs::metadata(&*path).unwrap().len(), 128);
+    }
+
+    struct BlockingAfterFirstChunk {
+        ready_path: PathBuf,
+        first_read: bool,
+    }
+
+    impl Read for BlockingAfterFirstChunk {
+        fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+            if self.first_read {
+                self.first_read = false;
+                let chunk = b"partially staged output";
+                let count = chunk.len().min(output.len());
+                output[..count].copy_from_slice(&chunk[..count]);
+                return Ok(count);
+            }
+
+            // Reaching this second read means std::io::copy has already written
+            // the first chunk to the temporary file. Signal the parent process,
+            // then block until it terminates this child.
+            fs::write(&self.ready_path, b"staged")?;
+            loop {
+                thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    }
+
+    #[test]
+    fn interrupted_writer_child_process() {
+        let (Ok(destination), Ok(ready_path)) = (
+            std::env::var("MAJIK_SIGNATURE_INTERRUPTED_WRITE_DESTINATION"),
+            std::env::var("MAJIK_SIGNATURE_INTERRUPTED_WRITE_READY"),
+        ) else {
+            return;
+        };
+
+        let reader = BlockingAfterFirstChunk { ready_path: PathBuf::from(ready_path), first_read: true };
+        write_reader(Path::new(&destination), reader, true).unwrap();
+    }
+
+    #[test]
+    fn abrupt_process_termination_during_staging_preserves_existing_destination() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("atomic-output.bin");
+        let ready_path = directory.path().join("writer-staged-first-chunk");
+        fs::write(&destination, b"original destination").unwrap();
+
+        // Discover the exact test-harness filter rather than depending on the
+        // crate's generated test-binary name or module prefix.
+        let executable = std::env::current_exe().unwrap();
+        let listing = Command::new(&executable).arg("--list").output().unwrap();
+        assert!(listing.status.success(), "unable to inspect test harness: {listing:?}");
+        let listing = String::from_utf8(listing.stdout).unwrap();
+        let child_test = listing
+            .lines()
+            .find_map(|line| {
+                let (name, kind) = line.split_once(": ")?;
+                (kind == "test" && name.ends_with("interrupted_writer_child_process")).then_some(name.to_string())
+            })
+            .expect("interruption helper test must be registered");
+
+        let mut child = Command::new(executable)
+            .arg("--exact")
+            .arg(child_test)
+            .arg("--nocapture")
+            .env("MAJIK_SIGNATURE_INTERRUPTED_WRITE_DESTINATION", &destination)
+            .env("MAJIK_SIGNATURE_INTERRUPTED_WRITE_READY", &ready_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn output-writer child");
+
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !ready_path.exists() {
+            if let Some(status) = child.try_wait().unwrap() {
+                panic!("writer child exited before staging data: {status}");
+            }
+            assert!(Instant::now() < deadline, "writer child did not reach the staged-write boundary");
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        // A partial write is now present in the same-directory temporary file,
+        // while the published destination must remain byte-for-byte unchanged.
+        assert_eq!(fs::read(&destination).unwrap(), b"original destination");
+        child.kill().expect("terminate writer child at the staging boundary");
+        let status = child.wait().expect("reap writer child");
+        assert!(!status.success(), "writer child should have been terminated");
+        assert_eq!(fs::read(&destination).unwrap(), b"original destination");
     }
 
     #[cfg(unix)]
