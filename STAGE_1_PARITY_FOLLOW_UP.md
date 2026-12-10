@@ -52,7 +52,8 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 
 - [x] Cover all six V2 signer-rule × algorithm-rule positive append combinations and reject issuer-profile / algorithm-allowlist violations for open signer rules. Existing cases also reject non-allowlisted identities, mismatched key profiles, unknown policy versions, missing issuers, and tampered policy commitments.
 - [x] Cover negative V2 policy append combinations for every constrained signer/algorithm rule pair: allowlisted identity violations, exact issuer-profile mismatch, algorithm allowlist violations, and malformed/unknown policy schema cases.
-- [ ] Extend detached-sidecar coverage from the existing missing/malformed CLI sidecars to direct handler/container I/O failure cases, and complete remaining V1/V2 envelope CBOR combinations.
+- [x] Cover detached-sidecar missing paths, malformed container bytes, and filesystem read errors (directory path) in CLI verification without emitting a JSON verification result.
+- [ ] Complete remaining V1/V2 envelope CBOR fixture combinations beyond the current cross-generation parser and binary-container checks.
 - [ ] Complete remaining TSA payload semantics and nested-token/migration combinations. Trusted-signer serialization and authority verification are already covered by `v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification`.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption is service-owned and remains outside this stateless SDK.
 
@@ -63,7 +64,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 
 ## 7. Migration, inspection, utilities, and shared fixtures
 
-- [ ] Complete remaining migration, builder, inspection, and utility preconditions/failure behavior, including snapshots and streaming where they have meaningful Rust equivalents.
+- [ ] Complete remaining migration, inspection, and utility preconditions/failure behavior not represented by the current malformed/truncated/version-dispatch tests. Rust builders are covered separately; JavaScript Blob metadata and object snapshot behavior should be documented as API-shape differences where no Rust equivalent exists.
 - [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection fixtures generated from the pinned TypeScript source.
 - [ ] Verify TypeScript-generated fixtures in Rust and Rust-generated fixtures in TypeScript. Keep independent standards vectors separate from deterministic-seed cross-SDK fixtures.
 - [x] Refresh [TEST_PARITY.md](TEST_PARITY.md) for the accepted ACVP, V2 policy, and existing builder/TSA/CLI coverage slices so status claims stay tied to concrete tests or explicit exclusions.
