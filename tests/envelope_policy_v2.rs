@@ -42,8 +42,15 @@ fn create_issuer_record(
     issuer: &majik_key::MajikKey,
     envelope: &MajikSignatureEnvelopeV2,
 ) -> MajikSignatureRecordV2 {
-    let issuer_algorithms = algorithms();
     let policy = envelope.to_json().policy.unwrap();
+    // The issuer itself must establish the signed policy using an algorithm
+    // profile permitted by that policy. For an explicit allowlist, select one
+    // valid issuer profile from that list rather than constructing an invalid
+    // policy/issuer pair before the participant-negative assertion runs.
+    let issuer_algorithms = match &policy.algorithms {
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => allowed_algorithms.clone(),
+        EnvelopeAlgorithmRuleV2::Issuer | EnvelopeAlgorithmRuleV2::Open => algorithms(),
+    };
     let policy_hash =
         MajikSignatureEnvelopeV2::hash_policy(&policy, &issuer_algorithms, Some(HashAlgorithmId::Sha3_256))
             .unwrap();
