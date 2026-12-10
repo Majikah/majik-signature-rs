@@ -2,7 +2,7 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `83f0c8321eea5a8bc442f83233f67fba31b0bdb2` passed all required jobs in [CI run #697](https://github.com/Majikah/majik-signature-rs/actions/runs/48523835009): formatting, strict Clippy, all workspace tests, docs, Windows path containment, and both TypeScript 2.0.1 ↔ Rust V2 CLI interoperability directions. This run includes the V2 trusted-key sign/verify/tamper matrix across the built-in embedded handlers and representative FIPS 204/205 ACVP context verification. A follow-up assertion requiring rejection under a mismatched FIPS context was added in commit `bdbfa5a` after run #697 and must be included in the next final-head CI pass. PR #17 remains Draft.
+**Current state:** Draft; Stage 1 parity acceptance is still in progress. Code/test head `7558aea293581b4976258ad4d05f694f98c599af` passed all required jobs in [CI run #700](https://github.com/Majikah/majik-signature-rs/actions/runs/48524722502): formatting, strict Clippy, all workspace tests, docs, Windows path containment, and both TypeScript 2.0.1 ↔ Rust V2 CLI interoperability directions. This run includes the V2 trusted-key sign/verify/tamper matrix across the built-in embedded handlers plus independent FIPS 204/205 positive vectors and rejection under a mismatched context. PR #17 remains Draft.
 
 
 ## Scope and compatibility baseline
@@ -68,7 +68,7 @@ The remaining CLI result-schema gaps are limited to command/mode families not ye
 - [x] Self-verify every Rust-generated Falcon signature before returning it; zeroize temporary secret buffers and retain the Ed25519 + ML-DSA-87 default profile.
 - [x] Align registry behavior with TypeScript: canonical ordering, 18 registered algorithms, 32-item selection limit, and 64-character algorithm identifier limit.
 - [x] Expose explicit byte-context signing and verification for ML-DSA and SLH-DSA, enforce the FIPS 204/205 255-byte context limit, and reject nonempty contexts for other signature algorithms.
-- [x] Verify representative independent NIST ACVP pure-mode positive vectors for ML-DSA-44 and SLH-DSA-SHA2-128s using their explicit context bytes; negative wrong-context rejection was added after the latest green run and is awaiting revalidation.
+- [x] Verify representative independent NIST ACVP pure-mode positive vectors for ML-DSA-44 and SLH-DSA-SHA2-128s using their explicit context bytes, and reject each signature under a one-byte-modified context (CI run #700).
 
 The Rust Majik Key port can consume TypeScript-created Falcon key bytes, but does not claim mnemonic/seed-based Falcon key-generation parity. FN-DSA remains a distinct, unregistered algorithm family.
 
@@ -84,7 +84,7 @@ The remaining Office/text format matrices and additional adversarial fixtures ar
 
 ### V2 embedded-handler integration
 
-- [x] Add `tests/handler_signature_matrix.rs`: V2 embedded sign, caller-pinned trusted-key verification, and content-tamper rejection across text, PDF, PNG, JPEG, WAV, MP3, MP4, FLAC, Matroska, OOXML (DOCX/XLSX/PPTX), and ODF (ODT/ODS/ODP). This passed in CI run #697.
+- [x] Add `tests/handler_signature_matrix.rs`: V2 embedded sign, caller-pinned trusted-key verification, and content-tamper rejection across text, PDF, PNG, JPEG, WAV, MP3, MP4, FLAC, Matroska, OOXML (DOCX/XLSX/PPTX), and ODF (ODT/ODS/ODP). This passed in CI run #700.
 
 The remaining unsupported-MIME, malformed-payload, canonicalization, and legacy-append combinations remain listed in the acceptance checklist.
 
@@ -194,7 +194,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Latest fully green code/test validation:** Head `83f0c8321eea5a8bc442f83233f67fba31b0bdb2` passed all three required jobs in [CI run #697](https://github.com/Majikah/majik-signature-rs/actions/runs/48523835009): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. This run validates the V2 trusted-handler matrix and representative FIPS ACVP positive vectors. Commit `bdbfa5a` adds an additional wrong-context rejection assertion after that run; revalidate the current PR tip before review or merge.
+**Latest fully green code/test validation:** Head `7558aea293581b4976258ad4d05f694f98c599af` passed all three required jobs in [CI run #700](https://github.com/Majikah/majik-signature-rs/actions/runs/48524722502): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output containment, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. This run includes the V2 trusted-handler matrix, positive NIST ACVP FIPS 204/205 vectors, and negative mismatched-context rejection. Revalidate after any subsequent PR change.
 
 Required workflow commands:
 
