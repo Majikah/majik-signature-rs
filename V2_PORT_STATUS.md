@@ -15,17 +15,19 @@ acceptance items, and merge gate, use:
 - [STAGE_1_PARITY.md](STAGE_1_PARITY.md) — active Stage 1 checklist and merge gate.
 - [TEST_PARITY.md](TEST_PARITY.md) — current TypeScript-suite-to-Rust-test mapping.
 
-At the 10 December 2026 snapshot, PR #17 remains Draft. Current PR head
-`b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in
-[CI run #701](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382):
+At the 10 December 2026 snapshot, PR #17 remains Draft. The last passing
+implementation/test head `b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all
+three jobs in [CI run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382):
 Rust formatting, Clippy, workspace tests, Rust documentation, Windows CLI path
 containment, and bidirectional TypeScript↔Rust CLI interoperability, including
-Noble/Rust padded Falcon Round 3 signatures in both directions. TypeScript PR
-#19 contains the padded Round 3 compatibility change and remains open/Draft;
-Rust CI currently pins its head `d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d`.
-Merge #19, repin to its exact merged commit, and rerun interoperability before
-merging #17. TypeScript PR #18 is closed without merging and superseded. The
-active Stage 1 checklist and test map remain in the two linked documents above.
+Noble/Rust padded Falcon Round 3 signatures in both directions. Later changes
+in this PR are parity-documentation-only and still require a fresh passing
+workflow on the final PR head. TypeScript PR #19 contains the padded Round 3
+compatibility change and remains open/Draft; Rust CI currently pins its head
+`d1829ee6c0074ace46e56b9d6a65c8d7b4a8005d`. Merge #19, repin to its exact
+merged commit, and rerun interoperability before merging #17. TypeScript PR #18
+is closed without merging and superseded. The active Stage 1 checklist and
+test map remain in the two linked documents above.
 
 The sections below are retained as the historical V2 resynchronization record.
 
