@@ -5,11 +5,12 @@ This file tracks the TypeScript SDK and its Rust port:
 - Rust: https://github.com/Majikah/majik-signature-rs
 
 **Snapshot:** 10 December 2026. The implementation/test head
-`baddfb5f96eb32d20f7a93414874a96fcc3f3ef4` passed the required workflow in
-[CI run #538](https://github.com/Majikah/majik-signature-rs/actions/runs/48452388641).
-That run includes the V1/V2 MJKSMAP logical suites and the expanded CLI, text,
-hash-value, TSA, registry, and validator regressions. This is not a claim of
-complete TypeScript assertion parity; the documentation refresh itself still
+`d8685a83173c09aec9f7c73403fec226dfd26fd6` passed the required workflow in
+[CI run #544](https://github.com/Majikah/majik-signature-rs/actions/runs/48455328674).
+That run includes V1 TSA migration with original canonical-byte preservation
+and trusted verification after CBOR, alongside the V1/V2 MJKSMAP, expanded CLI,
+text, hash-value, native V2 TSA, registry, and validator regressions. This is
+not a claim of complete TypeScript assertion parity; this documentation refresh
 needs its own PR-head CI run. The
 interop workflow is pinned to TypeScript `fc4e20134de1b22fedeebfbf8c67592f69a55dda`,
 the currently open Draft TypeScript PR #18 commit; merge #18 and move the pin
@@ -49,7 +50,7 @@ Rust test filename alone does not count as parity.
 | majik-hash.test.ts | tests/hash_value.rs, tests/protocol_v2.rs, tests/cbor.rs | Substantial value-object coverage: SHA-256/SHA-384/SHA-512/SHA3-256/SHA3-512 known-answer vectors, canonical JSON and CBOR byte strings, explicit Base64 compatibility, legacy hex normalization, defensive copies, algorithm-sensitive equality, and writer finalization |
 | majik-signature-envelope-v2.test.ts | src/protocol/v2/envelope.rs, tests/protocol_v2_runtime.rs, tests/envelope_policy_v2.rs | Partial-to-substantial: issuer-first policy signing, policy-hash commitment and tamper rejection, allowlisted participants, permitted algorithm subsets, and trusted-key-profile mismatch are covered; complete append-authorization, seal/revision/anchor, sidecar, and expanded V2 CBOR fixture matrices remain |
 | majik-signature-v2-file.test.ts | src/protocol/v2/embed.rs, tests/protocol_v2_runtime.rs, tests/cli.rs, tests/ts_v2_cli_interop.rs, tests/office_hardening.rs | Partial-to-substantial: V2 embedded/detached signing and verification, sidecar overwrite/tamper behavior, and bidirectional CLI interoperability are covered; all per-handler MIME/malformed-input cases, complete sidecar failure vectors, and the full multi-signer matrix remain |
-| majik-signature-v2-tsa.test.ts | src/protocol/v2/signature.rs, tests/protocol_v2.rs, tests/signroom_v2.rs, tests/ts_v2_cli_interop.rs | Substantial targeted coverage: content/signature scopes, independently selected subject/request/token digest algorithms, trusted pinning, tamper rejection, CBOR round trip, canonical 32-byte nonce validation, malformed/short/noncanonical nonce rejection, timestamp validation, token-ID bounds, and TSA identity binding; nonce uniqueness, timestamp boundaries, malformed token payload, nested-TSA, and migration vectors remain |
+| majik-signature-v2-tsa.test.ts | src/protocol/v2/signature.rs, tests/protocol_v2.rs, tests/signroom_v2.rs, tests/migration.rs, tests/ts_v2_cli_interop.rs | Substantial targeted coverage: content/signature scopes, independently selected subject/request/token digest algorithms, trusted pinning, tamper rejection, CBOR round trip, canonical 32-byte nonce validation, malformed/short/noncanonical nonce rejection, timestamp validation, token-ID bounds, TSA identity binding, and V1 TSA migration preserving the original V1 canonical payload/nested signature bytes with trusted verification after CBOR; nonce uniqueness, timestamp boundaries, malformed token payload, and nested-TSA combinations remain |
 | majik-signature-v2.test.ts | tests/protocol_v2.rs, tests/protocol_v2_runtime.rs, tests/v2_streaming.rs | Partial: default hybrid profile, trusted-key verification, tamper rejection, and all five V2 reader-sign/verify hash choices are covered; Falcon registry resolution, remaining serialization/migration vectors, and broader algorithm KATs remain |
 | majik-signature.test.ts | tests/ts_core.rs, tests/embed.rs, tests/signroom.rs, tests/ts_interop.rs | Partial-to-substantial V1 coverage: basic signing, verification, expiry, TSA, multisig, file embedding, detached envelopes, and some revisions are covered; the full assertion and fixture matrix is not one-to-one |
 | mjksig-cli.test.ts | tests/cli.rs, src/cli_core/operations.rs, src/cli_core/operations_v2.rs, tests/ts_v2_cli_interop.rs, .github/workflows/ci.yml | Substantial workflow and targeted parser coverage: V1/V2 and repeated hybrid algorithm selection, hash selection, detached/map signing, allowlisted map creation/co-signing, ZIP bundle contents, `can-sign`, batch continue-on-error with structured `{ path, error }` failures, missing-key and incompatible-option usage errors, nested-output rejection, and bidirectional interoperability; complete per-command JSON schemas, interruption/atomic-output behavior, and remaining TSA/diagnostic combinations remain |
@@ -67,7 +68,7 @@ Rust test filename alone does not count as parity.
 | signroom-session.test.ts | tests/signroom.rs | Substantial V1 coverage: context binding, digest-only checks, TSA pinning, sidecars, challenge data and file-version flows; all TS participant/replay failure combinations still need explicit tests |
 | streaming-hash.test.ts | tests/streaming.rs, src/core/hash/streaming | Substantial: SHA-256 reader chunking, 25 MiB and virtual multi-GiB streams, length/max/cancel/progress, errors, batch modes, and interrupted reads have coverage; V2 algorithm-agile reader hashing is additionally exercised by tests/v2_streaming.rs; Blob-specific cases are API-inapplicable |
 | streaming-stress.test.ts | tests/streaming.rs | Partial-to-substantial: bounded reader behavior, cancellation, chunk-size checks and large virtual readers exist; reproduce every TS chunk threshold and cancellation-yield boundary where meaningful |
-| utils.test.ts | src/utils/migration.rs, tests/migration.rs, tests/migration_latest.rs, tests/ts_v2_cli_interop.rs | Partial-to-substantial: discriminated migrate-to-latest dispatch covers typed V1, V1/V2 JSON, JSON text, binary MJKSIG/MJKSMAP, V1 payloadVersion preservation, current-container re-encoding, and malformed inputs; exhaustive TypeScript fixture coverage remains |
+| utils.test.ts | src/utils/migration.rs, tests/migration.rs, tests/migration_latest.rs, tests/ts_v2_cli_interop.rs | Partial-to-substantial: discriminated migrate-to-latest dispatch covers typed V1, V1/V2 JSON, JSON text, binary MJKSIG/MJKSMAP, V1 payloadVersion preservation, legacy V1 TSA canonical-payload/signature-byte preservation and trusted post-CBOR verification, current-container re-encoding, and malformed inputs; exhaustive TypeScript fixture coverage remains |
 | utils/builders.test.ts | src/utils/mjksmap.rs, tests/mjksmap_hardening.rs, tests/mjksmap_builder_v2.rs | Partial-to-substantial: V2 buffered and reader builders produce the same canonical entry and reject content/MIME/path/signer-hash mismatches plus expected-length, maximum-length, and cancellation failures; remaining snapshot, relocation, and broader TypeScript builder preconditions remain |
 | utils/inspection.test.ts | src/utils/inspection.rs, tests/inspection.rs | Substantial structural coverage: V1/V2 signature, envelope, and MJKSMAP JSON/binary inspection includes separate container/schema versions and unknown, unsupported, malformed, and truncated inputs; inspection limits and full TypeScript result parity remain |
 | whitespace-parity.test.ts | tests/collate.rs, text handlers | Partial: locale/collation behavior is tested, but ECMAScript trim code-point and SignRoom identifier matrix must be added explicitly |
@@ -131,9 +132,10 @@ suite-level gaps remain:
    path-traversal, unsupported-compression, CRC, overlapping-data, and realistic
    expansion-bomb fixtures.
 4. Complete TSA nonce uniqueness, timestamp-boundary, malformed token payload,
-   nested/migration vectors; extend SignRoom replay and TSA orchestration
-   combinations. Durable challenge consumption remains a stateful SignRoom
-   service responsibility.
+   and nested-token combinations; extend SignRoom replay and TSA orchestration
+   cases. The V1 TSA migration path is covered for signature scope, trusted
+   verification, and CBOR. Durable challenge consumption remains a stateful
+   SignRoom service responsibility.
 5. Complete MJKSMAP reader/builder failure preconditions, V2 relocation and
    folder/batch continue-on-error matrices, plus inspection-limit and remaining
    migration vectors.

@@ -121,10 +121,11 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 ### 5. V2 envelope, TSA, SignRoom, and MJKSMAP
 
 - [ ] Complete issuer-policy and append-authorization negative vectors, including exact signer key sets, issuer algorithm selection, permitted subsets, and all policy/version combinations.
-- [ ] Complete envelope seal, revision, chain-anchor, CBOR, detached sidecar, and V1 migration cases against shared TypeScript fixtures.
+- [x] Migrate a V1 signature-scoped TSA token to V2 without re-signing; preserve V1 payload versions, digest bytes, nonce/timestamp/identity, and the original nested TSA signature bytes, then verify with the trusted TSA key after CBOR round-trip.
+- [ ] Complete remaining envelope seal, revision, chain-anchor, CBOR, detached-sidecar, and broader shared V1 migration cases.
 - [x] Test independent content/signature-request/TSA-token digest algorithms, trusted verification, and signature-scope CBOR round trips.
 - [x] Test generated 32-byte canonical Base64 nonces, malformed/short/noncanonical nonce rejection, invalid timestamps, blank/oversized token IDs, and blank/mismatched TSA identities.
-- [ ] Complete nonce uniqueness, timestamp-boundary, malformed-token payload, nested-TSA, trusted-signer serialization, and migration vectors.
+- [ ] Complete nonce uniqueness, timestamp-boundary, malformed-token payload, nested-TSA, trusted-signer serialization, and broader nested/migration combinations.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption remains service-owned and is excluded from this stateless SDK.
 - [x] Add V1/V2 logical-map tests for normalized path lookup, immutable replacement/removal, duplicate normalized JSON-path rejection, algorithm-tagged hash lookup, content resolution, missing/tampered status, and V1 relocation-by-content outcomes.
 - [x] Test V2 root-hash tampering, pre-hash JSON normalization, SHA3-512 root commitments, and framed CBOR round trips with reserved-byte/trailing-data rejection.
@@ -139,7 +140,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. These are distinct algorit
 
 ## Validation status and merge gate
 
-**Implementation/test snapshot:** Commit `baddfb5f96eb32d20f7a93414874a96fcc3f3ef4` passed all three jobs in [CI run #538](https://github.com/Majikah/majik-signature-rs/actions/runs/48452388641). This includes the expanded V1/V2 MJKSMAP logical tests, alongside the registry, validator, CLI, text-handler, hash-value, and TSA regressions. The documentation refresh itself must pass the next PR-head Actions run before merge.
+**Implementation/test snapshot:** Commit `d8685a83173c09aec9f7c73403fec226dfd26fd6` passed all three jobs in [CI run #544](https://github.com/Majikah/majik-signature-rs/actions/runs/48455328674). This includes V1 TSA migration with original canonical-byte and trusted post-CBOR verification, alongside V1/V2 MJKSMAP, registry, validator, CLI, text-handler, hash-value, and native V2 TSA regressions. The documentation refresh itself must pass the next PR-head Actions run before merge.
 
 Passed checks in that run:
 
