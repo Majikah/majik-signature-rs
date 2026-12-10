@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 use majik_signature::core::embed::zipio::{zip_stored, ZipEntries};
-use majik_signature::MajikSignatureMapV2;
+use majik_signature::{MajikSignatureMap, MajikSignatureMapV2};
 
 fn mjksig(args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_mjksig"))
@@ -1069,4 +1069,45 @@ fn v2_cli_detached_verify_fails_closed_for_missing_and_malformed_sidecars() {
     let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(verified["verdict"], "valid");
     assert_eq!(verified["valid"], true);
+}
+
+
+#[test]
+fn v1_cli_map_verification_recognizes_a_uniquely_relocated_file_by_content_hash() {
+    let dir = tempdir("cli_v1_map_relocated");
+    let key = write_key(&dir, "v1-relocated-map-signer");
+    let docs = dir.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    std::fs::write(docs.join("alpha.txt"), b"V1 map relocation is part of the legacy CLI contract").unwrap();
+    std::fs::write(docs.join("beta.txt"), b"another file remains at its original path").unwrap();
+
+    let map_path = dir.join("legacy.mjksmap");
+    let (code, stdout, stderr) = mjksig(&[
+        "sign",
+        docs.to_str().unwrap(),
+        "-k",
+        &key,
+        "--v1",
+        "--map",
+        "--output",
+        map_path.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code, 0, "V1 map creation failed: {stdout} {stderr}");
+    let map = MajikSignatureMap::from_mjksmap(&std::fs::read(&map_path).unwrap()).unwrap();
+    assert_eq!(map.size(), 2);
+
+    std::fs::rename(docs.join("alpha.txt"), docs.join("renamed-alpha.txt")).unwrap();
+    let (code, stdout, stderr) =
+        mjksig(&["verify", docs.to_str().unwrap(), "--v1", "--map", map_path.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 0, "V1 map should recover a unique relocation: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(verified["verdict"], "valid");
+    assert_eq!(verified["missing"], serde_json::json!([]));
+    let files = verified["files"].as_array().unwrap();
+    let relocated = files.iter().find(|item| item["path"] == "renamed-alpha.txt").unwrap();
+    assert_eq!(relocated["status"], "verified");
+    assert_eq!(relocated["relocatedFrom"], "alpha.txt");
+    let unchanged = files.iter().find(|item| item["path"] == "beta.txt").unwrap();
+    assert_eq!(unchanged["status"], "verified");
 }
