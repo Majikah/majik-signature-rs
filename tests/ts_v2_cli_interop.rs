@@ -510,6 +510,16 @@ fn rust_and_noble_interoperate_with_ml_dsa_and_slh_dsa_fixtures() {
         ("ml-dsa-65", "pq:ml-dsa-65"),
         ("slh-dsa-sha2-128s", "pq:slh-dsa-sha2-128s"),
         ("slh-dsa-sha2-128f", "pq:slh-dsa-sha2-128f"),
+        ("slh-dsa-sha2-192s", "pq:slh-dsa-sha2-192s"),
+        ("slh-dsa-sha2-192f", "pq:slh-dsa-sha2-192f"),
+        ("slh-dsa-sha2-256s", "pq:slh-dsa-sha2-256s"),
+        ("slh-dsa-sha2-256f", "pq:slh-dsa-sha2-256f"),
+        ("slh-dsa-shake-128s", "pq:slh-dsa-shake-128s"),
+        ("slh-dsa-shake-128f", "pq:slh-dsa-shake-128f"),
+        ("slh-dsa-shake-192s", "pq:slh-dsa-shake-192s"),
+        ("slh-dsa-shake-192f", "pq:slh-dsa-shake-192f"),
+        ("slh-dsa-shake-256s", "pq:slh-dsa-shake-256s"),
+        ("slh-dsa-shake-256f", "pq:slh-dsa-shake-256f"),
     ];
 
     for (variant, algorithm) in cases {

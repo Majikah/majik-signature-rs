@@ -248,13 +248,23 @@ async function main() {
   const nobleMlDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/ml-dsa.js");
   const { ml_dsa44, ml_dsa65 } = await import(pathToFileURL(nobleMlDsaPath).href);
   const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
-  const { slh_dsa_sha2_128s, slh_dsa_sha2_128f } = await import(pathToFileURL(nobleSlhDsaPath).href);
+  const { slh_dsa_sha2_128s, slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_sha2_192f, slh_dsa_sha2_256s, slh_dsa_sha2_256f, slh_dsa_shake_128s, slh_dsa_shake_128f, slh_dsa_shake_192s, slh_dsa_shake_192f, slh_dsa_shake_256s, slh_dsa_shake_256f } = await import(pathToFileURL(nobleSlhDsaPath).href);
   const pqMessage = Buffer.from("Majik Signature pinned-source ML-DSA and SLH-DSA compatibility fixture.");
   const pqCases = [
     ["ml-dsa-44", ml_dsa44, 0x44],
     ["ml-dsa-65", ml_dsa65, 0x65],
     ["slh-dsa-sha2-128s", slh_dsa_sha2_128s, 0x28],
-    ["slh-dsa-sha2-128f", slh_dsa_sha2_128f, 0x2f],
+    ["slh-dsa-sha2-128f", slh_dsa_sha2_128f, 0x29],
+    ["slh-dsa-sha2-192s", slh_dsa_sha2_192s, 0x2a],
+    ["slh-dsa-sha2-192f", slh_dsa_sha2_192f, 0x2b],
+    ["slh-dsa-sha2-256s", slh_dsa_sha2_256s, 0x2c],
+    ["slh-dsa-sha2-256f", slh_dsa_sha2_256f, 0x2d],
+    ["slh-dsa-shake-128s", slh_dsa_shake_128s, 0x2e],
+    ["slh-dsa-shake-128f", slh_dsa_shake_128f, 0x2f],
+    ["slh-dsa-shake-192s", slh_dsa_shake_192s, 0x30],
+    ["slh-dsa-shake-192f", slh_dsa_shake_192f, 0x31],
+    ["slh-dsa-shake-256s", slh_dsa_shake_256s, 0x32],
+    ["slh-dsa-shake-256f", slh_dsa_shake_256f, 0x33],
   ];
   for (const [algorithm, primitive, seedByte] of pqCases) {
     const seed = new Uint8Array(primitive.lengths.seed).fill(seedByte);

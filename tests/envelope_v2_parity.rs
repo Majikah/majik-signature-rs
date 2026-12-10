@@ -194,7 +194,7 @@ fn replacing_a_signer_record_is_immutable_and_recomputes_algorithm_union() {
         &key,
         Some(&SignOptionsV2 {
             algorithms: Some(vec!["classic:ed25519".into()]),
-            timestamp: Some(CREATED_AT.into()),
+            timestamp: Some("2026-12-10T08:00:00.000Z".into()),
             ..SignOptionsV2::default()
         }),
     )

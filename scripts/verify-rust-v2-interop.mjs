@@ -117,13 +117,23 @@ async function main() {
   const nobleMlDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/ml-dsa.js");
   const { ml_dsa44, ml_dsa65 } = await import(pathToFileURL(nobleMlDsaPath).href);
   const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
-  const { slh_dsa_sha2_128s, slh_dsa_sha2_128f } = await import(pathToFileURL(nobleSlhDsaPath).href);
+  const { slh_dsa_sha2_128s, slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_sha2_192f, slh_dsa_sha2_256s, slh_dsa_sha2_256f, slh_dsa_shake_128s, slh_dsa_shake_128f, slh_dsa_shake_192s, slh_dsa_shake_192f, slh_dsa_shake_256s, slh_dsa_shake_256f } = await import(pathToFileURL(nobleSlhDsaPath).href);
   const postQuantumResults = [];
   for (const [variant, primitive] of [
     ["ml-dsa-44", ml_dsa44],
     ["ml-dsa-65", ml_dsa65],
     ["slh-dsa-sha2-128s", slh_dsa_sha2_128s],
     ["slh-dsa-sha2-128f", slh_dsa_sha2_128f],
+    ["slh-dsa-sha2-192s", slh_dsa_sha2_192s],
+    ["slh-dsa-sha2-192f", slh_dsa_sha2_192f],
+    ["slh-dsa-sha2-256s", slh_dsa_sha2_256s],
+    ["slh-dsa-sha2-256f", slh_dsa_sha2_256f],
+    ["slh-dsa-shake-128s", slh_dsa_shake_128s],
+    ["slh-dsa-shake-128f", slh_dsa_shake_128f],
+    ["slh-dsa-shake-192s", slh_dsa_shake_192s],
+    ["slh-dsa-shake-192f", slh_dsa_shake_192f],
+    ["slh-dsa-shake-256s", slh_dsa_shake_256s],
+    ["slh-dsa-shake-256f", slh_dsa_shake_256f],
   ]) {
     const message = new Uint8Array(await readFile(join(interopDir, `typescript-${variant}-message.bin`)));
     const publicKey = new Uint8Array(await readFile(join(interopDir, `typescript-${variant}-public-key.bin`)));
