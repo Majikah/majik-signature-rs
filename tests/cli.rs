@@ -296,7 +296,7 @@ fn v2_cli_allowlisted_map_bundle_and_cosigning_workflow() {
     assert!(Path::new(bundle_path).exists(), "bundle was not created: {bundle_path}");
 
     let archive = zip::ZipArchive::new(File::open(bundle_path).unwrap()).unwrap();
-    let names = archive.file_names().map(str::to_string).collect::<Vec<_>>();
+    let names = archive.file_names().map(|name| name.unwrap().into_owned()).collect::<Vec<_>>();
     assert!(names.iter().any(|name| name == "alpha.txt"), "{names:?}");
     assert!(names.iter().any(|name| name == "nested/beta.txt"), "{names:?}");
     assert!(names.iter().any(|name| name == "issued.mjksmap"), "{names:?}");
