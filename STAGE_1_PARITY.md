@@ -2,7 +2,7 @@
 
 **Status snapshot:** 10 December 2026  
 **Pull request:** [#17 — Stage 1 parity completion](https://github.com/Majikah/majik-signature-rs/pull/17)  
-**Current state:** Draft; the latest implementation/test head passed all required jobs, the parity trackers have since received documentation-only corrections, and Stage 1 parity acceptance is not yet complete.  
+**Current state:** Draft; implementation/test commit `cc53949` passed all three required CI jobs, including the ECMAScript whitespace integration tests. The current parity-documentation refresh requires its own final PR-head CI run; Stage 1 parity acceptance is not yet complete.  
 **Last passing implementation/test CI:** [run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382) passed all three jobs on implementation/test commit `b45e28a75830f3952203fbd2ee49210bfe4388d2`, including Rust fmt/Clippy/workspace tests/docs, Windows path containment, and bidirectional TypeScript 2.0.1 ↔ Rust interoperability. Later parity-tracker-only edits require a fresh green workflow on the final PR head.
 
 ## Scope and compatibility baseline
@@ -39,6 +39,12 @@ The Rust interface is synchronous and reader-based (`Read`); it does not imitate
 - [x] Expose V1/V2 embedded and detached signing, embedded/detached verification, sealing, TSA issuance, and SignRoom operations through versioned handlers.
 - [x] Expand the root `MajikSignature` facade with version-tagged compact record import/verification, V1-to-V2 migration, V2 file operations, envelope extraction/sealing, SignRoom, and TSA operations.
 - [x] Test generic trait dispatch, versioned handler facades, cross-version trust rejection, compact record workflows, and root-facade operations.
+
+### ECMAScript string-normalization parity
+
+- [x] Match TypeScript `String.prototype.trim()` code-point membership in MJKSMAP path normalization: U+FEFF is trimmed, while U+0085 is preserved.
+- [x] Match TypeScript SignRoom identifier validation: U+0085 remains accepted at the boundary; U+FEFF is rejected for both session and challenge identifiers.
+- [x] Exercise the public MJKSMAP and SignRoom APIs in `tests/whitespace_parity.rs`; internal trim-set behavior remains covered by `src/core/text.rs` tests.
 
 ### CLI and cross-language interoperability
 
@@ -130,7 +136,8 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [ ] Complete the per-handler/MIME matrix for text, PDF, PNG, Office/ODF, and every other stable handler: recognition, append/extract/strip, verify, unsupported MIME, malformed input, and canonicalization.
 - [ ] Add Office fixtures for path traversal, unsupported compression, CRC and declared-size disagreement, overlapping payload data, and realistic high-ratio expansion bombs.
 - [x] Add text-handler byte-fidelity tests for BOM and invalid UTF-8, U+FFFD distinction, source marker planting, exact LF/CRLF and EOF behavior, diagnostics, noncanonical Base64, and a deterministic arbitrary-byte corpus.
-- [ ] Complete the remaining ECMAScript whitespace and legacy append cases, plus the broader malformed-marker and format-specific mutation matrices.
+- [x] Port the currently asserted ECMAScript trim code-point cases for MJKSMAP paths and SignRoom session/challenge identifiers.
+- [ ] Complete legacy append cases and the broader malformed-marker and format-specific mutation matrices.
 - [ ] Complete the handler mutation matrix for malformed embedded payloads, trailing bytes, and format-specific capability/skip behavior.
 
 ### 5. V2 envelope, TSA, SignRoom, and MJKSMAP
@@ -156,7 +163,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 
 ## Validation status and merge gate
 
-**Last passing implementation/test validation:** Commit `b45e28a75830f3952203fbd2ee49210bfe4388d2` passed all three jobs in [CI run #561](https://github.com/Majikah/majik-signature-rs/actions/runs/48470917382). The run passed Rust formatting, Clippy, all workspace tests, Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability. It includes Noble/Rust Falcon-512 and Falcon-1024 padded Round 3 signing and verification in both directions, registry-limit alignment, the V1 TSA migration canonical-byte fix, and the envelope parity regressions.
+**Latest fully passing implementation/test validation:** Commit `cc53949e8e3345faa811a3577a3d1a089c77ee83` passed all three jobs in [CI run #568](https://github.com/Majikah/majik-signature-rs/actions/runs/48472423404). The run passed Rust formatting, Clippy, all workspace tests (including `tests/whitespace_parity.rs`), Rust documentation, the Windows CLI path-containment regression, and bidirectional TypeScript 2.0.1 ↔ Rust CLI interoperability with padded Falcon Round 3 artifacts. The documentation edits in this refresh are subsequent to #568 and must pass on the final PR head before merge.
 
 Passed checks in that run:
 
