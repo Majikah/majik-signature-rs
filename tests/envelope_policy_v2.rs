@@ -55,7 +55,6 @@ fn create_issuer_record(
         ..SignOptionsV2::default()
     };
     MajikSignatureRecordV2::sign(content, issuer, Some(&options)).unwrap()
-
 }
 
 fn assert_v1_policy_append_allowed(
