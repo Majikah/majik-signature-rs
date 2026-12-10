@@ -325,6 +325,14 @@ fn v2_policy_deserialization_rejects_unknown_fields_and_requires_its_issuer() {
         "unknown tagged-union rule fields must be rejected"
     );
 
+    let mut unknown_algorithm_rule = open_json.clone();
+    unknown_algorithm_rule["policy"]["algorithms"] =
+        serde_json::json!({"mode": "issuer", "allowedAlgorithms": []});
+    assert!(
+        serde_json::from_value::<MultiSigEnvelopeV2JSON>(unknown_algorithm_rule).is_err(),
+        "algorithm fields are not valid on the issuer-exact variant"
+    );
+
     let allowlist =
         policy_envelope(trusted(&issuer, &algorithms()), trusted(&participant, &algorithms()), algorithms());
     let mut unknown_key = serde_json::to_value(allowlist.to_json()).unwrap();

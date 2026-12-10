@@ -3,7 +3,10 @@
 
 mod common;
 
+use ciborium::value::Value as CborValue;
 use common::new_key;
+use majik_signature::core::cbor::{decode_cbor, encode_cbor};
+use majik_signature::core::constants::{MJKSMAP_CBOR_VERSION, MJKSMAP_MAGIC};
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::{
@@ -248,4 +251,43 @@ fn v2_map_cbor_container_round_trips_and_rejects_framing_tampering() {
     let mut reserved_header_byte = encoded;
     reserved_header_byte[MJKSMAP_MAGIC_LEN + 1] = 1;
     assert!(MajikSignatureMapV2::from_mjksmap(&reserved_header_byte).is_err());
+}
+
+#[test]
+fn v2_mjksmap_cbor_rejects_unknown_logical_schema_without_fallback() {
+    let map = empty_map();
+    let encoded = map.to_mjksmap_bytes().unwrap();
+    let mut payload = decode_cbor(&encoded[MJKSMAP_HEADER_LEN..]).unwrap();
+
+    let CborValue::Map(fields) = &mut payload else {
+        panic!("MJKSMAP payload must be a CBOR map");
+    };
+    let version = fields
+        .iter_mut()
+        .find(|(key, _)| matches!(key, CborValue::Text(name) if name == "version"))
+        .map(|(_, value)| value)
+        .expect("logical schema version");
+    *version = CborValue::Integer(99.into());
+
+    let payload = encode_cbor(&payload).unwrap();
+    let mut malformed = MJKSMAP_MAGIC.to_vec();
+    malformed.push(MJKSMAP_CBOR_VERSION);
+    malformed.push(0);
+    malformed.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    malformed.extend_from_slice(&payload);
+
+    assert!(
+        MajikSignatureMapV2::from_mjksmap(&malformed).is_err(),
+        "an unknown logical schema must not fall back to legacy V1 parsing"
+    );
+    assert!(
+        majik_signature::utils::migrate_to_latest_bytes(&malformed).is_err(),
+        "latest migration must not normalize an unknown logical schema"
+    );
+    let inspected = majik_signature::utils::inspect_majik_artifact(&malformed, true);
+    assert_eq!(
+        inspected.validation,
+        majik_signature::utils::MajikArtifactValidation::Invalid
+    );
+    assert!(!inspected.supported);
 }
