@@ -685,8 +685,7 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     let sealed_inspection: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(sealed_inspection["sealed"], true);
 
-    let (code, stdout, stderr) =
-        mjksig(&["verify", input_path, "--v2", "--detached", &sidecar, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v2", "--detached", &sidecar, "--json"]);
     assert_eq!(code, 0, "sealed detached verify failed: {stdout} {stderr}");
     let sealed_verification: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(sealed_verification["verdict"], "valid");
