@@ -27,7 +27,7 @@ impl Read for ErrorAfterPrefixReader {
             output[..count].copy_from_slice(&bytes[..count]);
             return Ok(count);
         }
-        Err(io::Error::new(io::ErrorKind::Interrupted, "simulated interrupted source"))
+        Err(io::Error::new(io::ErrorKind::Other, "simulated source read failure"))
     }
 }
 
@@ -203,7 +203,7 @@ fn reader_builder_propagates_source_errors_and_rejects_short_declared_lengths() 
     )
     .unwrap_err();
     assert!(
-        error.to_string().contains("simulated interrupted source")
+        error.to_string().contains("simulated source read failure")
             || error.to_string().to_lowercase().contains("interrupted"),
         "reader failure should be preserved in the returned error: {error}"
     );
