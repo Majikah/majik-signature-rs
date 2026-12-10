@@ -456,7 +456,6 @@ fn v2_detached_folder_continue_on_error_returns_structured_failures() {
     );
 }
 
-
 #[test]
 fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     let dir = tempdir("cli_json_schema");
@@ -512,8 +511,7 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
 
     let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--json"]);
     assert_eq!(code, 0, "inspect sealed file failed: {stdout} {stderr}");
-    let sealed_inspection: serde_json::Value =
-        serde_json::from_str(&stdout).expect("sealed inspect JSON");
+    let sealed_inspection: serde_json::Value = serde_json::from_str(&stdout).expect("sealed inspect JSON");
     assert_eq!(sealed_inspection["sealed"], true);
 
     let missing_key = dir.join("missing-key.json");
