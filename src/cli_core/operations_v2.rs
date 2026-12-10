@@ -789,9 +789,6 @@ fn verify_map_folder(
             "order": order,
             "reason": if valid { None } else { verification.reason.or_else(|| Some("V2 signing order or cryptographic verification failed.".into())) },
         });
-        if let Some(original_path) = relocated_from {
-            file_result["relocatedFrom"] = Value::String(original_path);
-        }
         results.push(file_result);
     }
     let missing = map
