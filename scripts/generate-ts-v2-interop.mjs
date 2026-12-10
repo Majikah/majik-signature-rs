@@ -218,6 +218,29 @@ async function main() {
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
   const requireFromTsSdk = createRequire(packagePath);
   const { zipSync, strToU8 } = requireFromTsSdk("fflate");
+  const nobleFalconPath = requireFromTsSdk.resolve("@noble/post-quantum/falcon.js");
+  const { falcon512padded, falcon1024padded } = await import(pathToFileURL(nobleFalconPath).href);
+  const falconMessage = Buffer.from("Majik Signature Falcon Round 3 padded cross-language fixture.");
+  const falconCases = [
+    ["512", falcon512padded, new Uint8Array(48).fill(0x51)],
+    ["1024", falcon1024padded, new Uint8Array(48).fill(0xa2)],
+  ];
+  for (const [variant, primitive, seed] of falconCases) {
+    const { publicKey, secretKey } = primitive.keygen(seed);
+    const signature = primitive.sign(falconMessage, secretKey);
+    if (!primitive.verify(signature, falconMessage, publicKey)) {
+      throw new Error(`Noble Falcon-${variant} generated a signature that did not verify locally.`);
+    }
+    if (signature.length !== primitive.lengths.signature) {
+      throw new Error(`Noble Falcon-${variant} did not return its fixed padded signature length.`);
+    }
+    await Promise.all([
+      writeFile(join(outputDir, `typescript-falcon-${variant}-message.bin`), falconMessage),
+      writeFile(join(outputDir, `typescript-falcon-${variant}-public-key.bin`), publicKey),
+      writeFile(join(outputDir, `typescript-falcon-${variant}-private-key.bin`), secretKey),
+      writeFile(join(outputDir, `typescript-falcon-${variant}-signature.bin`), signature),
+    ]);
+  }
   run("npm", ["run", "build"], { cwd: tsSdkDir, env, stage: "TypeScript SDK build" });
   const packedOutput = run(
     "npm",
