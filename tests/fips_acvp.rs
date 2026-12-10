@@ -72,27 +72,24 @@ fn reject_acvp_vector(
     let context = hex::decode(context_hex).expect("NIST ACVP context is valid hex");
     let signature = hex::decode(signature_hex).expect("NIST ACVP signature is valid hex");
     assert!(
-        !MajikSignatureHandler::verify_with_context(
-            algorithm,
-            &message,
-            &signature,
-            &public_key,
-            &context,
-        )
-        .expect("well-formed negative ACVP vector must be processed"),
+        !MajikSignatureHandler::verify_with_context(algorithm, &message, &signature, &public_key, &context,)
+            .expect("well-formed negative ACVP vector must be processed"),
         "{algorithm} must reject the published negative ACVP vector"
     );
 }
 
 #[test]
 fn fips205_slh_dsa_verifies_all_nist_acvp_pure_parameter_vectors() {
-    let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/slh_dsa_acvp_fips205.json"))
-            .expect("pinned NIST SLH-DSA ACVP fixture is valid JSON");
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("fixtures/slh_dsa_acvp_fips205.json"))
+        .expect("pinned NIST SLH-DSA ACVP fixture is valid JSON");
     let cases: Vec<SlhDsaAcvpFixture> = serde_json::from_value(fixture["cases"].clone())
         .expect("NIST SLH-DSA ACVP cases match the fixture schema");
 
-    assert_eq!(cases.len(), 13, "all twelve SLH-DSA parameter sets and two negative vectors should be represented");
+    assert_eq!(
+        cases.len(),
+        13,
+        "all twelve SLH-DSA parameter sets and two negative vectors should be represented"
+    );
 
     for case in cases {
         assert!(case.tg_id > 0 && case.tc_id > 0, "invalid ACVP ids in {}", case.id);
