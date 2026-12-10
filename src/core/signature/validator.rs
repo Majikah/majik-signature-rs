@@ -1,4 +1,5 @@
-//! Structural validation for registered signature algorithms, matching core/signature/validator.ts.
+//! Structural and cryptographic validation for registered signature algorithms,
+//! matching core/signature/validator.ts.
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
@@ -6,10 +7,11 @@ use base64::Engine as _;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
 use super::algorithms::SignatureHandlerRegistry;
+use super::handler::MajikSignatureHandler;
 
 type R<T> = MajikSignatureResult<T>;
 
-/// Validates encoded public keys, private keys, and signature values against handler metadata.
+/// Validates encoded public keys, private keys, and signatures against handler metadata.
 pub struct SignatureValidator;
 
 impl SignatureValidator {
@@ -56,5 +58,12 @@ impl SignatureValidator {
     pub fn validate_signature(algorithm: &str, value: &str, field: &str) -> R<Vec<u8>> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
         Self::decode_canonical_base64(value, field, info.signature_bytes)
+    }
+
+    /// Validate canonical encodings and cryptographically verify using the registered primitive.
+    pub fn verify(algorithm: &str, message: &[u8], signature: &str, public_key: &str) -> R<bool> {
+        let signature = Self::validate_signature(algorithm, signature, "signature")?;
+        let public_key = Self::validate_public_key(algorithm, public_key, "publicKey")?;
+        MajikSignatureHandler::verify(algorithm, message, &signature, &public_key)
     }
 }
