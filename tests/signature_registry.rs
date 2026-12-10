@@ -100,14 +100,27 @@ fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
         let decoded_public =
             SignatureValidator::validate_public_key(algorithm, &B64.encode(&public), "publicKey").unwrap();
         assert_eq!(decoded_public, public);
-        assert_eq!(SignatureValidator::validate_public_key_bytes(algorithm, &public, "publicKey").unwrap(), public);
+        assert_eq!(
+            SignatureValidator::validate_public_key_bytes(algorithm, &public, "publicKey").unwrap(),
+            public
+        );
 
         SignatureValidator::validate_private_key(algorithm, &private, "privateKey").unwrap();
+        let decoded_private = SignatureValidator::validate_private_key_base64(
+            algorithm,
+            &B64.encode(&private),
+            "privateKey",
+        )
+        .unwrap();
+        assert_eq!(&*decoded_private, &private);
 
         let decoded_signature =
             SignatureValidator::validate_signature(algorithm, &B64.encode(&signature), "signature").unwrap();
         assert_eq!(decoded_signature, signature);
-        assert_eq!(SignatureValidator::validate_signature_bytes(algorithm, &signature, "signature").unwrap(), signature);
+        assert_eq!(
+            SignatureValidator::validate_signature_bytes(algorithm, &signature, "signature").unwrap(),
+            signature
+        );
     }
 }
 
@@ -133,6 +146,14 @@ fn validator_rejects_wrong_lengths_and_malformed_or_noncanonical_base64() {
     let private_error =
         SignatureValidator::validate_private_key(ED25519, &[0_u8; 63], "privateKey").unwrap_err();
     assert_eq!(private_error.name(), "MajikSignatureKeyError");
+
+    let encoded_private_error = SignatureValidator::validate_private_key_base64(
+        ED25519,
+        &B64.encode([0_u8; 63]),
+        "privateKey",
+    )
+    .unwrap_err();
+    assert_eq!(encoded_private_error.name(), "MajikSignatureKeyError");
 
     let signature_error =
         SignatureValidator::validate_signature(ED25519, &B64.encode([0_u8; 63]), "signature").unwrap_err();
@@ -166,20 +187,15 @@ fn validator_performs_real_ed25519_verification() {
     assert!(
         !SignatureValidator::verify(ED25519, b"tampered message", &signature_b64, &public_key_b64).unwrap()
     );
-    assert!(
-        !SignatureValidator::verify_bytes(ED25519, b"tampered message", &signature, &public_key).unwrap()
-    );
+    assert!(!SignatureValidator::verify_bytes(ED25519, b"tampered message", &signature, &public_key).unwrap());
 
     let mut tampered_signature = signature;
     tampered_signature[0] ^= 0x01;
     assert!(
         !SignatureValidator::verify(ED25519, b"", &B64.encode(&tampered_signature), &public_key_b64).unwrap()
     );
-    assert!(
-        !SignatureValidator::verify_bytes(ED25519, b"", &tampered_signature, &public_key).unwrap()
-    );
+    assert!(!SignatureValidator::verify_bytes(ED25519, b"", &tampered_signature, &public_key).unwrap());
 }
-
 
 #[test]
 fn validator_returns_owned_copies_of_raw_byte_inputs() {

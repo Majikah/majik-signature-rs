@@ -5,6 +5,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use zeroize::Zeroizing;
 
 use super::algorithms::SignatureHandlerRegistry;
 use super::handler::MajikSignatureHandler;
@@ -70,6 +71,26 @@ impl SignatureValidator {
         Ok(decoded)
     }
 
+    /// Decode canonical Base64 into zeroizing private-key storage.
+    pub fn validate_private_key_base64(algorithm: &str, value: &str, field: &str) -> R<Zeroizing<Vec<u8>>> {
+        let info = SignatureHandlerRegistry::require(algorithm)?;
+        let expected_chars = info.private_key_bytes.div_ceil(3) * 4;
+        if value.len() != expected_chars {
+            return Err(MajikSignatureError::key(format!(
+                "{field} for {algorithm} must be canonical Base64 encoding of exactly {} bytes",
+                info.private_key_bytes
+            )));
+        }
+        let decoded = Self::decode_canonical_base64(value, field)?;
+        if decoded.len() != info.private_key_bytes {
+            return Err(MajikSignatureError::key(format!(
+                "{field} for {algorithm} must contain exactly {} bytes",
+                info.private_key_bytes
+            )));
+        }
+        Ok(Zeroizing::new(decoded))
+    }
+
     /// Validate the size of borrowed private-key material without copying it.
     pub fn validate_private_key(algorithm: &str, value: &[u8], field: &str) -> R<()> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
@@ -115,21 +136,16 @@ impl SignatureValidator {
     }
 
     /// Validate raw key/signature bytes and cryptographically verify using the registered primitive.
-    pub fn verify_bytes(
-        algorithm: &str,
-        message: &[u8],
-        signature: &[u8],
-        public_key: &[u8],
-    ) -> R<bool> {
-        let signature = Self::validate_signature_bytes(algorithm, signature, "signature")?;
+    pub fn verify_bytes(algorithm: &str, message: &[u8], signature: &[u8], public_key: &[u8]) -> R<bool> {
         let public_key = Self::validate_public_key_bytes(algorithm, public_key, "publicKey")?;
+        let signature = Self::validate_signature_bytes(algorithm, signature, "signature")?;
         MajikSignatureHandler::verify(algorithm, message, &signature, &public_key)
     }
 
     /// Validate canonical Base64 encodings and cryptographically verify using the registered primitive.
     pub fn verify(algorithm: &str, message: &[u8], signature: &str, public_key: &str) -> R<bool> {
-        let signature = Self::validate_signature(algorithm, signature, "signature")?;
         let public_key = Self::validate_public_key(algorithm, public_key, "publicKey")?;
+        let signature = Self::validate_signature(algorithm, signature, "signature")?;
         MajikSignatureHandler::verify(algorithm, message, &signature, &public_key)
     }
 }
