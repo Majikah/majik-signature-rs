@@ -135,7 +135,6 @@ fn trailing_bytes_cannot_become_part_of_a_canonical_office_signature() {
     }
 }
 
-
 fn entry_directory_offsets(bytes: &[u8], wanted_name: &[u8]) -> (usize, usize) {
     let eocd = bytes.len() - 22;
     let central = read_u32(bytes, eocd + 16);
@@ -219,8 +218,7 @@ fn office_parser_rejects_reused_local_header_offsets_and_overlapping_records() {
 
     let (first_local, _) = entry_directory_offsets(&archive, b"word/document.xml");
     let (_, second_central) = entry_directory_offsets(&archive, b"word/_rels/document.xml.rels");
-    archive[second_central + 42..second_central + 46]
-        .copy_from_slice(&(first_local as u32).to_le_bytes());
+    archive[second_central + 42..second_central + 46].copy_from_slice(&(first_local as u32).to_le_bytes());
 
     assert!(!handler.can_handle(&archive, None));
     assert!(handler.embed(&archive, ENVELOPE).is_err());
