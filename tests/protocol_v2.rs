@@ -364,8 +364,7 @@ fn v2_tsa_nonce_timestamp_and_identity_inputs_are_bounded_and_canonical() {
     let signer_key = create_key();
     // Use a different valid BIP-39 mnemonic: create_key() deliberately returns
     // the same deterministic mnemonic-derived key in this integration-test module.
-    const TSA_MNEMONIC: &str =
-        "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    const TSA_MNEMONIC: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
     let tsa_key = MajikKey::create(
         TSA_MNEMONIC,
         PASSPHRASE,
