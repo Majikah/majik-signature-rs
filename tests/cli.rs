@@ -77,6 +77,76 @@ fn every_cli_command_rejects_unknown_options_and_conflicting_protocol_selectors(
 }
 
 #[test]
+fn cli_accepts_and_loads_a_real_majik_key_json_backup() {
+    let dir = tempdir("cli_key_backup_valid");
+    let key_path = write_key(&dir, "json-backup-signer");
+    let key_json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&key_path).unwrap()).expect("Majik Key JSON backup");
+
+    for field in ["id", "fingerprint", "encryptedPrivateKey", "edPublicKey", "mlDsaPublicKey"] {
+        assert!(
+            key_json.get(field).is_some_and(serde_json::Value::is_string),
+            "Majik Key JSON backup must contain string field {field}: {key_json}"
+        );
+    }
+
+    let input = dir.join("key-load.txt");
+    std::fs::write(&input, b"CLI loads a valid exported Majik Key").unwrap();
+    let (code, stdout, stderr) = mjksig(&[
+        "can-sign",
+        input.to_str().unwrap(),
+        "--key",
+        &key_path,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "valid JSON backup must load: {stdout} {stderr}");
+    let result: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(result["permitted"], true);
+}
+
+#[test]
+fn cli_rejects_malformed_majik_key_json_with_a_load_error() {
+    let dir = tempdir("cli_key_backup_invalid");
+    let key_path = dir.join("invalid-key.json");
+    std::fs::write(&key_path, br#"{"not":"a MajikKey"}"#).unwrap();
+    let input = dir.join("invalid-key-input.txt");
+    std::fs::write(&input, b"input that must not be signed").unwrap();
+
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input.to_str().unwrap(), "--key", key_path.to_str().unwrap()]);
+    assert_eq!(code, 1, "malformed key backup must be an operation failure: {stdout} {stderr}");
+    assert!(stdout.is_empty(), "failed key loading must not emit a JSON success result: {stdout}");
+    assert!(
+        stderr.contains("Failed to load Majik Key"),
+        "malformed key must be reported by the key-import path: {stderr}"
+    );
+    assert_eq!(
+        std::fs::read(&input).unwrap(),
+        b"input that must not be signed",
+        "key-load failure must not mutate the input file"
+    );
+}
+
+#[test]
+fn cli_rejects_png_majik_key_backups_with_the_documented_limitation() {
+    let dir = tempdir("cli_png_key_backup");
+    let key_path = dir.join("key.png");
+    std::fs::write(&key_path, [0x89, 0x50, 0x4e, 0x47]).unwrap();
+    let input = dir.join("png-key-input.txt");
+    std::fs::write(&input, b"input that must not be signed").unwrap();
+
+    let (code, stdout, stderr) =
+        mjksig(&["sign", input.to_str().unwrap(), "--key", key_path.to_str().unwrap()]);
+    assert_eq!(code, 1, "PNG backup must be an operation failure: {stdout} {stderr}");
+    assert!(stdout.is_empty(), "unsupported key format must not emit JSON stdout: {stdout}");
+    assert!(
+        stderr.contains("PNG Majik Key backups are not supported"),
+        "CLI must preserve the documented PNG key-backup limitation: {stderr}"
+    );
+    assert_eq!(std::fs::read(&input).unwrap(), b"input that must not be signed");
+}
+
+#[test]
 fn embedded_sign_inspect_verify_seal() {
     let dir = tempdir("cli_embedded");
     let key = write_key(&dir, "alice");
