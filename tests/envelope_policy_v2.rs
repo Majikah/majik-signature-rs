@@ -129,6 +129,40 @@ fn assert_v2_policy_append_allowed(
     assert!(completed.verify_policy_integrity().valid, "{label}");
 }
 
+
+fn assert_v2_policy_append_rejected(
+    issuer: &majik_key::MajikKey,
+    signer_rule: EnvelopeSignerRuleV2,
+    algorithm_rule: EnvelopeAlgorithmRuleV2,
+    participant: &majik_key::MajikKey,
+    participant_algorithms: &[String],
+    label: &str,
+) {
+    let envelope = MajikSignatureEnvelopeV2::empty()
+        .with_policy(
+            EnvelopePolicyOptionsV2 { signers: signer_rule, algorithms: algorithm_rule },
+            issuer.fingerprint(),
+        )
+        .unwrap();
+    let issuer_record = create_issuer_record(label.as_bytes(), issuer, &envelope);
+    let signed = envelope.with_signature(&issuer_record).unwrap();
+    let participant_record = MajikSignatureRecordV2::sign(
+        label.as_bytes(),
+        participant,
+        Some(&SignOptionsV2 {
+            algorithms: Some(participant_algorithms.to_vec()),
+            timestamp: Some("2026-12-10T00:01:00.000Z".into()),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+    let error = signed.with_signature(&participant_record).unwrap_err();
+    assert!(
+        !error.to_string().is_empty(),
+        "V2 policy must reject unauthorized participant append ({label})"
+    );
+}
+
 #[test]
 fn issuer_policy_accepts_allowlisted_participant_with_a_permitted_algorithm_subset() {
     let issuer = new_key("policy-v2-issuer");
@@ -605,5 +639,36 @@ fn issuer_policy_append_authorization_covers_every_signer_and_algorithm_rule_pai
         &open_subset,
         &subset,
         "v2-open-open",
+    );
+}
+
+#[test]
+fn issuer_policy_rejects_invalid_profiles_for_each_open_signer_rule_pair() {
+    let issuer = new_key("policy-v2-open-rule-issuer");
+    let issuer_algorithms = algorithms();
+    let subset = vec!["pq:ml-dsa-87".to_string()];
+    let participant_full = new_key("policy-v2-open-rule-full");
+    let participant_subset = new_key("policy-v2-open-rule-subset");
+
+    // Open signer identity does not waive the exact issuer profile rule.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &participant_subset,
+        &subset,
+        "v2-open-issuer-wrong-profile",
+    );
+
+    // Open signer identity does not waive an explicit algorithm allowlist.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Allowlist {
+            allowed_algorithms: subset,
+        },
+        &participant_full,
+        &issuer_algorithms,
+        "v2-open-allowlist-unauthorized-algorithm",
     );
 }
