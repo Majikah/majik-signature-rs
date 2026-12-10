@@ -499,4 +499,3 @@ fn v1_policy_append_authorization_covers_every_signer_and_algorithm_rule_pair() 
         "open-open",
     );
 }
-
