@@ -465,3 +465,44 @@ mod tests {
         assert_eq!(result.validation, MajikArtifactValidation::Invalid);
     }
 }
+
+/// Inspect a UTF-8 JSON artifact string without requiring callers to parse it first.
+///
+/// This is the Rust equivalent of the TypeScript inspection overload for JSON
+/// text. The returned encoding is `Json`; validation remains structural only
+/// and does not establish signer or TSA trust.
+pub fn inspect_majik_artifact_json_str(input: &str, validate_payload: bool) -> MajikArtifactInspection {
+    let parsed = match serde_json::from_str::<serde_json::Value>(input) {
+        Ok(value) => value,
+        Err(error) => {
+            return MajikArtifactInspection {
+                kind: MajikArtifactKind::Unknown,
+                encoding: MajikArtifactEncoding::Json,
+                container_version: None,
+                schema_version: None,
+                supported: false,
+                validation: MajikArtifactValidation::Invalid,
+                size: input.len(),
+                error: Some(error.to_string()),
+            };
+        }
+    };
+
+    if !parsed.is_object() {
+        return MajikArtifactInspection {
+            kind: MajikArtifactKind::Unknown,
+            encoding: MajikArtifactEncoding::Json,
+            container_version: None,
+            schema_version: None,
+            supported: false,
+            validation: MajikArtifactValidation::Invalid,
+            size: input.len(),
+            error: Some("JSON root must be an object".into()),
+        };
+    }
+
+    let mut result = inspect_majik_artifact_json(&parsed, validate_payload);
+    result.encoding = MajikArtifactEncoding::Json;
+    result.size = input.len();
+    result
+}
