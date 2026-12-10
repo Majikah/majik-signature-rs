@@ -14,7 +14,24 @@ use majik_signature::{
     create_majik_signature_map_v2, HashAlgorithmId, SignOptionsV2,
 };
 
-struct ErrorAfterPrefixReader {\n    emitted: bool,\n}\n\nimpl Read for ErrorAfterPrefixReader {\n    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {\n        if !self.emitted {\n            self.emitted = true;\n            let bytes = b\"partial reader bytes\";\n            let count = bytes.len().min(output.len());\n            output[..count].copy_from_slice(&bytes[..count]);\n            return Ok(count);\n        }\n        Err(io::Error::new(io::ErrorKind::Interrupted, \"simulated interrupted source\"))\n    }\n}\n\nstruct FragmentedReader<'a> {
+struct ErrorAfterPrefixReader {
+    emitted: bool,
+}
+
+impl Read for ErrorAfterPrefixReader {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        if !self.emitted {
+            self.emitted = true;
+            let bytes = b"partial reader bytes";
+            let count = bytes.len().min(output.len());
+            output[..count].copy_from_slice(&bytes[..count]);
+            return Ok(count);
+        }
+        Err(io::Error::new(io::ErrorKind::Interrupted, "simulated interrupted source"))
+    }
+}
+
+struct FragmentedReader<'a> {
     content: &'a [u8],
     offset: usize,
     fragments: &'a [usize],
@@ -171,7 +188,6 @@ fn reader_entry_builder_enforces_expected_length_maximum_and_cancellation() {
     )
     .is_err());
 }
-
 
 #[test]
 fn reader_builder_propagates_source_errors_and_rejects_short_declared_lengths() {
