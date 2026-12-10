@@ -91,6 +91,22 @@ impl SignatureValidator {
         Ok(Zeroizing::new(decoded))
     }
 
+    /// Validate and return an owned, zeroizing copy of raw private-key material.
+    pub fn validate_private_key_bytes(
+        algorithm: &str,
+        value: &[u8],
+        field: &str,
+    ) -> R<Zeroizing<Vec<u8>>> {
+        let info = SignatureHandlerRegistry::require(algorithm)?;
+        if value.len() != info.private_key_bytes {
+            return Err(MajikSignatureError::key(format!(
+                "{field} for {algorithm} must contain exactly {} bytes",
+                info.private_key_bytes
+            )));
+        }
+        Ok(Zeroizing::new(value.to_vec()))
+    }
+
     /// Validate the size of borrowed private-key material without copying it.
     pub fn validate_private_key(algorithm: &str, value: &[u8], field: &str) -> R<()> {
         let info = SignatureHandlerRegistry::require(algorithm)?;

@@ -110,6 +110,9 @@ fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
             SignatureValidator::validate_private_key_base64(algorithm, &B64.encode(&private), "privateKey")
                 .unwrap();
         assert_eq!(&*decoded_private, &private);
+        let decoded_private_bytes =
+            SignatureValidator::validate_private_key_bytes(algorithm, &private, "privateKey").unwrap();
+        assert_eq!(&*decoded_private_bytes, &private);
 
         let decoded_signature =
             SignatureValidator::validate_signature(algorithm, &B64.encode(&signature), "signature").unwrap();
@@ -143,6 +146,9 @@ fn validator_rejects_wrong_lengths_and_malformed_or_noncanonical_base64() {
     let private_error =
         SignatureValidator::validate_private_key(ED25519, &[0_u8; 63], "privateKey").unwrap_err();
     assert_eq!(private_error.name(), "MajikSignatureKeyError");
+    let raw_private_error =
+        SignatureValidator::validate_private_key_bytes(ED25519, &[0_u8; 63], "privateKey").unwrap_err();
+    assert_eq!(raw_private_error.name(), "MajikSignatureKeyError");
 
     let encoded_private_error =
         SignatureValidator::validate_private_key_base64(ED25519, &B64.encode([0_u8; 63]), "privateKey")
@@ -194,16 +200,21 @@ fn validator_performs_real_ed25519_verification() {
 #[test]
 fn validator_returns_owned_copies_of_raw_byte_inputs() {
     let mut public_key = vec![0x11; 32];
-    let mut signature = vec![0x22; 64];
+    let mut private_key = vec![0x22; 64];
+    let mut signature = vec![0x33; 64];
 
     let validated_public =
         SignatureValidator::validate_public_key_bytes(ED25519, &public_key, "publicKey").unwrap();
+    let validated_private =
+        SignatureValidator::validate_private_key_bytes(ED25519, &private_key, "privateKey").unwrap();
     let validated_signature =
         SignatureValidator::validate_signature_bytes(ED25519, &signature, "signature").unwrap();
 
-    public_key.fill(0x33);
-    signature.fill(0x44);
+    public_key.fill(0x44);
+    private_key.fill(0x55);
+    signature.fill(0x66);
 
     assert_eq!(validated_public, vec![0x11; 32]);
-    assert_eq!(validated_signature, vec![0x22; 64]);
+    assert_eq!(&*validated_private, &vec![0x22; 64]);
+    assert_eq!(validated_signature, vec![0x33; 64]);
 }

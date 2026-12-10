@@ -129,6 +129,55 @@ fn cli_usage_validation_matches_typescript_2_0_1() {
     ]);
     assert_eq!(code, 2, "V2 MJKSMAP co-sign must reject --tsa-token: {stderr}");
     assert!(stderr.contains("--tsa-token requires single-file --detached"));
+
+    let (code, _, stderr) = mjksig(&["sign", "missing.txt"]);
+    assert_eq!(code, 2, "sign must require a key: {stderr}");
+    assert!(stderr.to_lowercase().contains("required"));
+
+    let (code, _, stderr) =
+        mjksig(&["sign", "missing.txt", "-k", "missing.json", "--bundle"]);
+    assert_eq!(code, 2, "--bundle without map/cosign must be a usage error: {stderr}");
+    assert!(stderr.contains("--bundle requires --map or --cosign"));
+
+    let (code, _, stderr) = mjksig(&[
+        "sign",
+        "missing.txt",
+        "-k",
+        "missing.json",
+        "--v2",
+        "--map",
+        "--cosign",
+        "signatures.mjksmap",
+    ]);
+    assert_eq!(code, 2, "--map and --cosign must be rejected together: {stderr}");
+    assert!(stderr.contains("--map and --cosign cannot be combined"));
+
+    let (code, _, stderr) = mjksig(&[
+        "sign",
+        "missing.txt",
+        "-k",
+        "missing.json",
+        "--v2",
+        "--detached",
+        "--cosign",
+        "signatures.mjksmap",
+    ]);
+    assert_eq!(code, 2, "--detached and --cosign must be rejected together: {stderr}");
+    assert!(stderr.contains("--detached and --cosign cannot be combined"));
+
+    let (code, _, stderr) = mjksig(&[
+        "sign",
+        "missing.txt",
+        "-k",
+        "missing.json",
+        "--v2",
+        "--allow-key",
+        "missing-allowlist.json",
+        "--cosign",
+        "signatures.mjksmap",
+    ]);
+    assert_eq!(code, 2, "--allow-key and --cosign must be rejected together: {stderr}");
+    assert!(stderr.contains("--allow-key cannot be used with --cosign"));
 }
 
 fn tempdir(name: &str) -> std::path::PathBuf {
@@ -233,6 +282,8 @@ fn v2_cli_algorithm_and_hash_selection_roundtrip() {
         &key,
         "--v2",
         "--algorithm",
+        "classic:ed25519",
+        "--algorithm",
         "pq:ml-dsa-87",
         "--hash-algorithm",
         "hash:sha3-512",
@@ -243,7 +294,10 @@ fn v2_cli_algorithm_and_hash_selection_roundtrip() {
     let signed: serde_json::Value = serde_json::from_str(&stdout).expect("sign JSON output");
     assert_eq!(signed["ok"].as_bool(), Some(true));
     assert_eq!(signed["schemaVersion"].as_u64(), Some(2));
-    assert_eq!(signed["algorithms"], serde_json::json!(["pq:ml-dsa-87"]));
+    assert_eq!(
+        signed["algorithms"],
+        serde_json::json!(["classic:ed25519", "pq:ml-dsa-87"])
+    );
     assert_eq!(signed["contentHash"]["alg"].as_str(), Some("hash:sha3-512"));
 
     let (code, stdout, stderr) = mjksig(&["verify", input_path, "--v2", "--key", &key, "--json"]);
