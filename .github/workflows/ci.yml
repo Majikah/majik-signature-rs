@@ -51,8 +51,8 @@ jobs:
 
       - name: Exercise Windows output races and interrupted staging
         run: |
-          cargo test --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner -- --exact
-          cargo test --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination -- --exact
+          cargo test --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner
+          cargo test --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination
 
       # - uses: actions/setup-python@v5
       #   with:
