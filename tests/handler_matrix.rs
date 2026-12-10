@@ -163,7 +163,6 @@ fn ooxml_sniffing_covers_word_excel_and_powerpoint_package_entries() {
     }
 }
 
-
 fn minimal_jpeg() -> Vec<u8> {
     vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9]
 }
