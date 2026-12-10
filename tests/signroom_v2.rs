@@ -475,3 +475,60 @@ fn v2_signroom_rejects_reused_challenge_ids_across_participants() {
     assert!(rejected.results.iter().all(|result| !result.valid));
     assert!(rejected.reason.as_deref().unwrap_or_default().contains("distinct one-time challenge"));
 }
+
+
+#[test]
+fn v2_signroom_enforces_required_and_trusted_tsa_policies_for_each_participant() {
+    let signer = new_key("signroom-v2-required-tsa-signer");
+    let content = b"SignRoom TSA policy must be enforced independently of signature validity";
+    let session_context = context("challenge-required-tsa");
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let signed = MajikSignatureSessionV2::sign_file(
+        content,
+        &signer,
+        &sign_options(session_context.clone(), None),
+    )
+    .unwrap();
+    let signer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&signer, &algorithms).unwrap();
+    let signer_id = signer_trust.signer_id.clone();
+
+    let base_options = SessionFileVerifyOptionsV2 {
+        expected_session_contexts: HashMap::from([(signer_id.clone(), session_context)]),
+        expected_signer_public_keys: HashMap::from([(signer_id, signer_trust)]),
+        mime_type: Some("text/plain".into()),
+        ..Default::default()
+    };
+
+    let mut require_tsa = base_options.clone();
+    require_tsa.require_tsa = Some(true);
+    let missing_tsa = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(signed.mjksig.clone()),
+        &require_tsa,
+    )
+    .unwrap();
+    assert!(!missing_tsa.valid);
+    assert_eq!(missing_tsa.tsa_results.len(), 1);
+    assert!(!missing_tsa.tsa_results[0].present);
+    assert!(!missing_tsa.tsa_results[0].valid);
+    assert!(missing_tsa.tsa_results[0]
+        .reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("TSA attestation is required"));
+
+    let mut require_trusted_tsa = base_options;
+    require_trusted_tsa.require_trusted_tsa = Some(true);
+    let untrusted_missing_tsa = MajikSignatureSessionV2::verify_file(
+        content,
+        &EnvelopeInputV2::Mjksig(signed.mjksig),
+        &require_trusted_tsa,
+    )
+    .unwrap();
+    assert!(!untrusted_missing_tsa.valid);
+    assert!(untrusted_missing_tsa.reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("trusted TSA public key"));
+}
