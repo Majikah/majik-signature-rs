@@ -558,6 +558,27 @@ fn wav_legacy_chunk_append_is_preserved_when_signature_metadata_is_removed() {
 }
 
 #[test]
+fn mp3_legacy_audio_append_is_preserved_by_strip_and_canonicalization() {
+    let handler = Mp3Handler;
+    let original = minimal_mp3();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+
+    for trailing in [&[0xaa][..], &[0xaa, 0xbb, 0xcc, 0xdd, 0xee][..]] {
+        let mut appended = signed.clone();
+        appended.extend_from_slice(trailing);
+        assert_eq!(handler.extract(&appended).unwrap().as_deref(), Some(ENVELOPE));
+
+        let mut expected = original.clone();
+        expected.extend_from_slice(trailing);
+        assert_eq!(handler.strip(&appended).unwrap(), expected);
+        assert_eq!(
+            assert_canonical(&handler, &appended, ENVELOPE),
+            CanonicalResult::Ok { original: expected }
+        );
+    }
+}
+
+#[test]
 fn office_zip_legacy_trailing_bytes_are_handled_without_losing_package_entries() {
     let handler = OfficeHandler;
     let original = odf_archive("application/vnd.oasis.opendocument.text");
