@@ -75,6 +75,10 @@ fn hash_cbor_value(bytes: &[u8]) -> MajikHashCBOR {
         match (key, value) {
             (Value::Text(name), Value::Text(value)) if name == "alg" => algorithm = Some(value),
             (Value::Text(name), Value::Bytes(value)) if name == "hash" => digest = Some(value),
+            (Value::Text(name), Value::Tag(64, inner)) if name == "hash" => match *inner {
+                Value::Bytes(value) => digest = Some(value),
+                _ => panic!("TypeScript hash CBOR tag 64 must contain a byte string"),
+            },
             _ => {}
         }
     }
