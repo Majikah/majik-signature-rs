@@ -26,7 +26,7 @@ use crate::core::cbor::{decode_cbor, encode_cbor};
 use crate::core::cbor::{signature_from_cbor, signature_to_cbor};
 use crate::core::constants::*;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
+use crate::core::hash::{base64_to_bytes, bytes_to_base64, hash_content, HashAlgorithmId, MajikHash};
 use crate::core::payload::{
     build_signature_attestation_bytes, build_signing_payload, build_tsa_canonical_bytes, PayloadFields,
 };
@@ -141,6 +141,11 @@ impl MajikSignature {
     pub fn content_hash(&self) -> &str {
         &self.content_hash
     }
+
+    /// Return the content digest as an immutable typed SHA-256 value.
+    pub fn content_hash_value(&self) -> R<MajikHash> {
+        MajikHash::from_legacy_base64(&self.content_hash, HashAlgorithmId::Sha256)
+    }
     /// Return the optional advisory content type included in the signing payload.
     pub fn content_type(&self) -> Option<&str> {
         self.content_type.as_deref()
@@ -161,6 +166,14 @@ impl MajikSignature {
     pub fn allowlist_hash(&self) -> Option<&str> {
         self.allowlist_hash.as_deref()
     }
+
+    /// Return the optional allowlist digest as an immutable typed SHA-256 value.
+    pub fn allowlist_hash_value(&self) -> R<Option<MajikHash>> {
+        self.allowlist_hash
+            .as_deref()
+            .map(|value| MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256))
+            .transpose()
+    }
     /// Expiry after which [`verify`](Self::verify) rejects this signature; `None` = never expires.
     pub fn valid_until(&self) -> Option<&str> {
         self.valid_until.as_deref()
@@ -169,9 +182,25 @@ impl MajikSignature {
     pub fn version_chain_hash(&self) -> Option<&str> {
         self.version_chain_hash.as_deref()
     }
+
+    /// Return the optional revision-chain digest as an immutable typed SHA-256 value.
+    pub fn version_chain_hash_value(&self) -> R<Option<MajikHash>> {
+        self.version_chain_hash
+            .as_deref()
+            .map(|value| MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256))
+            .transpose()
+    }
     /// Signed commitment to the SignRoom session, challenge, and policy.
     pub fn session_context_hash(&self) -> Option<&str> {
         self.session_context_hash.as_deref()
+    }
+
+    /// Return the optional SignRoom context digest as an immutable typed SHA-256 value.
+    pub fn session_context_hash_value(&self) -> R<Option<MajikHash>> {
+        self.session_context_hash
+            .as_deref()
+            .map(|value| MajikHash::from_legacy_base64(value, HashAlgorithmId::Sha256))
+            .transpose()
     }
     /// Return the optional attached TSA token; presence alone does not establish TSA trust.
     pub fn tsa(&self) -> Option<&MajikTimestamp> {
