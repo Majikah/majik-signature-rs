@@ -4,12 +4,13 @@
  *
  * The key is created by the published Majik Key CLI (npx) and remains
  * passphrase-encrypted on disk. Signatures and MJKSMAP files are produced by
- * the TypeScript SDK's actual mjksig CLI, invoked through npx from a locally
- * packed build of the pinned TypeScript source checkout.
+ * the exact published TypeScript SDK 2.0.2 package from the npm registry.
+ * The package is installed separately for its public dist modules and packed
+ * by exact version for reciprocal CLI verification.
  *
  * Usage:
- *   node scripts/generate-ts-v2-interop.mjs --ts-sdk-dir ../majik-signature
- *   node scripts/generate-ts-v2-interop.mjs --ts-sdk-dir ../majik-signature --output-dir ./target/ts-v2-interop
+ *   node scripts/generate-ts-v2-interop.mjs
+ *   node scripts/generate-ts-v2-interop.mjs --output-dir ./target/ts-v2-interop
  *
  * MAJIK_KEY_PASSPHRASE may be supplied by the caller. A test-only passphrase
  * is used when omitted; it must never be used for a real key.
@@ -27,6 +28,8 @@ import { pathToFileURL } from "node:url";
 const TEST_PASSPHRASE = "interop-test-only-passphrase";
 const FIXED_TIMESTAMP = "2026-12-09T04:00:00.000Z";
 const DEFAULT_KEY_CLI_VERSION = "1.3.0";
+const SIGNATURE_SDK_PACKAGE = "@majikah/majik-signature";
+const SIGNATURE_SDK_VERSION = "2.0.2";
 
 function readOption(name) {
   const index = process.argv.indexOf(name);
@@ -81,22 +84,6 @@ function assertCliSuccess(result, label) {
 }
 
 async function main() {
-  const tsSdkDirInput = readOption("--ts-sdk-dir") ?? process.env.MAJIK_SIGNATURE_TS_DIR;
-  if (!tsSdkDirInput) {
-    throw new Error("Provide --ts-sdk-dir or MAJIK_SIGNATURE_TS_DIR for the TypeScript SDK checkout.");
-  }
-
-  const tsSdkDir = resolve(tsSdkDirInput);
-  const packagePath = join(tsSdkDir, "package.json");
-  if (!existsSync(packagePath)) {
-    throw new Error(`TypeScript SDK package.json was not found in ${tsSdkDir}.`);
-  }
-
-  const packageJson = JSON.parse(await readFile(packagePath, "utf8"));
-  if (packageJson.name !== "@majikah/majik-signature" || packageJson.version !== "2.0.2") {
-    throw new Error("The interoperability producer must be @majikah/majik-signature 2.0.2 source.");
-  }
-
   const requestedOutput = readOption("--output-dir") ?? process.env.MAJIK_TS_INTEROP_DIR;
   const outputDir = requestedOutput
     ? resolve(requestedOutput)
@@ -106,6 +93,23 @@ async function main() {
       })();
 
   await mkdir(outputDir, { recursive: true });
+  const packageInstallRoot = join(outputDir, "_npm-sdk");
+  await mkdir(packageInstallRoot, { recursive: true });
+  run(
+    "npm",
+    ["install", "--prefix", packageInstallRoot, "--no-audit", "--no-fund", "--ignore-scripts", `${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}`],
+    { cwd: outputDir, env: process.env, stage: `Install published ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}` },
+  );
+
+  const tsSdkDir = join(packageInstallRoot, "node_modules", "@majikah", "majik-signature");
+  const packagePath = join(tsSdkDir, "package.json");
+  if (!existsSync(packagePath)) {
+    throw new Error(`Published ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION} package was not installed at the expected path.`);
+  }
+  const packageJson = JSON.parse(await readFile(packagePath, "utf8"));
+  if (packageJson.name !== SIGNATURE_SDK_PACKAGE || packageJson.version !== SIGNATURE_SDK_VERSION) {
+    throw new Error(`Expected ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}; received ${packageJson.name}@${packageJson.version}.`);
+  }
   const keyPath = join(outputDir, "majik-key.json");
   const tsaKeyPath = join(outputDir, "majik-tsa-key.json");
   const messagePath = join(outputDir, "typescript-message.txt");
@@ -212,10 +216,8 @@ async function main() {
   const tsaPublicKeys = parseJsonOutput(tsaPublicKeysOutput, "Majik Key TSA keys");
   assertCliSuccess(tsaPublicKeys, "Majik Key TSA keys");
 
-  // Build and pack the exact TypeScript SDK checkout. Version 2.0.2 is the
-  // source version under parity review and must not silently resolve to an
-  // older published npm dist-tag.
-  run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
+  // Load cryptographic primitives from the exact installed published npm
+  // package dependency graph; do not build from a mutable source checkout.
   const requireFromTsSdk = createRequire(packagePath);
   const { zipSync, strToU8 } = requireFromTsSdk("fflate");
   const nobleFalconPath = requireFromTsSdk.resolve("@noble/post-quantum/falcon.js");
@@ -249,7 +251,7 @@ async function main() {
   const { ml_dsa44, ml_dsa65, ml_dsa87 } = await import(pathToFileURL(nobleMlDsaPath).href);
   const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
   const { slh_dsa_sha2_128s, slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_sha2_192f, slh_dsa_sha2_256s, slh_dsa_sha2_256f, slh_dsa_shake_128s, slh_dsa_shake_128f, slh_dsa_shake_192s, slh_dsa_shake_192f, slh_dsa_shake_256s, slh_dsa_shake_256f } = await import(pathToFileURL(nobleSlhDsaPath).href);
-  const pqMessage = Buffer.from("Majik Signature pinned-source ML-DSA and SLH-DSA compatibility fixture.");
+  const pqMessage = Buffer.from("Majik Signature published npm ML-DSA and SLH-DSA compatibility fixture.");
   const pqCases = [
     ["ml-dsa-44", ml_dsa44, 0x44],
     ["ml-dsa-65", ml_dsa65, 0x65],
@@ -282,11 +284,10 @@ async function main() {
     ]);
   }
 
-  run("npm", ["run", "build"], { cwd: tsSdkDir, env, stage: "TypeScript SDK build" });
   const packedOutput = run(
     "npm",
-    ["pack", "--json", "--pack-destination", outputDir],
-    { cwd: tsSdkDir, env, stage: "TypeScript SDK npm pack" },
+    ["pack", "--json", "--pack-destination", outputDir, `${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}`],
+    { cwd: outputDir, env, stage: `Pack published ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}` },
   );
   const packed = parseJsonOutput(packedOutput, "npm pack");
   const tarballName = packed?.[0]?.filename;
@@ -615,7 +616,9 @@ async function main() {
       schemaVersion: 2,
       signatureSdk: packageJson.name,
       signatureSdkVersion: packageJson.version,
-      signatureSdkCommit: process.env.MAJIK_SIGNATURE_TS_REF ?? "local-checkout",
+      signatureSdkSource: "npm-registry",
+      signatureSdkCommit: null,
+      packageInstallPath: "_npm-sdk/node_modules/@majikah/majik-signature",
       majikKeyPackage: "@majikah/majik-key",
       majikKeyVersion: DEFAULT_KEY_CLI_VERSION,
       signerId,

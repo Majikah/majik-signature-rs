@@ -4,9 +4,9 @@ This file tracks the TypeScript SDK and its Rust port:
 - TypeScript: https://github.com/Majikah/majik-signature
 - Rust: https://github.com/Majikah/majik-signature-rs
 
-**Snapshot:** 11 December 2026. PR #17 is merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`; it landed the Stage 1 parity foundation and hardening tranche, not exhaustive parity. The TypeScript workflow pin is the exact merged TypeScript PR #19 commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; TypeScript PR #18 is closed without merging. This audit records suite-by-suite implementation evidence and language-specific exclusions. The active remaining acceptance checklist is [STAGE_1_PARITY_FOLLOW_UP.md](STAGE_1_PARITY_FOLLOW_UP.md); do not treat this table or the merged PR as a claim that every Vitest assertion is ported.
+**Snapshot:** 11 December 2026. PR #17 is merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`; it landed the Stage 1 parity foundation and hardening tranche, not exhaustive parity. The original PR #17 baseline used the exact merged TypeScript PR #19 commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; the active follow-up interoperability job installs the published `@majikah/majik-signature@2.0.2` npm package (tag target `f954bfbb1c3861b16fa78d3e15bccf70d005ccbf`). TypeScript PR #18 is closed without merging. This audit records suite-by-suite implementation evidence and language-specific exclusions. The active remaining acceptance checklist is [STAGE_1_PARITY_FOLLOW_UP.md](STAGE_1_PARITY_FOLLOW_UP.md); do not treat this table or the merged PR as a claim that every Vitest assertion is ported.
 
-This audit distinguishes seeded cross-language interoperability fixtures from independent standards known-answer tests. The fixture generator is executed against the exact TypeScript 2.0.2 commit pinned by CI; it is not a floating-main test.
+This audit distinguishes seeded cross-language interoperability fixtures from independent standards known-answer tests. The fixture generator installs and packs the exact published TypeScript npm package version `2.0.2`; it does not depend on a source checkout or floating `latest` dist-tag.
 
 ## What parity means
 

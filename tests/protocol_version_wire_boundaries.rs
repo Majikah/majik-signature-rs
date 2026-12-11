@@ -135,13 +135,14 @@ fn logical_envelope_and_policy_versions_reject_unsupported_json_and_cbor() {
     }
 
     // V2 policy version 2 is not a forward-compatible variant of policy v1.
+    let policy_issuer_id = key.fingerprint().to_string();
     let policy_envelope = V2Envelope::empty()
         .with_policy(
             EnvelopePolicyOptionsV2 {
                 signers: EnvelopeSignerRuleV2::Open,
                 algorithms: EnvelopeAlgorithmRuleV2::Issuer,
             },
-            "fixture-issuer",
+            &policy_issuer_id,
         )
         .unwrap();
     let mut invalid_policy_json = serde_json::to_value(policy_envelope.to_json()).unwrap();

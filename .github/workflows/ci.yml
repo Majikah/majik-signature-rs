@@ -81,7 +81,6 @@ jobs:
       MAJIK_KEY_PASSPHRASE: interop-test-only-passphrase
       MAJIK_TS_INTEROP_DIR: .ci/majik-ts-v2-interop
       RUST_TS_INTEROP_OUTPUT_DIR: .ci/majik-rust-v2-interop
-      MAJIK_SIGNATURE_TS_REF: 0f9a1897bef45db6d11f6d112bfbd61b1af091d6
 
     steps:
       - uses: actions/checkout@v4
@@ -98,7 +97,6 @@ jobs:
         run: |
           mkdir -p "$RUST_TS_INTEROP_OUTPUT_DIR"
           node scripts/generate-ts-v2-interop.mjs \
-            --ts-sdk-dir .interop/majik-signature-ts \
             --output-dir "$MAJIK_TS_INTEROP_DIR"
 
       - name: Verify TypeScript V2 artifacts with Rust
@@ -109,4 +107,4 @@ jobs:
           node scripts/verify-rust-v2-interop.mjs \
             --interop-dir "$MAJIK_TS_INTEROP_DIR" \
             --rust-output-dir "$RUST_TS_INTEROP_OUTPUT_DIR" \
-            --ts-sdk-dir .interop/majik-signature-ts
+

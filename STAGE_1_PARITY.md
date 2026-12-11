@@ -12,7 +12,7 @@ Stage 1 targets stable, non-image-stamping behavioral and public-API parity betw
 - TypeScript: `Majikah/majik-signature`, package `2.0.2`.
 - Rust: `Majikah/majik-signature-rs`, crate `2.0.0`.
 
-The Rust CI interoperability job pins TypeScript commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`, the exact merge commit of TypeScript PR [#19](https://github.com/Majikah/majik-signature/pull/19), merged on 10 December 2026. Both interoperability directions passed in Rust CI run [#604](https://github.com/Majikah/majik-signature-rs/actions/runs/48490384922), using the exact merged source. TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18) is closed without merging; its fail-closed Falcon-removal direction was superseded by the padded Round 3 compatibility implementation in #19.
+The original PR #17 baseline pinned the exact merge commit of TypeScript PR [#19](https://github.com/Majikah/majik-signature/pull/19), `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; both directions passed in Rust CI run [#604](https://github.com/Majikah/majik-signature-rs/actions/runs/48490384922). The active PR #18 workflow now targets the published npm package `@majikah/majik-signature@2.0.2` (tag `v2.0.2`, release commit `f954bfbb1c3861b16fa78d3e15bccf70d005ccbf`) rather than a source checkout. Comparing the 2.0.1 code baseline with the 2.0.2 release shows only package-version changes in `package.json` and `package-lock.json`; no TypeScript source or test files changed. TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18) is closed without merging; its fail-closed Falcon-removal direction was superseded by the padded Round 3 compatibility implementation in #19.
 
 Rust base commit for this PR: `96542b1812b5255099556f4a11a209cb85c5be08`.
 

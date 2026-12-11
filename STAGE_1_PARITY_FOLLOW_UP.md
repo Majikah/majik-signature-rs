@@ -3,11 +3,11 @@
 **Status snapshot:** 11 December 2026  
 **Baseline PR:** [#17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
 **Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft).  
-**Compatibility target:** TypeScript `Majikah/majik-signature` 2.0.2 at pinned commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; Rust crate 2.0.0.
+**Compatibility target:** published npm package `@majikah/majik-signature@2.0.2` (tag `v2.0.2`, release commit `f954bfbb1c3861b16fa78d3e15bccf70d005ccbf`); Rust crate 2.0.0. CI installs and packs that exact npm version rather than checking out a floating source branch.
 
 This tracker contains only acceptance work not completed by the merged #17 baseline and the current #18 changes. The checked coverage in [STAGE_1_PARITY.md](STAGE_1_PARITY.md) and the suite-by-suite evidence in [TEST_PARITY.md](TEST_PARITY.md) describe the delivered baseline. Do not move an item off this list until there is a specific public-API test, fixture, interoperability check, or a documented language-specific exclusion.
 
-The Rust port is behavioral, not a literal translation of Vitest syntax. Keep seeded cross-SDK interoperability fixtures distinct from independent standards known-answer tests. These local vectors do not establish ACVP validation or certification.
+The Rust port is behavioral, not a literal translation of Vitest syntax. Keep seeded cross-SDK interoperability fixtures distinct from independent standards known-answer tests. These local vectors do not establish ACVP validation or certification. The TypeScript 2.0.2 release commit changes only `package.json` and `package-lock.json` relative to the 2.0.1 code baseline; no TypeScript implementation or test files changed. The interop workflow therefore targets the published 2.0.2 npm artifact, not a historical source checkout.
 
 ## Completed in PR #18 so far
 
@@ -78,7 +78,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 ## 7. Migration, inspection, utilities, and shared fixtures
 
 - [ ] Complete remaining migration, inspection, and utility preconditions/failure behavior not represented by the current malformed/truncated/version-dispatch tests. Rust builders are covered separately; JavaScript Blob metadata and object snapshot behavior should be documented as API-shape differences where no Rust equivalent exists.
-- [x] Historical SignRoom detached PDF and `.mjksig` verification/migration fixture port: complete in `tests/historical_signroom_migration.rs`; source fixtures are pinned to TypeScript commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6` and full CI passed on PR #18 head `6db3eaf534d466bab467f7bfa6f36d1edbc4c505`.
+- [x] Historical SignRoom detached PDF and `.mjksig` verification/migration fixture port: complete in `tests/historical_signroom_migration.rs`; source fixtures are byte-identical between the original TypeScript 2.0.1 baseline and the 2.0.2 release; the release commit changes only package metadata and full CI passed on PR #18 head `6db3eaf534d466bab467f7bfa6f36d1edbc4c505`.
 - [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection fixtures generated from the pinned TypeScript source.
 - [ ] Verify TypeScript-generated fixtures in Rust and Rust-generated fixtures in TypeScript. Keep independent standards vectors separate from deterministic-seed cross-SDK fixtures.
 - [x] Refresh [TEST_PARITY.md](TEST_PARITY.md) for the accepted ACVP, V2 policy, and existing builder/TSA/CLI coverage slices so status claims stay tied to concrete tests or explicit exclusions.
