@@ -81,6 +81,7 @@ pub struct AllowlistCheckResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Non-cryptographic policy-query result for whether a signer may append a signature.
 pub struct CanSignResult {
+    /// Whether the envelope's current policy permits the signer to append a signature.
     pub permitted: bool,
     /// Human-readable explanation when `permitted` is `false` (diagnostic text, not a stable code).
     pub reason: Option<String>,
@@ -89,7 +90,9 @@ pub struct CanSignResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Policy-query result describing whether a chain anchor may be appended.
 pub struct CanAnchorResult {
+    /// Whether the envelope's current state permits another chain anchor.
     pub permitted: bool,
+    /// Human-readable explanation when anchoring is not permitted.
     pub reason: Option<String>,
 }
 
@@ -97,7 +100,9 @@ pub struct CanAnchorResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Structural integrity check result with a diagnostic reason on failure.
 pub struct IntegrityResult {
+    /// Whether the requested structural integrity check passed.
     pub valid: bool,
+    /// Diagnostic explanation when the integrity check failed.
     pub reason: Option<String>,
 }
 
