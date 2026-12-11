@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generate real TypeScript 2.0.2 V2 fixtures for the Rust interoperability tests.
+ * Generate real TypeScript 2.0.2 V1 and V2 fixtures for the Rust interoperability tests.
  *
  * The key is created by the published Majik Key CLI (npx) and remains
  * passphrase-encrypted on disk. Signatures and MJKSMAP files are produced by
@@ -728,6 +728,10 @@ async function main() {
       "typescript-envelope.json",
       "typescript-envelope.cbor",
       "typescript-envelope-serialized.txt",
+      "typescript-v1-content.bin",
+      "typescript-v1-signature.json",
+      "typescript-v1-signature.cbor",
+      "typescript-v1-signature-serialized.txt",
       "typescript-signature.json",
       "typescript-signature.cbor",
       "typescript-signature-compact.json",
