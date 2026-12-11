@@ -4,7 +4,8 @@ mod common;
 
 use common::new_key;
 use majik_signature::core::constants::{
-    MJKSIG_HEADER_LEN, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSMAP_HEADER_LEN, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN,
+    MAX_ENVELOPE_BYTES, MAX_MJKSMAP_BYTES, MJKSIG_HEADER_LEN, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSMAP_HEADER_LEN,
+    MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN,
 };
 use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId, MajikHash};
 use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSignatureEnvelopeV1;
@@ -232,6 +233,25 @@ fn rejects_unknown_unsupported_malformed_and_truncated_inspection_inputs() {
     let length_offset = MJKSIG_MAGIC_LEN + 2;
     bad_length[length_offset..length_offset + 4].copy_from_slice(&2_u32.to_be_bytes());
     assert_eq!(inspect_majik_artifact(&bad_length, false).validation, MajikArtifactValidation::Invalid);
+
+    // Reject protocol-specific declared payload limits without allocating the
+    // over-limit payload itself.
+    let mut oversized_signature = container(&MJKSIG_MAGIC, 2, b"x");
+    oversized_signature[length_offset..length_offset + 4]
+        .copy_from_slice(&u32::try_from(MAX_ENVELOPE_BYTES + 1).unwrap().to_be_bytes());
+    let signature_limit = inspect_majik_artifact(&oversized_signature, false);
+    assert_eq!(signature_limit.kind, MajikArtifactKind::Mjksig);
+    assert!(!signature_limit.supported);
+    assert_eq!(signature_limit.validation, MajikArtifactValidation::Invalid);
+
+    let mut oversized_map = container(&MJKSMAP_MAGIC, 2, b"x");
+    let map_length_offset = MJKSMAP_MAGIC_LEN + 2;
+    oversized_map[map_length_offset..map_length_offset + 4]
+        .copy_from_slice(&u32::try_from(MAX_MJKSMAP_BYTES + 1).unwrap().to_be_bytes());
+    let map_limit = inspect_majik_artifact(&oversized_map, false);
+    assert_eq!(map_limit.kind, MajikArtifactKind::Mjksmap);
+    assert!(!map_limit.supported);
+    assert_eq!(map_limit.validation, MajikArtifactValidation::Invalid);
 
     let truncated_signature = vec![0_u8; MJKSIG_HEADER_LEN - 1];
     assert_eq!(inspect_majik_artifact(&truncated_signature, true).kind, MajikArtifactKind::Unknown);
