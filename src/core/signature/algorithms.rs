@@ -21,13 +21,20 @@ use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 /// Default V2 signing profile remains the established Ed25519 + ML-DSA-87 hybrid.
 pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = ["classic:ed25519", "pq:ml-dsa-87"];
 
+/// Key, signature, and standards metadata for one registered signature algorithm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SignatureAlgorithmInfo {
+    /// Canonical namespaced algorithm identifier used in records and options.
     pub id: &'static str,
+    /// Human-readable algorithm name.
     pub name: &'static str,
+    /// Standard or specification associated with this algorithm implementation.
     pub standard: &'static str,
+    /// Expected encoded public-key length, in bytes.
     pub public_key_bytes: usize,
+    /// Expected secret-key length, in bytes.
     pub private_key_bytes: usize,
+    /// Encoded signature length, in bytes.
     pub signature_bytes: usize,
 }
 
@@ -182,14 +189,20 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
 pub struct SignatureHandlerRegistry;
 
 impl SignatureHandlerRegistry {
+    /// Return metadata for every signature handler registered in this build.
     pub fn list() -> &'static [SignatureAlgorithmInfo] {
         &SIGNATURE_ALGORITHMS
     }
 
+    /// Look up a registered signature algorithm by its canonical identifier.
     pub fn get(id: &str) -> Option<&'static SignatureAlgorithmInfo> {
         SIGNATURE_ALGORITHMS.iter().find(|entry| entry.id == id)
     }
 
+    /// Look up a registered algorithm or return a validation error.
+    ///
+    /// # Errors
+    /// Returns an error when `id` is not registered in this build.
     pub fn require(id: &str) -> MajikSignatureResult<&'static SignatureAlgorithmInfo> {
         Self::get(id).ok_or_else(|| {
             MajikSignatureError::validation(
