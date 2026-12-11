@@ -551,6 +551,9 @@ async function main() {
     throw new Error(`The published TypeScript V1 signature fixture did not verify: ${v1Verification.reason ?? "invalid signature"}.`);
   }
   const v1Envelope = MajikSignatureEnvelope.empty().withSignature(v1Record.toJSON());
+  if (v1Envelope.version !== 1 || v1Envelope.signatures.length !== 1) {
+    throw new Error("The published TypeScript V1 envelope fixture did not retain its single signature.");
+  }
   const v1EnvelopeJson = v1Envelope.toJSON();
   const v1EnvelopeCbor = v1Envelope.toCBOR();
   const v1EnvelopeSerialized = v1Envelope.serialize();
@@ -737,10 +740,6 @@ async function main() {
       "typescript-envelope.json",
       "typescript-envelope.cbor",
       "typescript-envelope-serialized.txt",
-      "typescript-v1-content.bin",
-      "typescript-v1-signature.json",
-      "typescript-v1-signature.cbor",
-      "typescript-v1-signature-serialized.txt",
       "typescript-signature.json",
       "typescript-signature.cbor",
       "typescript-signature-compact.json",
