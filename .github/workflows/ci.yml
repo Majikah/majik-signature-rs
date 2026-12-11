@@ -85,8 +85,8 @@ jobs:
 
       - name: Exercise Windows output races and interrupted staging
         run: |
-          cargo test --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner
-          cargo test --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination
+          cargo test --locked --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner
+          cargo test --locked --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination
 
       # - uses: actions/setup-python@v5
       #   with:
@@ -127,15 +127,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Exercise Unix symlink handling on macOS
-        run: cargo test --features cli --lib symlink -- --nocapture
+        run: cargo test --locked --features cli --lib symlink -- --nocapture
 
       - name: Exercise no-clobber contention and interrupted staging
         run: |
-          cargo test --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner
-          cargo test --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination
+          cargo test --locked --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner
+          cargo test --locked --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination
 
       - name: Reject folder output nested inside the input tree
-        run: cargo test --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
+        run: cargo test --locked --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
 
   # Run on master pushes and on PR #18 to close its published-package fixture gate.
   typescript-v2-interop:
