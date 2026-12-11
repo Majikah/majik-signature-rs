@@ -10,32 +10,44 @@ use crate::core::hash::validator::HashValidator;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// JSON hash model whose digest is represented as lowercase hexadecimal.
 pub struct MajikHashJSON {
+    /// Canonical algorithm identifier for the digest.
     pub alg: String,
+    /// Lowercase hexadecimal digest representation.
     pub hash: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// Legacy JSON hash model whose digest is represented as Base64.
 pub struct MajikHashBase64JSON {
+    /// Canonical algorithm identifier for the digest.
     pub alg: String,
+    /// Base64-encoded digest bytes.
     pub hash: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// CBOR hash model that stores digest bytes natively.
 pub struct MajikHashCBOR {
+    /// Canonical algorithm identifier for the digest.
     pub alg: String,
+    /// Raw digest bytes encoded as a CBOR byte string.
     pub hash: Vec<u8>,
 }
 
+/// Compatibility alias for the canonical JSON hash model.
 pub type HashEntry = MajikHashJSON;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Validated, algorithm-tagged digest value. The internal representation is raw bytes.
 pub struct MajikHash {
     alg: HashAlgorithmId,
     bytes: Vec<u8>,
 }
 
+/// Incremental hash writer for hashing content in bounded-memory chunks.
 pub struct MajikHashWriter {
     alg: HashAlgorithmId,
     state: Option<Box<dyn IncrementalHasher>>,
