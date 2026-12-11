@@ -113,11 +113,13 @@ pub struct TsaSignerCbor {
 /// CBOR wire representation of a TSA-signed payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MajikTsaPayloadCbor {
+    /// Digest descriptor attested to by the TSA.
     pub digest: TsaDigestCbor,
     /// Raw server-generated nonce (32 bytes in the current implementation).
     pub nonce: Vec<u8>,
     /// ISO 8601 server-authoritative timestamp.
     pub timestamp: String,
+    /// Timestamp-authority identity included in the payload.
     pub tsa: TsaSignerCbor,
 }
 
@@ -128,7 +130,9 @@ pub struct MajikTimestampCbor {
     pub version: u8,
     /// Unique issuance identifier (UUID).
     pub id: String,
+    /// TSA payload authenticated by the nested signature.
     pub payload: MajikTsaPayloadCbor,
+    /// Hybrid signature over the TSA payload.
     pub signature: Box<MajikSignatureCbor>,
 }
 
@@ -214,8 +218,11 @@ pub struct MajikChainAnchorDigestCbor {
 /// `{ algorithm, value }` shape as TypeScript `MajikChainAnchorPayloadCBOR`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MajikChainAnchorPayloadCbor {
+    /// Blockchain or ledger name used for the external commitment.
     pub chain: String,
+    /// Network identifier on which the transaction was confirmed.
     pub network: String,
+    /// Structured digest committed to by the chain transaction.
     pub digest: MajikChainAnchorDigestCbor,
 }
 
@@ -224,7 +231,9 @@ pub struct MajikChainAnchorPayloadCbor {
 pub struct MajikChainAnchorCbor {
     /// Anchor record version; currently 1.
     pub version: u8,
+    /// Application-level identifier for this anchor.
     pub id: String,
+    /// Chain, network, and digest committed to by the anchor transaction.
     pub payload: MajikChainAnchorPayloadCbor,
     /// Exact memo string written on-chain.
     pub memo: String,
@@ -236,5 +245,6 @@ pub struct MajikChainAnchorCbor {
     pub block_time: Option<u64>,
     /// ISO 8601 confirmation time; null until confirmed.
     pub confirmed_at: Option<String>,
+    /// Current confirmation state recorded for the anchor.
     pub status: crate::anchor::types::MajikChainAnchorStatus,
 }
