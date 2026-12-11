@@ -109,8 +109,6 @@ fn assert_embedded_attack_rejected(
     assert!(!accepted, "{}: mutation must not be accepted as the original signed bytes", label);
 }
 
-
-
 fn minimal_png() -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
     for (kind, data) in [("IHDR", vec![0u8; 13]), ("IDAT", vec![1, 2, 3]), ("IEND", vec![])] {
@@ -378,7 +376,6 @@ fn msix_is_detected_but_embedded_signature_mutation_is_explicitly_unsupported() 
     assert_eq!(handler.extract(&package).unwrap(), None);
     assert_eq!(handler.strip(&package).unwrap(), package);
 }
-
 
 #[test]
 fn png_odf_mp4_flac_and_matroska_reject_tampered_embedded_envelope_payloads() {
