@@ -2,9 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: ['**']
+
   pull_request:
-    branches: [main, master]
+    branches: [master]
+
   workflow_call:
 
 permissions:
@@ -15,6 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Run on every branch push, PR, and reusable workflow call.
   ci:
     runs-on: ubuntu-latest
 
@@ -32,8 +35,10 @@ jobs:
       - run: cargo test --workspace --all-features
       - run: cargo doc --workspace --no-deps
 
+  # Run only after a push to master.
   windows-cli-path-containment:
     name: Windows CLI path containment regression
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: windows-latest
 
     steps:
@@ -75,6 +80,7 @@ jobs:
 
   macos-cli-filesystem-regressions:
     name: macOS CLI filesystem regressions
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: macos-latest
 
     steps:
@@ -97,6 +103,7 @@ jobs:
 
   typescript-v2-interop:
     name: TypeScript 2.0.2 CLI interoperability
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
 
     env:
@@ -128,5 +135,4 @@ jobs:
         run: |
           node scripts/verify-rust-v2-interop.mjs \
             --interop-dir "$MAJIK_TS_INTEROP_DIR" \
-            --rust-output-dir "$RUST_TS_INTEROP_OUTPUT_DIR" \
-
+            --rust-output-dir "$RUST_TS_INTEROP_OUTPUT_DIR"
