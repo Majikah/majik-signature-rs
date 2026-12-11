@@ -57,7 +57,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Run only after a push to master.
+  # Run on pull requests, master pushes, and version-tag/reusable release checks.
   windows-cli-path-containment:
     name: Windows CLI path containment regression
     needs: ci
@@ -137,7 +137,7 @@ jobs:
       - name: Reject folder output nested inside the input tree
         run: cargo test --locked --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
 
-  # Run on master pushes and on PR #18 to close its published-package fixture gate.
+  # Run on master pushes, version-tag/reusable release checks, and PR #18's fixture gate.
   typescript-v2-interop:
     name: TypeScript 2.0.2 CLI interoperability
     needs: ci
