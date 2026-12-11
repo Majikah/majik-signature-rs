@@ -18,11 +18,11 @@ use majik_signature::protocol::v1::signature::MajikSignature as V1Signature;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2 as V2Envelope;
 use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2 as V2Map;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2 as V2Signature;
-use majik_signature::utils::{migrate_to_latest_bytes, MigratedMajikArtifact};
 use majik_signature::protocol::v2::types::{
     EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, MajikSignatureV2JSON,
     MultiSigEnvelopeV2JSON,
 };
+use majik_signature::utils::{migrate_to_latest_bytes, MigratedMajikArtifact};
 
 fn v2_signature_accepts_json(value: serde_json::Value) -> bool {
     serde_json::from_value::<MajikSignatureV2JSON>(value)
