@@ -10,7 +10,8 @@ use crate::core::constants::{
     MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSIG_SUPPORTED_VERSIONS, MJKSMAP_CBOR_VERSION, MJKSMAP_HEADER_LEN,
     MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS,
 };
-use crate::core::errors::MajikSignatureError;
+use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use serde::Serialize;
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::signature::MajikSignature as MajikSignatureRecordV1;
@@ -57,6 +58,32 @@ pub enum MajikArtifactValidation {
     Valid,
     /// Header or full-payload validation failed.
     Invalid,
+}
+
+/// Input forms accepted by the unified artifact inspector.
+///
+/// This mirrors the TypeScript inspector's model/object/JSON/binary dispatch,
+/// while using Rust-native byte slices instead of JavaScript Blob and
+/// ArrayBuffer values.
+pub enum MajikArtifactInput<'a> {
+    /// A binary MJKSIG or MJKSMAP container.
+    Binary(&'a [u8]),
+    /// A parsed JSON object representation.
+    Json(&'a serde_json::Value),
+    /// UTF-8 JSON text.
+    JsonText(&'a str),
+    /// A validated V1 signature-record instance.
+    SignatureV1(&'a MajikSignatureRecordV1),
+    /// A validated V2 signature-record instance.
+    SignatureV2(&'a MajikSignatureRecordV2),
+    /// A V1 multi-signature envelope instance.
+    EnvelopeV1(&'a MajikSignatureEnvelope),
+    /// A V2 multi-signature envelope instance.
+    EnvelopeV2(&'a MajikSignatureEnvelopeV2),
+    /// A V1 MJKSMAP manifest instance.
+    MjksmapV1(&'a MajikSignatureMap),
+    /// A V2 MJKSMAP manifest instance.
+    MjksmapV2(&'a MajikSignatureMapV2),
 }
 
 /// Structural inspection result. It deliberately says nothing about signer or TSA trust.
@@ -428,6 +455,101 @@ pub fn inspect_majik_artifact_json_str(input: &str, validate_payload: bool) -> M
     let mut result = inspect_majik_artifact_json(&parsed, validate_payload);
     result.encoding = MajikArtifactEncoding::Json;
     result.size = input.len();
+    result
+}
+
+
+/// Inspect any Rust-native input supported by the TypeScript artifact inspector.
+///
+/// Typed V1/V2 models are validated through their public model validators when
+/// requested. JSON and binary forms delegate to the corresponding specialized
+/// inspectors. This reports structure only; it never establishes signer trust.
+pub fn inspect_majik_artifact_input(
+    input: MajikArtifactInput<'_>,
+    validate_payload: bool,
+) -> MajikArtifactInspection {
+    match input {
+        MajikArtifactInput::Binary(bytes) => inspect_majik_artifact(bytes, validate_payload),
+        MajikArtifactInput::Json(value) => inspect_majik_artifact_json(value, validate_payload),
+        MajikArtifactInput::JsonText(text) => inspect_majik_artifact_json_str(text, validate_payload),
+        MajikArtifactInput::SignatureV1(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Signature, 1, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::SignatureV2(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Signature, 2, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::EnvelopeV1(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Envelope, 1, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::EnvelopeV2(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Envelope, 2, &json, validate_payload, || {
+                MajikSignatureEnvelopeV2::from_json(json.clone()).map(|_| ())
+            })
+        }
+        MajikArtifactInput::MjksmapV1(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Mjksmap, 1, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::MjksmapV2(value) => {
+            let json = value.to_json();
+            let input = MjksMapV2Input {
+                version: json.version,
+                created_at: json.created_at.clone(),
+                entries: json.entries.clone(),
+                hash: Some(json.hash.clone()),
+            };
+            inspect_typed_instance(MajikArtifactKind::Mjksmap, 2, &json, validate_payload, || {
+                MajikSignatureMapV2::from_json(input).map(|_| ())
+            })
+        }
+    }
+}
+
+fn inspect_typed_instance<T, F>(
+    kind: MajikArtifactKind,
+    schema_version: u8,
+    model: &T,
+    validate_payload: bool,
+    validate: F,
+) -> MajikArtifactInspection
+where
+    T: Serialize,
+    F: FnOnce() -> MajikSignatureResult<()>,
+{
+    let size = serde_json::to_vec(model).map(|bytes| bytes.len()).unwrap_or_default();
+    let mut result = MajikArtifactInspection {
+        kind,
+        encoding: MajikArtifactEncoding::Object,
+        container_version: None,
+        schema_version: Some(schema_version),
+        supported: true,
+        validation: MajikArtifactValidation::NotRequested,
+        size,
+        error: None,
+    };
+    if !validate_payload {
+        return result;
+    }
+    match validate() {
+        Ok(()) => result.validation = MajikArtifactValidation::Valid,
+        Err(error) => {
+            result.supported = false;
+            result.validation = MajikArtifactValidation::Invalid;
+            result.error = Some(error.to_string());
+        }
+    }
     result
 }
 

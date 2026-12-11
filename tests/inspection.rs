@@ -16,8 +16,9 @@ use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapEntryV2};
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::utils::{
-    inspect_majik_artifact, inspect_majik_artifact_json, inspect_majik_artifact_json_str,
-    MajikArtifactEncoding, MajikArtifactKind, MajikArtifactValidation,
+    inspect_majik_artifact, inspect_majik_artifact_input, inspect_majik_artifact_json,
+    inspect_majik_artifact_json_str, MajikArtifactEncoding, MajikArtifactInput, MajikArtifactKind,
+    MajikArtifactValidation,
 };
 use serde_json::{json, Value};
 
@@ -208,6 +209,90 @@ fn inspects_json_text_with_json_encoding_and_structural_validation() {
     assert_eq!(non_object.encoding, MajikArtifactEncoding::Json);
     assert_eq!(non_object.validation, MajikArtifactValidation::Invalid);
     assert_eq!(non_object.error.as_deref(), Some("JSON root must be an object"));
+}
+
+
+#[test]
+fn unified_inspector_accepts_all_typed_v1_and_v2_models() {
+    let key = new_key("inspection-typed-inputs");
+    let content = b"inspect typed V1/V2 model inputs";
+
+    let v1_signature = MajikSignatureV1::sign(content, &key, None).unwrap();
+    let v2_signature = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    let v1_envelope =
+        MajikSignatureEnvelopeV1::empty().with_signature(v1_signature.to_json()).unwrap();
+    let v2_envelope = MajikSignatureEnvelopeV2::empty().with_signature(&v2_signature).unwrap();
+
+    let v1_map = MajikSignatureMapV1::empty()
+        .with_entry(MjksMapEntry {
+            path: "typed-v1.txt".into(),
+            content_hash: bytes_to_base64(&hash_content(content)),
+            size: Some(content.len() as u64),
+            mime_type: Some("text/plain".into()),
+            envelope: v1_envelope.to_json(),
+        })
+        .unwrap();
+    let v2_map = MajikSignatureMapV2::empty(Some("2026-12-11T12:00:00.000Z".into()))
+        .unwrap()
+        .with_entry(MjksMapEntryV2 {
+            path: "typed-v2.txt".into(),
+            content_hash: MajikHash::digest(content, HashAlgorithmId::Sha3_512).to_json(),
+            size: Some(content.len() as u64),
+            mime_type: Some("text/plain".into()),
+            envelope: v2_envelope.to_json(),
+        })
+        .unwrap();
+    assert!(v2_map.verify_hash().unwrap());
+
+    let cases = [
+        (MajikArtifactInput::SignatureV1(&v1_signature), MajikArtifactKind::Signature, 1),
+        (MajikArtifactInput::SignatureV2(&v2_signature), MajikArtifactKind::Signature, 2),
+        (MajikArtifactInput::EnvelopeV1(&v1_envelope), MajikArtifactKind::Envelope, 1),
+        (MajikArtifactInput::EnvelopeV2(&v2_envelope), MajikArtifactKind::Envelope, 2),
+        (MajikArtifactInput::MjksmapV1(&v1_map), MajikArtifactKind::Mjksmap, 1),
+        (MajikArtifactInput::MjksmapV2(&v2_map), MajikArtifactKind::Mjksmap, 2),
+    ];
+
+    for (input, expected_kind, expected_version) in cases {
+        let header = inspect_majik_artifact_input(input, false);
+        assert_eq!(header.kind, expected_kind);
+        assert_eq!(header.schema_version, Some(expected_version));
+        assert_eq!(header.encoding, MajikArtifactEncoding::Object);
+        assert_eq!(header.validation, MajikArtifactValidation::NotRequested);
+        assert!(header.supported);
+        assert!(header.size > 0);
+        assert!(header.error.is_none());
+    }
+
+    let validated = [
+        inspect_majik_artifact_input(MajikArtifactInput::SignatureV1(&v1_signature), true),
+        inspect_majik_artifact_input(MajikArtifactInput::SignatureV2(&v2_signature), true),
+        inspect_majik_artifact_input(MajikArtifactInput::EnvelopeV1(&v1_envelope), true),
+        inspect_majik_artifact_input(MajikArtifactInput::EnvelopeV2(&v2_envelope), true),
+        inspect_majik_artifact_input(MajikArtifactInput::MjksmapV1(&v1_map), true),
+        inspect_majik_artifact_input(MajikArtifactInput::MjksmapV2(&v2_map), true),
+    ];
+    for result in validated {
+        assert!(result.supported, "typed model: {:?}", result.error);
+        assert_eq!(result.validation, MajikArtifactValidation::Valid);
+        assert!(result.error.is_none());
+    }
+}
+
+#[test]
+fn unified_inspector_dispatches_json_text_and_binary_inputs() {
+    let unknown_json = json!({"version": 2, "unrelated": true});
+    let object = inspect_majik_artifact_input(MajikArtifactInput::Json(&unknown_json), true);
+    assert_eq!(object.kind, MajikArtifactKind::Unknown);
+    assert_eq!(object.validation, MajikArtifactValidation::Invalid);
+
+    let text = inspect_majik_artifact_input(MajikArtifactInput::JsonText("[]"), true);
+    assert_eq!(text.encoding, MajikArtifactEncoding::Json);
+    assert_eq!(text.error.as_deref(), Some("JSON root must be an object"));
+
+    let binary = inspect_majik_artifact_input(MajikArtifactInput::Binary(b"not a container"), false);
+    assert_eq!(binary.kind, MajikArtifactKind::Unknown);
+    assert_eq!(binary.validation, MajikArtifactValidation::NotRequested);
 }
 
 #[test]
