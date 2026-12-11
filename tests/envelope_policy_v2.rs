@@ -722,16 +722,13 @@ fn issuer_policy_rejects_invalid_profiles_for_each_allowlist_signer_rule_pair() 
     );
 }
 
-
 #[test]
 fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
     use majik_signature::core::signature::SignatureHandlerRegistry;
 
     let open = MajikSignatureEnvelopeV2::empty();
-    let all_algorithms = SignatureHandlerRegistry::list()
-        .iter()
-        .map(|algorithm| algorithm.id.to_string())
-        .collect::<Vec<_>>();
+    let all_algorithms =
+        SignatureHandlerRegistry::list().iter().map(|algorithm| algorithm.id.to_string()).collect::<Vec<_>>();
     assert_eq!(open.version(), 2);
     assert_eq!(open.policy(), None);
     assert_eq!(open.allowlist(), None);
@@ -754,9 +751,7 @@ fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
         signers: EnvelopeSignerRuleV2::Allowlist {
             allowed_signers: vec![issuer_trust.clone(), participant_trust],
         },
-        algorithms: EnvelopeAlgorithmRuleV2::Allowlist {
-            allowed_algorithms: policy_algorithms.clone(),
-        },
+        algorithms: EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: policy_algorithms.clone() },
     };
     let configured = open.with_policy(policy, &issuer_id).unwrap();
 
@@ -774,9 +769,8 @@ fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
     assert_eq!(signed.algorithms(), &["classic:ed25519".to_string()]);
     assert_eq!(signed.allowed_signing_algorithms(), vec!["classic:ed25519"]);
 
-    let sealed = signed
-        .with_seal(&issuer_id, "2026-12-11T12:00:00.000Z", Some(HashAlgorithmId::Sha3_512))
-        .unwrap();
+    let sealed =
+        signed.with_seal(&issuer_id, "2026-12-11T12:00:00.000Z", Some(HashAlgorithmId::Sha3_512)).unwrap();
     assert!(sealed.is_sealed());
     assert!(sealed.seal().is_some());
     assert!(sealed.verify_seal().valid);
