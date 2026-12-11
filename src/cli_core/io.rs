@@ -394,6 +394,34 @@ mod hardening_tests {
         assert!(error.to_string().contains("exceeds the configured limit"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn unix_nofollow_open_rejects_a_final_component_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let link = directory.path().join("linked.txt");
+        fs::write(&target, b"trusted target").unwrap();
+        symlink(&target, &link).unwrap();
+
+        assert!(open_readonly_nofollow(&link).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_nofollow_open_rejects_a_final_component_reparse_point() {
+        use std::os::windows::fs::symlink_file;
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target.txt");
+        let link = directory.path().join("linked.txt");
+        fs::write(&target, b"trusted target").unwrap();
+        symlink_file(&target, &link).unwrap();
+
+        assert!(open_readonly_nofollow(&link).is_err());
+    }
+
     #[test]
     fn json_key_reader_enforces_the_smaller_metadata_input_budget() {
         let directory = tempfile::tempdir().unwrap();
