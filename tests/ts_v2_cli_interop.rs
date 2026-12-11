@@ -8,8 +8,12 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ciborium::value::Value;
 use majik_key::MajikKey;
-use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId};
+use majik_signature::core::cbor::{decode_cbor, encode_cbor};
+use majik_signature::core::hash::{
+    bytes_to_base64, hash_content, HashAlgorithmId, MajikHash, MajikHashCBOR, MajikHashJSON,
+};
 use majik_signature::core::session_context::MajikSessionSigningContext;
 use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::types::{
@@ -60,6 +64,34 @@ fn load_typescript_key_from_file(path: &Path) -> MajikKey {
     key
 }
 
+fn hash_cbor_value(bytes: &[u8]) -> MajikHashCBOR {
+    let decoded = decode_cbor(bytes).expect("TypeScript hash CBOR must be structurally valid");
+    let Value::Map(fields) = decoded else {
+        panic!("TypeScript hash CBOR root must be a map");
+    };
+    let mut algorithm = None;
+    let mut digest = None;
+    for (key, value) in fields {
+        match (key, value) {
+            (Value::Text(name), Value::Text(value)) if name == "alg" => algorithm = Some(value),
+            (Value::Text(name), Value::Bytes(value)) if name == "hash" => digest = Some(value),
+            _ => {}
+        }
+    }
+    MajikHashCBOR {
+        alg: algorithm.expect("TypeScript hash CBOR algorithm identifier"),
+        hash: digest.expect("TypeScript hash CBOR native byte string"),
+    }
+}
+
+fn encode_hash_cbor(hash: &MajikHashCBOR) -> Vec<u8> {
+    encode_cbor(&Value::Map(vec![
+        (Value::Text("alg".into()), Value::Text(hash.alg.clone())),
+        (Value::Text("hash".into()), Value::Bytes(hash.hash.clone())),
+    ]))
+    .expect("Rust hash CBOR encoding")
+}
+
 fn read_session_contexts(directory: &Path, file_name: &str) -> HashMap<String, MajikSessionSigningContext> {
     let values: HashMap<String, serde_json::Value> = read_json(&directory.join(file_name));
     values
@@ -94,6 +126,37 @@ fn rust_sign_options() -> SignFileV2Options {
         mime_type: Some("text/plain".into()),
         force_fallback: true,
         ..Default::default()
+    }
+}
+
+#[test]
+fn rust_verifies_typescript_sha2_sha3_hash_json_and_cbor_fixtures() {
+    let Some(directory) = fixture_dir() else {
+        eprintln!("Skipping TypeScript hash interoperability: MAJIK_TS_INTEROP_DIR is not set.");
+        return;
+    };
+
+    let content = fs::read(directory.join("typescript-hash-content.bin")).unwrap();
+    let vectors: HashMap<String, MajikHashJSON> = read_json(&directory.join("typescript-hashes.json"));
+    let cases = [
+        ("sha-256", HashAlgorithmId::Sha256),
+        ("sha-384", HashAlgorithmId::Sha384),
+        ("sha-512", HashAlgorithmId::Sha512),
+        ("sha3-256", HashAlgorithmId::Sha3_256),
+        ("sha3-512", HashAlgorithmId::Sha3_512),
+    ];
+
+    for (name, algorithm) in cases {
+        let json = vectors.get(name).unwrap_or_else(|| panic!("missing TypeScript {name} hash JSON"));
+        let from_json = MajikHash::from_json(json).expect("Rust parses TypeScript canonical hash JSON");
+        let expected = MajikHash::digest(&content, algorithm);
+        assert!(from_json.equals(&expected), "TypeScript JSON {name} digest matches Rust");
+
+        let cbor_bytes = fs::read(directory.join(format!("typescript-hash-{name}.cbor"))).unwrap();
+        let cbor = hash_cbor_value(&cbor_bytes);
+        let from_cbor = MajikHash::from_cbor(&cbor).expect("Rust parses TypeScript native-byte CBOR hash");
+        assert!(from_cbor.equals(&expected), "TypeScript CBOR {name} digest matches Rust");
+        assert_eq!(from_cbor.to_json(), *json, "{name} JSON/CBOR representations agree");
     }
 }
 
@@ -260,6 +323,32 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     .unwrap();
     fs::write(output.join("rust-generated-envelope.cbor"), envelope_cbor).unwrap();
     fs::write(output.join("rust-generated-envelope-serialized.txt"), envelope_serialized).unwrap();
+
+    // Emit the same algorithm-tagged digest fixtures in the reverse direction.
+    let hash_content = b"Majik Signature cross-language hash value fixture.".to_vec();
+    let hash_cases = [
+        ("sha-256", HashAlgorithmId::Sha256),
+        ("sha-384", HashAlgorithmId::Sha384),
+        ("sha-512", HashAlgorithmId::Sha512),
+        ("sha3-256", HashAlgorithmId::Sha3_256),
+        ("sha3-512", HashAlgorithmId::Sha3_512),
+    ];
+    let mut rust_hash_json = HashMap::new();
+    for (name, algorithm) in hash_cases {
+        let hash = MajikHash::digest(&hash_content, algorithm);
+        rust_hash_json.insert(name.to_string(), hash.to_json());
+        fs::write(
+            output.join(format!("rust-generated-hash-{name}.cbor")),
+            encode_hash_cbor(&hash.to_cbor()),
+        )
+        .unwrap();
+    }
+    fs::write(output.join("rust-generated-hash-content.bin"), &hash_content).unwrap();
+    fs::write(
+        output.join("rust-generated-hashes.json"),
+        serde_json::to_vec_pretty(&rust_hash_json).unwrap(),
+    )
+    .unwrap();
 
     key.lock();
 
