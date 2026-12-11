@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.2 - 2026-12-11
+
+- Add explicit SignRoom `FileVersion` commitments and bind no-revision session signatures to the existing revision-chain hash without appending a new version.
+- Validate explicit revision order, previous-entry linkage, creator fingerprint, canonical timestamp, and document content digest before signing.
+- Add session-aware detached-file signing and participant verification APIs, including MJKSIG sidecar output, revision-chain checks, allowlist/seal integrity validation, and optional pinned TSA verification.
+- Add SignRoom session-context commitments, digest-only hybrid verification, and signature-scoped TSA attestations with optional trusted TSA fingerprint pinning.
+- Extend JSON, compact-signature, and CBOR representations while preserving legacy signatures and content-scoped TSA payloads.
+- Update key-management integration and civil date/time handling while preserving UTC parsing semantics; require Rust 1.88 or newer.
+- Harden optional CLI secret handling with zeroizing passphrase and Majik Key JSON input buffers and enforce the 16 MiB JSON key/metadata input budget.
+- Harden CLI filesystem handling with no-follow input opens, regular-file checks, bounded folder enumeration, and staged output persistence.
+- Expand regression coverage for SignRoom session flows, revision-chain validation, TSA trust, cross-language V2 interoperability, and Unix/Windows CLI filesystem behavior.
+
 ## 1.6.0 - 2026-11-28
 - Make MJKSMAP container version 2 with CBOR the default binary output; continue reading legacy version 1 JSON containers.
 - Encode MJKSMAP entry content hashes and nested envelope binary fields (keys, signatures, signer IDs, digests, hashes, and anchors) as raw CBOR byte strings instead of Base64/hex text.
@@ -21,16 +33,6 @@
 - Raise the configurable reader-hashing chunk ceiling to 128 MiB.
 - Allocate streaming hash buffers fallibly before reading input, returning a normal error on reservation failure.
 - Add minimum/maximum chunk-boundary validation tests.
-
-## Unreleased
-- Upgrade `jiff` to 1.0.3 and `majik-key` to 1.2.0; migrate civil date/time conversions to `to_zoned_datetime`, preserve UTC parsing semantics, and raise the MSRV to Rust 1.88.
-- Add explicit SignRoom FileVersion commitments and bind no-revision session signatures to the existing revision-chain hash without appending a new version.
-- Validate explicit revision order, previous-entry linkage, creator fingerprint, canonical timestamp, and document content digest before signing.
-- Add session-aware detached-file signing and strict per-participant SignRoom verification APIs, including MJKSIG sidecar output, revision-chain checks, allowlist/seal integrity, and optional pinned TSA verification.
-- Add Rust tests for single-signer and multi-signer SignRoom detached workflows, including visual-stamp revision chains and challenge isolation.
-- Add SignRoom session-context commitments, digest-only hybrid verification, and signature-scoped TSA attestations with optional trusted TSA fingerprint pinning.
-- Extend JSON, compact signature, and CBOR wire representations while preserving legacy signatures and content-scoped TSA payloads.
-
 
 ## 1.0.0
 - Initial pure-Rust port of `@majikah/majik-signature` 0.10.0 (core, envelope, MJKSMAP, signing order, embed handlers, revision chains, TSA, chain anchors, stamp, `mjksig` CLI).
