@@ -252,15 +252,24 @@ async function main() {
   const rustHashJson = JSON.parse(
     await readFile(join(rustOutputDir, "rust-generated-hashes.json"), "utf8"),
   );
+  const rustHashHex = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-hashes-hex.json"), "utf8"),
+  );
   const rustHashResults = [];
   for (const [name, algorithm] of hashCases) {
     const expected = MajikHash.digest(rustHashContent, algorithm);
     const fromJson = MajikHash.fromJSON(rustHashJson[name]);
+    const fromHex = MajikHash.fromHex(rustHashHex[name], algorithm);
     const fromCbor = MajikHash.fromCBOR(
       decodeCBOR(new Uint8Array(await readFile(join(rustOutputDir, `rust-generated-hash-${name}.cbor`)))),
     );
-    if (!fromJson.equals(expected) || !fromCbor.equals(expected)) {
-      throw new Error(`TypeScript rejected the Rust-generated ${name} digest or its JSON/CBOR representation.`);
+    if (
+      !fromJson.equals(expected) ||
+      !fromHex.equals(expected) ||
+      !fromCbor.equals(expected) ||
+      fromHex.toHex() !== rustHashHex[name]
+    ) {
+      throw new Error(`TypeScript rejected the Rust-generated ${name} digest or its hex/JSON/CBOR representation.`);
     }
     rustHashResults.push({ algorithm: name, valid: true, byteLength: fromJson.byteLength });
   }
