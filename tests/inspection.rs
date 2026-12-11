@@ -36,7 +36,7 @@ fn container(magic: &[u8], version: u8, payload: &[u8]) -> Vec<u8> {
 fn assert_valid_json_model(value: &Value, kind: MajikArtifactKind, schema: u8) {
     let result = inspect_majik_artifact_json(value, true);
     assert_eq!(result.kind, kind);
-    assert_eq!(result.schema_version, Some(schema));
+    assert_eq!(result.schema_version, Some(f64::from(schema)));
     assert_eq!(result.encoding, MajikArtifactEncoding::Object);
     assert_eq!(result.validation, MajikArtifactValidation::Valid);
     assert!(result.supported);
