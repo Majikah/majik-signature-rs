@@ -237,6 +237,48 @@ async function main() {
     rustEnvelopeResults.push({ encoding, valid: true, signatures: envelope.signatures.length });
   }
 
+  // Verify legacy V1 JSON, CBOR, and canonical Base64 serialization in the
+  // reverse direction using the same Majik Key public signing material.
+  const v1RecordModulePath = join(tsSdkDir, "dist/protocol/v1/signature.js");
+  const { MajikSignatureRecordV1 } = await import(pathToFileURL(v1RecordModulePath).href);
+  const keyModulePath = requireFromTsSdk.resolve("@majikah/majik-key");
+  const { MajikKey } = await import(pathToFileURL(keyModulePath).href);
+  const rustV1Content = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-v1-content.txt")),
+  );
+  const rustV1Json = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-v1-signature.json"), "utf8"),
+  );
+  const rustV1Cbor = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-v1-signature.cbor")),
+  );
+  const rustV1Serialized = await readFile(
+    join(rustOutputDir, "rust-generated-v1-signature-serialized.txt"),
+    "utf8",
+  );
+  const v1Key = MajikKey.fromJSON(await readFile(keyFile, "utf8"));
+  await v1Key.unlock(env.MAJIK_KEY_PASSPHRASE);
+  const v1PublicKeys = MajikSignatureRecordV1.publicKeysFromMajikKey(v1Key);
+  const rustV1Cases = [
+    ["JSON", MajikSignatureRecordV1.fromJSON(rustV1Json)],
+    ["CBOR", MajikSignatureRecordV1.fromCBOR(rustV1Cbor)],
+    ["serialized Base64 JSON", MajikSignatureRecordV1.deserialize(rustV1Serialized)],
+  ];
+  const rustV1Results = [];
+  for (const [encoding, record] of rustV1Cases) {
+    if (!record.isValid()) {
+      throw new Error(`TypeScript rejected the Rust-generated V1 ${encoding} record structurally.`);
+    }
+    const verification = MajikSignatureRecordV1.verify(rustV1Content, record, v1PublicKeys);
+    if (!verification.valid) {
+      throw new Error(
+        `TypeScript rejected the Rust-generated V1 ${encoding} record: ${verification.reason ?? "invalid signature"}.`,
+      );
+    }
+    rustV1Results.push({ encoding, valid: true });
+  }
+  v1Key.lock();
+
   // Verify every registered V2 hash encoding in the reverse direction.
   const hashModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/hash/index.js")).href;
   const cborModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/cbor/cbor.js")).href;
@@ -383,6 +425,7 @@ async function main() {
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksmap.json"), JSON.stringify(mapVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded-formats.json"), JSON.stringify(embeddedFormatResults, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-v1-record-encodings.json"), JSON.stringify(rustV1Results, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-hash-encodings.json"), JSON.stringify(rustHashResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-record-encodings.json"), JSON.stringify(rustRecordResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-envelope-encodings.json"), JSON.stringify(rustEnvelopeResults, null, 2) + "\n"),
@@ -402,6 +445,7 @@ async function main() {
       "TypeScript CLI verified Rust-generated V2 .mjksmap with the same trusted Majik Key.",
       "TypeScript CLI verified the Rust-generated V2 embedded file.",
       "TypeScript CLI verified Rust-generated embedded V2 PDF, PNG, and Office files.",
+      "TypeScript SDK verified Rust-generated V1 signature records through JSON, CBOR, and canonical Base64 serialization.",
       "TypeScript SDK verified Rust-generated SHA-2/SHA-3 hash values through canonical JSON and native-byte CBOR.",
       "TypeScript SDK verified Rust-generated V2 signature records through JSON, CBOR, compact, and Base64 serialization.",
       "TypeScript SDK verified Rust-generated V2 envelopes through JSON, CBOR, and Base64 serialization.",
