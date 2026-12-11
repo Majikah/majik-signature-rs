@@ -871,5 +871,7 @@ fn v2_record_exposes_typescript_equivalent_inspection_and_expiry_helpers() {
     assert!(!record.is_expired(Some("2026-12-11T11:59:59.999Z".parse::<Timestamp>().unwrap())));
     assert!(!record.is_expired(Some(expiry.parse::<Timestamp>().unwrap())));
     assert!(record.is_expired(Some("2026-12-11T12:00:00.001Z".parse::<Timestamp>().unwrap())));
-    assert!(!record.is_expired(None) || record.is_expired(None) == true);
+    let never_expires = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    assert_eq!(never_expires.valid_until(), None);
+    assert!(!never_expires.is_expired(None));
 }
