@@ -145,7 +145,8 @@ fn rust_verifies_typescript_cli_v2_signature_envelope_and_record() {
         "rehydrated TypeScript compact record must verify"
     );
 
-    let signature_serialized = fs::read_to_string(directory.join("typescript-signature-serialized.txt")).unwrap();
+    let signature_serialized =
+        fs::read_to_string(directory.join("typescript-signature-serialized.txt")).unwrap();
     let from_serialized = MajikSignatureRecordV2::deserialize(&signature_serialized)
         .expect("Rust must parse TypeScript canonical Base64 JSON serialization");
     assert_eq!(from_serialized.to_json(), signature_json);
@@ -243,13 +244,20 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     let envelope_json = envelope.to_json();
 
     fs::write(output.join("rust-generated-record-content.txt"), record_content).unwrap();
-    fs::write(output.join("rust-generated-record.json"), serde_json::to_vec_pretty(&record_json).unwrap()).unwrap();
+    fs::write(output.join("rust-generated-record.json"), serde_json::to_vec_pretty(&record_json).unwrap())
+        .unwrap();
     fs::write(output.join("rust-generated-record.cbor"), record_cbor).unwrap();
-    fs::write(output.join("rust-generated-record-compact.json"), serde_json::to_vec_pretty(&record_compact).unwrap())
-        .unwrap();
+    fs::write(
+        output.join("rust-generated-record-compact.json"),
+        serde_json::to_vec_pretty(&record_compact).unwrap(),
+    )
+    .unwrap();
     fs::write(output.join("rust-generated-record-serialized.txt"), record_serialized).unwrap();
-    fs::write(output.join("rust-generated-envelope.json"), serde_json::to_vec_pretty(&envelope_json).unwrap())
-        .unwrap();
+    fs::write(
+        output.join("rust-generated-envelope.json"),
+        serde_json::to_vec_pretty(&envelope_json).unwrap(),
+    )
+    .unwrap();
     fs::write(output.join("rust-generated-envelope.cbor"), envelope_cbor).unwrap();
     fs::write(output.join("rust-generated-envelope-serialized.txt"), envelope_serialized).unwrap();
 
