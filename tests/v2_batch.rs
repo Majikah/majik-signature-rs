@@ -15,6 +15,24 @@ use majik_signature::{
     StreamingBatchVerifyInputV2, VerifyFileV2Options,
 };
 
+#[derive(Default)]
+struct FailingReader {
+    emitted_prefix: bool,
+}
+
+impl Read for FailingReader {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        if !self.emitted_prefix {
+            let prefix = b"partial data before reader failure";
+            let count = prefix.len().min(output.len());
+            output[..count].copy_from_slice(&prefix[..count]);
+            self.emitted_prefix = true;
+            return Ok(count);
+        }
+        Err(io::Error::other("synthetic reader failure"))
+    }
+}
+
 struct CountingReader {
     inner: Cursor<Vec<u8>>,
     reads: usize,
@@ -593,6 +611,54 @@ fn streaming_byte_limits_apply_to_signing_and_verification_including_unknown_len
     assert!(
         MajikSignature::sign_batch_detached_stream(&mut unknown_files, &key, None, &mut too_small,).is_err()
     );
+}
+
+#[test]
+fn streaming_continue_on_error_collects_failures_and_signs_later_files() {
+    let key = new_key("v2-batch-continue-on-error");
+    let mut first = Cursor::new(b"first successful stream".to_vec());
+    let mut failed = FailingReader::default();
+    let mut last = Cursor::new(b"last successful stream".to_vec());
+    let mut files = [
+        StreamingBatchFileInputV2 {
+            path: "first.txt".into(),
+            reader: &mut first,
+            total_bytes: None,
+            mime_type: None,
+        },
+        StreamingBatchFileInputV2 {
+            path: "failed.txt".into(),
+            reader: &mut failed,
+            total_bytes: None,
+            mime_type: None,
+        },
+        StreamingBatchFileInputV2 {
+            path: "last.txt".into(),
+            reader: &mut last,
+            total_bytes: None,
+            mime_type: None,
+        },
+    ];
+    let mut streaming = BatchStreamingOptionsV2::default();
+    let signed = MajikSignature::sign_batch_detached_stream(
+        &mut files,
+        &key,
+        Some(&BatchSignOptionsV2 {
+            continue_on_error: true,
+            ..Default::default()
+        }),
+        &mut streaming,
+    )
+    .unwrap();
+
+    let BatchSignResultV2::Map { map, failures, .. } = signed else {
+        panic!("expected map mode");
+    };
+    assert_eq!(map.size(), 2);
+    assert_eq!(map.get_by_path("first.txt").unwrap().unwrap().path, "first.txt");
+    assert_eq!(map.get_by_path("last.txt").unwrap().unwrap().path, "last.txt");
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].path, "failed.txt");
 }
 
 #[test]
