@@ -97,7 +97,8 @@ open. Unix builds use `O_NOFOLLOW` and `O_NONBLOCK`; Windows builds open the
 reparse point itself, reject reparse-point handles, and request
 `SECURITY_IDENTIFICATION` for named-pipe opens. The opened file descriptor's
 metadata is then checked before reading. These controls close the final
-component symlink-swap gap and avoid blocking on a substituted FIFO/device.
+component symlink-swap gap, avoid blocking on FIFOs, and reject non-regular
+handles before any content read.
 They do **not** make recursive folder traversal a complete filesystem
 sandbox: ancestor path components can still be changed concurrently in an
 attacker-writable directory. Use descriptor-relative traversal and enforce
