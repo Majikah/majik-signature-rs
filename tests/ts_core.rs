@@ -271,7 +271,6 @@ fn signing_rejects_invalid_valid_until() {
     assert!(result.is_err());
 }
 
-
 #[test]
 fn v1_typed_hash_accessors_preserve_legacy_base64_sha256_fields() {
     let key = new_key("ts-core-typed-hashes");
