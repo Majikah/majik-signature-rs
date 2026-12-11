@@ -8,18 +8,27 @@ use crate::core::hash::registry::HashAlgorithmId;
 type R<T> = MajikSignatureResult<T>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Successfully decoded digest bytes paired with their validated algorithm identifier.
 pub struct ParsedHashDigest {
+    /// Typed digest algorithm identifier.
     pub alg: HashAlgorithmId,
+    /// Raw digest bytes.
     pub bytes: Vec<u8>,
 }
 
+/// Structural parser and validator for registered digest formats.
 pub struct HashValidator;
 
 impl HashValidator {
+    /// Resolve a string algorithm identifier to a registered typed identifier.
     pub fn get_handler(algorithm: &str) -> R<HashAlgorithmId> {
         HashAlgorithmId::parse(algorithm)
     }
 
+    /// Validate that raw digest bytes have the fixed length required by `algorithm`.
+    ///
+    /// # Errors
+    /// Returns a validation error when the digest length is incorrect.
     pub fn validate_bytes(bytes: &[u8], algorithm: HashAlgorithmId) -> R<()> {
         let expected = algorithm.digest_length_bytes();
         if bytes.len() != expected {
@@ -31,6 +40,10 @@ impl HashValidator {
         Ok(())
     }
 
+    /// Decode a hexadecimal digest and validate its exact length and casing policy.
+    ///
+    /// # Errors
+    /// Returns a validation error for malformed, non-canonical, or incorrectly sized input.
     pub fn parse_hex(
         value: &str,
         algorithm: HashAlgorithmId,
@@ -54,6 +67,7 @@ impl HashValidator {
         Ok(ParsedHashDigest { alg: algorithm, bytes })
     }
 
+    /// Parse the canonical lowercase-hex JSON digest model into raw bytes.
     pub fn parse_json_digest(input: &MajikHashJSON) -> R<ParsedHashDigest> {
         let algorithm = Self::get_handler(&input.alg)?;
         Self::parse_hex(&input.hash, algorithm, true)
@@ -65,12 +79,14 @@ impl HashValidator {
         crate::core::hash::MajikHash::from_bytes(&parsed.bytes, parsed.alg)
     }
 
+    /// Parse a CBOR digest model containing raw digest bytes.
     pub fn parse_cbor(input: &MajikHashCBOR) -> R<ParsedHashDigest> {
         let algorithm = Self::get_handler(&input.alg)?;
         Self::validate_bytes(&input.hash, algorithm)?;
         Ok(ParsedHashDigest { alg: algorithm, bytes: input.hash.clone() })
     }
 
+    /// Decode and validate a canonical Base64 digest for the selected algorithm.
     pub fn parse_base64(value: &str, algorithm: HashAlgorithmId) -> R<ParsedHashDigest> {
         let expected_bytes = algorithm.digest_length_bytes();
         let expected_chars = expected_bytes.div_ceil(3) * 4;
