@@ -50,7 +50,6 @@ jobs:
       - run: cargo doc --locked --workspace --no-deps
 
       - name: Upload the tested Cargo.lock for the publish job
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: cargo-lockfile
@@ -61,21 +60,28 @@ jobs:
   # Run only after a push to master.
   windows-cli-path-containment:
     name: Windows CLI path containment regression
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: ci
+    if: ${{ github.event_name == 'workflow_call' || (github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) }}
     runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the CI-tested Cargo.lock
+        uses: actions/download-artifact@v4
+        with:
+          name: cargo-lockfile
+          path: .
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
 
       - name: Reject folder output nested inside the input tree
-        run: cargo test --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
+        run: cargo test --locked --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
 
       - name: Reject Windows symlink inputs and skip symlinked folder entries
-        run: cargo test --features cli --lib windows_symlink_ -- --nocapture
+        run: cargo test --locked --features cli --lib windows_symlink_ -- --nocapture
 
       - name: Exercise Windows output races and interrupted staging
         run: |
@@ -103,11 +109,18 @@ jobs:
 
   macos-cli-filesystem-regressions:
     name: macOS CLI filesystem regressions
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: ci
+    if: ${{ github.event_name == 'workflow_call' || (github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) }}
     runs-on: macos-latest
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the CI-tested Cargo.lock
+        uses: actions/download-artifact@v4
+        with:
+          name: cargo-lockfile
+          path: .
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -127,7 +140,8 @@ jobs:
   # Run on master pushes and on PR #18 to close its published-package fixture gate.
   typescript-v2-interop:
     name: TypeScript 2.0.2 CLI interoperability
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.number == 18) }}
+    needs: ci
+    if: ${{ github.event_name == 'workflow_call' || (github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'pull_request' && github.event.pull_request.number == 18) }}
     runs-on: ubuntu-latest
 
     env:
@@ -137,6 +151,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the CI-tested Cargo.lock
+        uses: actions/download-artifact@v4
+        with:
+          name: cargo-lockfile
+          path: .
 
       - uses: actions/setup-node@v4
         with:
@@ -153,7 +173,7 @@ jobs:
             --output-dir "$MAJIK_TS_INTEROP_DIR"
 
       - name: Verify TypeScript V2 artifacts with Rust
-        run: cargo test --test ts_v2_cli_interop -- --nocapture
+        run: cargo test --locked --test ts_v2_cli_interop -- --nocapture
 
       - name: Verify Rust V2 artifacts with the TypeScript CLI
         run: |
