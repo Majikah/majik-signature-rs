@@ -152,7 +152,7 @@ Rustdoc comments are included throughout the public API. Browse the generated [d
 <img width="3840" height="2160" alt="MajikSignature_Store_Promo_v3Artboard-10" src="https://github.com/user-attachments/assets/b52e1732-d5a5-41ce-bcc7-a74555899b90" />
 </a>
 
-- [Majik Signature TypeScript SDK](https://github.com/Majikah/majik-signature) — the corresponding TypeScript implementation.
+- [Majik Signature TypeScript SDK](https://github.com/Majikah/majik-signature) — the companion TypeScript SDK. The Rust SDK is designed to maintain parity with it in protocol behavior and core signing and verification capabilities, while providing an idiomatic Rust API.
 - [Majik Key](https://crates.io/crates/majik-key) — key creation and management used by this SDK.
 - [Majikah Solutions](https://majikah.solutions) — the wider Majikah ecosystem.
 
