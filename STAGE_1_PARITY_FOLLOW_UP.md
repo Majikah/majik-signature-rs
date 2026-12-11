@@ -27,12 +27,16 @@ ACVP `keyGen` is outside this crate's API boundary: key generation is owned by M
 
 - [x] Port the pinned historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.1 PDF and `.mjksig` fixture bytes, verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The exact latest-head test run passed in [CI run #796](https://github.com/Majikah/majik-signature-rs/actions/runs/48701373487).
 
+## Added in current head; awaiting CI validation
+
+- [ ] Validate explicit unsupported V1/V2 logical envelope schema-version rejection in JSON and raw CBOR, plus unsupported V2 policy-version rejection in JSON and raw CBOR, in `tests/protocol_version_wire_boundaries.rs`.
+
 ## 1. Independent cryptographic vectors and algorithm wire compatibility
 
 - [x] Expand independent pure-mode FIPS 204/205 `sigVer` coverage across every registered ML-DSA and SLH-DSA parameter set, including representative standards-defined negative cases and explicit context mismatch rejection. See `tests/fips_acvp.rs` and `tests/fixtures/*_acvp_fips20*.json`.
 - [x] Add V2 JSON and CBOR record-wire rejection vectors for FN-DSA, KEM/hash IDs, and unknown signature IDs.
 - [x] Reject direct cross-generation V1/V2 signature and envelope parsing in both JSON and raw CBOR, and assert that V1-to-V2 signature conversion remains explicit through `from_legacy_json`; see `tests/protocol_version_wire_boundaries.rs`.
-- [ ] Add further historical payload-version and unsupported logical schema/policy-version combinations, including versioned container fixtures beyond the direct record/envelope parser boundaries. Keep Falcon Round 3 distinct from FN-DSA.
+- [ ] Add further historical payload-version and versioned container combinations beyond the direct logical record/envelope parser boundaries. Keep Falcon Round 3 distinct from FN-DSA.
 
 Key-generation vectors are owned by Majik Key and are not an API implemented by this crate. ACVP signature-generation output vectors require deterministic randomness control that the Majik Signature public signing API does not expose; keep the existing seeded cross-SDK interoperability suite as the applicable signing compatibility check.
 
@@ -62,7 +66,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 - [x] Cover all six V2 signer-rule × algorithm-rule positive append combinations and reject issuer-profile / algorithm-allowlist violations for open signer rules. Existing cases also reject non-allowlisted identities, mismatched key profiles, unknown policy versions, missing issuers, and tampered policy commitments.
 - [x] Cover negative V2 policy append combinations for every constrained signer/algorithm rule pair: allowlisted identity violations, exact issuer-profile mismatch, algorithm allowlist violations, and malformed/unknown policy schema cases.
 - [x] Cover detached-sidecar missing paths, malformed container bytes, and filesystem read errors (directory path) in CLI verification without emitting a JSON verification result.
-- [ ] Add further historical and version-edge V1/V2 envelope CBOR fixtures, including unsupported logical schema/policy versions and versioned container combinations beyond the direct cross-generation parser rejection checks.
+- [ ] Add further historical and versioned-container V1/V2 envelope CBOR fixtures beyond the direct cross-generation and unsupported logical schema/policy-version parser rejection checks.
 - [ ] Complete remaining TSA payload semantics and nested-token/migration combinations. Trusted-signer serialization and authority verification are already covered by `v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification`.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption is service-owned and remains outside this stateless SDK.
 
