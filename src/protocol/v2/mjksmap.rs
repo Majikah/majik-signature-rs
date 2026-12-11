@@ -44,8 +44,10 @@ pub struct MjksMapEntryV2 {
     /// Algorithm-tagged content digest.
     pub content_hash: MajikHashJSON,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Optional file size in bytes for this manifest entry.
     pub size: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Optional MIME type of the referenced file.
     pub mime_type: Option<String>,
     /// V2 logical multi-signature envelope.
     pub envelope: MultiSigEnvelopeV2JSON,
@@ -55,9 +57,13 @@ pub struct MjksMapEntryV2 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MjksMapV2HashPayload {
+    /// Logical MJKSMAP version committed to by this canonical hash payload.
     pub version: u8,
+    /// Manifest creation timestamp included in the integrity commitment.
     pub created_at: String,
+    /// Canonical ordered entry list included in the manifest hash.
     pub entries: Vec<MjksMapEntryV2>,
+    /// Number of entries included in this payload.
     pub count: usize,
 }
 
@@ -65,9 +71,13 @@ pub struct MjksMapV2HashPayload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MjksMapV2JSON {
+    /// Logical MJKSMAP manifest version.
     pub version: u8,
+    /// Timestamp at which the manifest was generated.
     pub created_at: String,
+    /// File entries indexed by normalized relative path.
     pub entries: Vec<MjksMapEntryV2>,
+    /// Algorithm-tagged digest committing to the canonical manifest payload.
     pub hash: MajikHashJSON,
 }
 
@@ -75,18 +85,25 @@ pub struct MjksMapV2JSON {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MjksMapV2Input {
+    /// Logical MJKSMAP version supplied for validation.
     pub version: u8,
+    /// Manifest creation timestamp supplied by the caller.
     pub created_at: String,
+    /// File entries to include in the generated or validated manifest.
     pub entries: Vec<MjksMapEntryV2>,
     #[serde(default)]
+    /// Optional precomputed integrity digest; when omitted, the implementation can compute it.
     pub hash: Option<MajikHashJSON>,
 }
 
 /// Result of resolving a path and optionally comparing its supplied content bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MjksMapV2FindResult {
+    /// Whether a matching entry was found by the requested lookup.
     pub found: bool,
+    /// Matched manifest entry, when present.
     pub entry: Option<MjksMapEntryV2>,
+    /// Whether the supplied content hash matches the matched entry, when comparison was requested.
     pub hash_matches: Option<bool>,
 }
 
