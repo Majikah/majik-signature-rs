@@ -374,6 +374,21 @@ fn integrity_ok() -> IntegrityResultV2 {
 pub struct MajikSignatureEmbedV2;
 
 impl MajikSignatureEmbedV2 {
+    /// Return exact unsigned file bytes plus resolved format metadata.
+    ///
+    /// Batch verification uses the same stripped bytes as V2 detached signing.
+    pub(crate) fn get_unsigned_file_bytes(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<(Vec<u8>, String, String)> {
+        let mime_type = detect_mime_type(file, mime_type);
+        let handler = resolve_handler(file, Some(&mime_type), force_fallback);
+        let handler_name = handler.get().name().to_string();
+        let original = handler.get().strip(file)?;
+        Ok((original, handler_name, mime_type))
+    }
+
     /// Derive a V2 trusted-signer descriptor from a caller-held Majik Key.
     ///
     /// This only extracts public material; it does not establish trust.
