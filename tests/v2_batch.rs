@@ -643,10 +643,7 @@ fn streaming_continue_on_error_collects_failures_and_signs_later_files() {
     let signed = MajikSignature::sign_batch_detached_stream(
         &mut files,
         &key,
-        Some(&BatchSignOptionsV2 {
-            continue_on_error: true,
-            ..Default::default()
-        }),
+        Some(&BatchSignOptionsV2 { continue_on_error: true, ..Default::default() }),
         &mut streaming,
     )
     .unwrap();
