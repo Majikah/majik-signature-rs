@@ -22,6 +22,7 @@ impl MajikSignatureV2 {
     /// Serialized protocol version handled by this facade.
     pub const VERSION: u8 = 2;
 
+    /// Return the logical protocol version implemented by this handler.
     pub fn version(&self) -> u8 {
         Self::VERSION
     }
