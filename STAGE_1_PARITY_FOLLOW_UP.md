@@ -5,7 +5,7 @@
 **Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft).  
 **Compatibility target:** published npm package `@majikah/majik-signature@2.0.2` (tag `v2.0.2`, release commit `f954bfbb1c3861b16fa78d3e15bccf70d005ccbf`); Rust crate 2.0.0. CI installs and packs that exact npm version rather than checking out a floating source branch.
 
-**Latest PR-head validation:** PR head `c41690c366326d199c58621778652dc3df6100b5` passed the Rust workspace job in [CI run #861](https://github.com/Majikah/majik-signature-rs/actions/runs/48726598966): formatting, strict Clippy, the full workspace test suite, and documentation. The Windows filesystem, macOS filesystem, and published TypeScript 2.0.2 interoperability jobs all passed on the immediately preceding code head `e82c16f6d6e47376310c66deaffb30238aac4346` in [CI run #858](https://github.com/Majikah/majik-signature-rs/actions/runs/48725912267). Commits after that code head changed only workflow trigger conditions: PRs run the Rust workspace job, while platform/interoperability jobs are reserved for pushes to `master. Earlier complete four-job validation #849 remains a historical snapshot.
+**Latest PR-head validation:** PR head `c41690c366326d199c58621778652dc3df6100b5` passed the Rust workspace job in [CI run #861](https://github.com/Majikah/majik-signature-rs/actions/runs/48726598966): formatting, strict Clippy, the full workspace test suite, and documentation. The Windows filesystem, macOS filesystem, and published TypeScript 2.0.2 interoperability jobs all passed on the immediately preceding code head `e82c16f6d6e47376310c66deaffb30238aac4346` in [CI run #858](https://github.com/Majikah/majik-signature-rs/actions/runs/48725912267). Commits after that code head changed only workflow trigger conditions: PRs run the Rust workspace job, while platform/interoperability jobs are reserved for pushes to `master`. Earlier complete four-job validation #849 remains a historical snapshot.
 
 This tracker contains only acceptance work not completed by the merged #17 baseline and the current #18 changes. The checked coverage in [STAGE_1_PARITY.md](STAGE_1_PARITY.md) and the suite-by-suite evidence in [TEST_PARITY.md](TEST_PARITY.md) describe the delivered baseline. Do not move an item off this list until there is a specific public-API test, fixture, interoperability check, or a documented language-specific exclusion.
 
@@ -80,7 +80,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 - [ ] Add remaining format-specific truncation, trailing-data, canonicalization, and legacy-append cases outside the current handler mutation matrices.
 - [x] Add embedded-envelope tamper rejection across PNG, ODF, MP4, FLAC, and Matroska in `png_odf_mp4_flac_and_matroska_reject_tampered_embedded_envelope_payloads`; retain the existing text/PDF/JPEG/WAV/MP3/Office mutation cases.
 - [x] Keep MSIX/Appx explicitly detached-only; `msix_is_detected_but_embedded_signature_mutation_is_explicitly_unsupported` asserts that capability boundary.
-- [ ] Complete remaining malformed/truncation/trailing-data and append/canonicalization cases across formats not covered by the current mutation tests.
+- [ ] Expand remaining format-specific malformed/truncation/trailing-data, append, and canonicalization cases beyond the PNG/ODF/MP4/FLAC/Matroska tamper regression and existing Text/PDF/JPEG/WAV/MP3/Office mutation matrix.
 
 ## 5. V2 envelopes, detached sidecars, TSA, and SignRoom
 
