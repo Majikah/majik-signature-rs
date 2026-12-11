@@ -89,11 +89,29 @@ these limits indiscriminately.
 CLI output is first written and synced to a temporary file in the destination
 directory. No-overwrite uses atomic exclusive persistence, avoiding the
 check-then-write race; explicit overwrite stages the complete file before
-replacing the destination. Input symlink checks reject ordinary symlink paths,
-but are not a complete defense against a hostile process concurrently changing
-an attacker-writable directory. Applications handling such directories need
-platform-specific descriptor-relative and no-follow operations, and should
-treat filesystem containment as an application responsibility.
+replacing the destination.
+
+For CLI input files, the final path component is opened with OS no-follow
+semantics rather than relying only on a metadata check followed by a normal
+open. Unix builds use `O_NOFOLLOW` and `O_NONBLOCK`; Windows builds open the
+reparse point itself, reject reparse-point handles, and request
+`SECURITY_IDENTIFICATION` for named-pipe opens. The opened file descriptor's
+metadata is then checked before reading. These controls close the final
+component symlink-swap gap and avoid blocking on a substituted FIFO/device.
+They do **not** make recursive folder traversal a complete filesystem
+sandbox: ancestor path components can still be changed concurrently in an
+attacker-writable directory. Use descriptor-relative traversal and enforce
+root containment at the application boundary when hostile concurrent
+filesystem mutation is in scope.
+
+The optional CLI wraps the passphrase copy and the bounded Majik Key JSON
+backup input buffers in `zeroize::Zeroizing`, including ordinary error paths.
+The JSON key-backup reader enforces the 16 MiB metadata-input budget rather
+than the larger content-file limit. Prefer the echo-less terminal prompt for
+interactive use. `MAJIK_KEY_PASSPHRASE` remains available for controlled
+automation, but the source environment variable itself is not erased by the
+wrapper and may be inherited by child processes or exposed through process
+diagnostics on some systems.
 
 ZIP helpers cap compressed input/output at 576 MiB, the number of entries at
 10,000, and aggregate uncompressed bytes at 512 MiB. They validate declared
@@ -125,7 +143,17 @@ concurrency, storage, and CPU budgets.
 
 Cryptographic primitives are delegated to upstream Rust dependencies: `ed25519-dalek` (Ed25519), `fips204` (ML-DSA-87), `sha2` / `sha3` (hash operations), and `majik-key` (key management). The crate also uses `ciborium` for CBOR, `serde`/`serde_json` for data models, `zeroize` for secret-buffer cleanup, `zip` for Office/ODF embedding, `image` for image operations, and `clap`/`rpassword` for the optional CLI feature; the CLI also uses `tempfile` for staged output. This project does not implement the Ed25519, ML-DSA-87, SHA-256, or SHA3-512 algorithms itself. Dependency vulnerabilities may require upgrading the affected crate and then releasing a compatible update.
 
-Review dependency updates, use lockfiles where applicable, and run the package manager's advisory tooling in your own release pipeline. Repository CI tests and builds the source but should not be interpreted as an independent software-composition or cryptographic audit.
+Review dependency updates, use lockfiles where applicable, and run the package manager's
+advisory tooling in your own release pipeline. The GitHub Actions release workflow
+resolves a `Cargo.lock` in its required CI job, runs Rust checks with `--locked`,
+and passes that exact lockfile artifact to the crates.io publish job. This keeps
+the tested and published dependency graph consistent within one release run;
+the lockfile is intentionally not committed for this library.
+
+Dependabot checks Cargo dependencies and GitHub Actions references weekly. These
+automation controls reduce dependency-resolution drift and shorten the time
+between upstream fixes and review, but they do not replace maintainer review or
+an independent software-composition and cryptographic audit.
 
 ## Secure usage checklist
 
