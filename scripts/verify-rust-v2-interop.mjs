@@ -241,6 +241,8 @@ async function main() {
   // reverse direction using the same Majik Key public signing material.
   const v1RecordModulePath = join(tsSdkDir, "dist/protocol/v1/signature.js");
   const { MajikSignatureRecordV1 } = await import(pathToFileURL(v1RecordModulePath).href);
+  const v1EnvelopeModulePath = join(tsSdkDir, "dist/protocol/v1/envelope.js");
+  const { MajikSignatureEnvelope } = await import(pathToFileURL(v1EnvelopeModulePath).href);
   const keyModulePath = requireFromTsSdk.resolve("@majikah/majik-key");
   const { MajikKey } = await import(pathToFileURL(keyModulePath).href);
   const rustV1Content = new Uint8Array(
@@ -276,6 +278,36 @@ async function main() {
       );
     }
     rustV1Results.push({ encoding, valid: true });
+  }
+
+  const rustV1EnvelopeJson = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-v1-envelope.json"), "utf8"),
+  );
+  const rustV1EnvelopeCbor = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-v1-envelope.cbor")),
+  );
+  const rustV1EnvelopeSerialized = await readFile(
+    join(rustOutputDir, "rust-generated-v1-envelope-serialized.txt"),
+    "utf8",
+  );
+  const rustV1EnvelopeCases = [
+    ["JSON", MajikSignatureEnvelope.fromJSON(rustV1EnvelopeJson)],
+    ["CBOR", MajikSignatureEnvelope.fromCBOR(rustV1EnvelopeCbor)],
+    ["serialized Base64 JSON", MajikSignatureEnvelope.deserialize(rustV1EnvelopeSerialized)],
+  ];
+  const rustV1EnvelopeResults = [];
+  for (const [encoding, envelope] of rustV1EnvelopeCases) {
+    if (!envelope.isValid() || envelope.version !== 1 || envelope.signatures.length !== 1) {
+      throw new Error(`TypeScript rejected the Rust-generated V1 ${encoding} envelope structurally.`);
+    }
+    const record = MajikSignatureRecordV1.fromJSON(envelope.signatures[0]);
+    const verification = MajikSignatureRecordV1.verify(rustV1Content, record, v1PublicKeys);
+    if (!verification.valid) {
+      throw new Error(
+        `TypeScript rejected the signature in the Rust-generated V1 ${encoding} envelope: ${verification.reason ?? "invalid signature"}.`,
+      );
+    }
+    rustV1EnvelopeResults.push({ encoding, valid: true, signatures: envelope.signatures.length });
   }
   v1Key.lock();
 
@@ -426,6 +458,7 @@ async function main() {
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded-formats.json"), JSON.stringify(embeddedFormatResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-v1-record-encodings.json"), JSON.stringify(rustV1Results, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-v1-envelope-encodings.json"), JSON.stringify(rustV1EnvelopeResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-hash-encodings.json"), JSON.stringify(rustHashResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-record-encodings.json"), JSON.stringify(rustRecordResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-envelope-encodings.json"), JSON.stringify(rustEnvelopeResults, null, 2) + "\n"),
@@ -446,6 +479,7 @@ async function main() {
       "TypeScript CLI verified the Rust-generated V2 embedded file.",
       "TypeScript CLI verified Rust-generated embedded V2 PDF, PNG, and Office files.",
       "TypeScript SDK verified Rust-generated V1 signature records through JSON, CBOR, and canonical Base64 serialization.",
+      "TypeScript SDK verified Rust-generated V1 envelopes through JSON, CBOR, and canonical Base64 serialization.",
       "TypeScript SDK verified Rust-generated SHA-2/SHA-3 hash values through canonical JSON and native-byte CBOR.",
       "TypeScript SDK verified Rust-generated V2 signature records through JSON, CBOR, compact, and Base64 serialization.",
       "TypeScript SDK verified Rust-generated V2 envelopes through JSON, CBOR, and Base64 serialization.",
