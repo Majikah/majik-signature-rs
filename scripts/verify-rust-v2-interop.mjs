@@ -151,6 +151,89 @@ async function main() {
     postQuantumResults.push({ algorithm: variant, verified: true, signatureLength: rustSignature.length });
   }
 
+  // Verify standalone V2 record and envelope serialization emitted by Rust.
+  // These checks exercise SDK model APIs directly, independently of CLI parsing.
+  const recordModulePath = join(tsSdkDir, "dist/protocol/v2/signature.js");
+  const envelopeModulePath = join(tsSdkDir, "dist/protocol/v2/envelope.js");
+  const { MajikSignatureRecordV2 } = await import(pathToFileURL(recordModulePath).href);
+  const { MajikSignatureEnvelopeV2 } = await import(pathToFileURL(envelopeModulePath).href);
+  const trustedRecordSigner = JSON.parse(
+    await readFile(join(interopDir, "expected-signer.json"), "utf8"),
+  );
+  const rustRecordContent = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-record-content.txt")),
+  );
+  const rustRecordJson = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-record.json"), "utf8"),
+  );
+  const rustRecordCbor = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-record.cbor")),
+  );
+  const rustRecordCompact = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-record-compact.json"), "utf8"),
+  );
+  const rustRecordSerialized = await readFile(
+    join(rustOutputDir, "rust-generated-record-serialized.txt"),
+    "utf8",
+  );
+  const rustRecordCases = [
+    ["JSON", MajikSignatureRecordV2.fromJSON(rustRecordJson)],
+    ["CBOR", MajikSignatureRecordV2.fromCBOR(rustRecordCbor)],
+    ["serialized Base64 JSON", MajikSignatureRecordV2.deserialize(rustRecordSerialized)],
+    ["compact", MajikSignatureRecordV2.fromCompact(rustRecordCompact, trustedRecordSigner)],
+  ];
+  const rustRecordResults = [];
+  for (const [encoding, record] of rustRecordCases) {
+    if (!record.isValid()) {
+      throw new Error(`TypeScript rejected the Rust-generated ${encoding} record structurally.`);
+    }
+    const verification = await MajikSignatureRecordV2.verify(
+      rustRecordContent,
+      record,
+      trustedRecordSigner,
+    );
+    if (!verification.valid) {
+      throw new Error(
+        `TypeScript rejected the Rust-generated ${encoding} record: ${verification.reason ?? "invalid signature"}.`,
+      );
+    }
+    rustRecordResults.push({ encoding, valid: true, algorithms: record.algorithms });
+  }
+
+  const rustEnvelopeJson = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-envelope.json"), "utf8"),
+  );
+  const rustEnvelopeCbor = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-envelope.cbor")),
+  );
+  const rustEnvelopeSerialized = await readFile(
+    join(rustOutputDir, "rust-generated-envelope-serialized.txt"),
+    "utf8",
+  );
+  const rustEnvelopeCases = [
+    ["JSON", MajikSignatureEnvelopeV2.fromJSON(rustEnvelopeJson)],
+    ["CBOR", MajikSignatureEnvelopeV2.fromCBOR(rustEnvelopeCbor)],
+    ["serialized Base64 JSON", MajikSignatureEnvelopeV2.deserialize(rustEnvelopeSerialized)],
+  ];
+  const rustEnvelopeResults = [];
+  for (const [encoding, envelope] of rustEnvelopeCases) {
+    const record = envelope.signatures[0];
+    if (!record) {
+      throw new Error(`Rust-generated ${encoding} envelope contains no signature record.`);
+    }
+    const verification = await MajikSignatureRecordV2.verify(
+      rustRecordContent,
+      record,
+      trustedRecordSigner,
+    );
+    if (!verification.valid) {
+      throw new Error(
+        `TypeScript rejected the signature in the Rust-generated ${encoding} envelope: ${verification.reason ?? "invalid signature"}.`,
+      );
+    }
+    rustEnvelopeResults.push({ encoding, valid: true, signatures: envelope.signatures.length });
+  }
+
   const detachedVerify = parseJsonOutput(
     runMjksig([
       "verify",
@@ -257,6 +340,8 @@ async function main() {
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksmap.json"), JSON.stringify(mapVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded-formats.json"), JSON.stringify(embeddedFormatResults, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-record-encodings.json"), JSON.stringify(rustRecordResults, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-envelope-encodings.json"), JSON.stringify(rustEnvelopeResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-signroom.json"), JSON.stringify(sessionVerification, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-falcon-round3.json"), JSON.stringify(falconResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-post-quantum.json"), JSON.stringify(postQuantumResults, null, 2) + "\n"),
@@ -273,6 +358,8 @@ async function main() {
       "TypeScript CLI verified Rust-generated V2 .mjksmap with the same trusted Majik Key.",
       "TypeScript CLI verified the Rust-generated V2 embedded file.",
       "TypeScript CLI verified Rust-generated embedded V2 PDF, PNG, and Office files.",
+      "TypeScript SDK verified Rust-generated V2 signature records through JSON, CBOR, compact, and Base64 serialization.",
+      "TypeScript SDK verified Rust-generated V2 envelopes through JSON, CBOR, and Base64 serialization.",
       "Rust verified TypeScript-generated embedded V2 PDF, PNG, and Office files.",
       "TypeScript SDK verified Rust-generated V2 SignRoom session and trusted signature-scoped TSA attestation.",
       "Noble verified Rust-generated Falcon-512 and Falcon-1024 padded Round 3 signatures with TypeScript-generated keys.",
