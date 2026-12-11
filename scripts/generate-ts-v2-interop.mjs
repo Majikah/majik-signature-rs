@@ -500,7 +500,28 @@ async function main() {
   const hashModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/hash/index.js")).href;
   const { MajikSignature } = await import(signatureModuleUrl);
   const { MajikKey, KeyId } = await import(keyModuleUrl);
-  const { HASH_ALGORITHM_ID } = await import(hashModuleUrl);
+  const { HASH_ALGORITHM_ID, MajikHash } = await import(hashModuleUrl);
+  const cborModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/cbor/cbor.js")).href;
+  const { encodeCBOR } = await import(cborModuleUrl);
+
+  const hashContent = new TextEncoder().encode("Majik Signature cross-language hash value fixture.");
+  const hashCases = [
+    ["sha-256", HASH_ALGORITHM_ID.SHA_256],
+    ["sha-384", HASH_ALGORITHM_ID.SHA_384],
+    ["sha-512", HASH_ALGORITHM_ID.SHA_512],
+    ["sha3-256", HASH_ALGORITHM_ID.SHA3_256],
+    ["sha3-512", HASH_ALGORITHM_ID.SHA3_512],
+  ];
+  const typescriptHashJson = Object.fromEntries(
+    hashCases.map(([name, algorithm]) => [
+      name,
+      MajikHash.digest(hashContent, algorithm).toJSON(),
+    ]),
+  );
+  const typescriptHashCbor = hashCases.map(([name, algorithm]) => [
+    name,
+    encodeCBOR(MajikHash.digest(hashContent, algorithm).toCBOR()),
+  ]);
 
   const envelopeBytes = new Uint8Array(await readFile(detachedPath));
   const envelope = await MajikSignatureEnvelopeV2.fromMJKSIG(envelopeBytes);
@@ -610,6 +631,11 @@ async function main() {
     writeFile(join(outputDir, "typescript-signature.cbor"), signatureCbor),
     writeFile(join(outputDir, "typescript-signature-compact.json"), JSON.stringify(signatureCompactJson, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-signature-serialized.txt"), signatureSerialized, "utf8"),
+    writeFile(join(outputDir, "typescript-hash-content.bin"), hashContent),
+    writeFile(join(outputDir, "typescript-hashes.json"), JSON.stringify(typescriptHashJson, null, 2) + "\n"),
+    ...typescriptHashCbor.map(([name, bytes]) =>
+      writeFile(join(outputDir, `typescript-hash-${name}.cbor`), bytes),
+    ),
     writeFile(join(outputDir, "typescript-envelope.cbor"), envelopeCbor),
     writeFile(join(outputDir, "typescript-envelope-serialized.txt"), envelopeSerialized, "utf8"),
     writeFile(join(outputDir, "typescript-mjksmap.json"), JSON.stringify(manifestJson, null, 2) + "\n"),
@@ -674,6 +700,13 @@ async function main() {
       "typescript-signature.cbor",
       "typescript-signature-compact.json",
       "typescript-signature-serialized.txt",
+      "typescript-hash-content.bin",
+      "typescript-hashes.json",
+      "typescript-hash-sha-256.cbor",
+      "typescript-hash-sha-384.cbor",
+      "typescript-hash-sha-512.cbor",
+      "typescript-hash-sha3-256.cbor",
+      "typescript-hash-sha3-512.cbor",
       "typescript-folder.mjksmap",
       "typescript-mjksmap.json",
       "typescript-session.mjksig",
