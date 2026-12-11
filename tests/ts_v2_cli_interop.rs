@@ -217,13 +217,13 @@ fn rust_verifies_typescript_cli_v2_signature_envelope_and_record() {
     let envelope_cbor = fs::read(directory.join("typescript-envelope.cbor")).unwrap();
     let from_envelope_cbor = MajikSignatureEnvelopeV2::from_cbor(&envelope_cbor)
         .expect("Rust must parse TypeScript V2 envelope CBOR");
-    assert_eq!(from_envelope_cbor.to_json(), envelope_json);
+    assert_eq!(serde_json::to_value(from_envelope_cbor.to_json()).unwrap(), envelope_json);
 
     let envelope_serialized =
         fs::read_to_string(directory.join("typescript-envelope-serialized.txt")).unwrap();
     let from_envelope_serialized = MajikSignatureEnvelopeV2::deserialize(&envelope_serialized)
         .expect("Rust must parse TypeScript canonical envelope serialization");
-    assert_eq!(from_envelope_serialized.to_json(), envelope_json);
+    assert_eq!(serde_json::to_value(from_envelope_serialized.to_json()).unwrap(), envelope_json);
 
     let file_verification = MajikSignatureEmbedV2::verify_file_detached(
         &content,
