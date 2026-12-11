@@ -493,9 +493,10 @@ async function main() {
   const { MajikSignatureEnvelopeV2 } = await import(envelopeModuleUrl);
   const { MajikSignatureMapV2 } = await import(mapModuleUrl);
   const signatureModuleUrl = pathToFileURL(join(tsSdkDir, "dist/majik-signature.js")).href;
-  const keyModuleUrl = pathToFileURL(
-    join(tsSdkDir, "node_modules/@majikah/majik-key/dist/index.js"),
-  ).href;
+  // npm hoists dependencies to the install root; resolve through the
+  // published SDK package rather than assuming a nested node_modules path.
+  const keyModulePath = requireFromTsSdk.resolve("@majikah/majik-key");
+  const keyModuleUrl = pathToFileURL(keyModulePath).href;
   const hashModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/hash/index.js")).href;
   const { MajikSignature } = await import(signatureModuleUrl);
   const { MajikKey, KeyId } = await import(keyModuleUrl);
