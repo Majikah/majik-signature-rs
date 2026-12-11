@@ -18,7 +18,7 @@ pub const MAX_CLI_FILES: usize = 10_000;
 pub const MAX_CLI_DIRECTORY_ENTRIES: usize = 100_000;
 pub const MAX_CLI_DIRECTORY_DEPTH: usize = 128;
 
-/// Open a read-only file without following a final-component symlink or special file.
+/// Open a read-only file without following a final-component symlink.
 ///
 /// Unix uses O_NOFOLLOW and O_NONBLOCK in one open operation, closing the
 /// symlink time-of-check/time-of-use gap for the final path component. Windows
@@ -31,7 +31,7 @@ fn open_readonly_nofollow(path: &Path) -> io::Result<File> {
 
     let fd = open(
         path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map_err(io::Error::from)?;
@@ -194,7 +194,6 @@ pub fn resolve_cli_path(path: &str) -> PathBuf {
 pub fn read_bytes(path: &Path) -> CliOutcome<Vec<u8>> {
     read_path_limited(path, MAX_CLI_FILE_BYTES)
 }
-
 
 /// Read a bounded JSON/key file using the smaller metadata-input budget.
 pub fn read_json_bytes(path: &Path) -> CliOutcome<Vec<u8>> {
