@@ -1,6 +1,6 @@
 # Stage 1 parity follow-up — remaining acceptance work
 
-**Status snapshot:** 10 December 2026  
+**Status snapshot:** 11 December 2026  
 **Baseline PR:** [#17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
 **Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft).  
 **Compatibility target:** TypeScript `Majikah/majik-signature` 2.0.1 at pinned commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; Rust crate 2.0.0.
@@ -16,6 +16,10 @@ The Rust port is behavioral, not a literal translation of Vitest syntax. Keep se
 - [x] Cover all six V2 signer-rule × algorithm-rule append combinations in `tests/envelope_policy_v2.rs` and reject invalid profiles for every constrained combination, including allowlist identity, issuer-exact profile, and explicit algorithm-allowlist violations.
 - [x] Reject FN-DSA, non-signature KEM/hash identifiers, and unknown signature IDs in both V2 JSON and CBOR record key/signature fields.
 - [x] Add malformed logical-V2 no-downgrade coverage in a current-CBOR MJKSIG binary container; both versioned envelope loaders, migration, and artifact inspection reject the malformed payload.
+- [x] Add direct V1/V2 signature and envelope parser-boundary regressions for JSON and raw CBOR in `tests/protocol_version_wire_boundaries.rs`; direct parsers reject the opposite generation while the V2 record's explicit `from_legacy_json` migration entrypoint remains supported.
+- [x] Exercise unrelated declared MIME hints against every signature-detectable built-in handler in `tests/handler_matrix.rs`. Text/markup is intentionally MIME-routed (not magic-byte-sniffed); its declared MIME behavior and generic unsupported MIME behavior remain covered separately.
+- [x] Cover V2 CLI detached metadata, custom output, and seal round-trip behavior in `v2_cli_detached_metadata_custom_output_and_seal_roundtrip`.
+- [x] Correct the V2 negative policy fixture so the issuer's allowlisted public-key profile matches the algorithm subset it actually selects; the regression now reaches the intended participant rejection instead of failing during issuer setup.
 
 ACVP `keyGen` is outside this crate's API boundary: key generation is owned by Majik Key, not Majik Signature. Exact ACVP `sigGen` output vectors are also not a direct public-API parity target because the SDK signing API does not expose the deterministic seed/randomness input used by ACVP test-generation. Seeded TypeScript↔Rust signature interoperability remains covered separately.
 
@@ -23,7 +27,8 @@ ACVP `keyGen` is outside this crate's API boundary: key generation is owned by M
 
 - [x] Expand independent pure-mode FIPS 204/205 `sigVer` coverage across every registered ML-DSA and SLH-DSA parameter set, including representative standards-defined negative cases and explicit context mismatch rejection. See `tests/fips_acvp.rs` and `tests/fixtures/*_acvp_fips20*.json`.
 - [x] Add V2 JSON and CBOR record-wire rejection vectors for FN-DSA, KEM/hash IDs, and unknown signature IDs.
-- [ ] Add broader V1/V2 cross-version signature and envelope wire vectors beyond the current JSON/CBOR parser matrix, including additional historical payload and unsupported-version combinations. Keep Falcon Round 3 distinct from FN-DSA.
+- [x] Reject direct cross-generation V1/V2 signature and envelope parsing in both JSON and raw CBOR, and assert that V1-to-V2 signature conversion remains explicit through `from_legacy_json`; see `tests/protocol_version_wire_boundaries.rs`.
+- [ ] Add further historical payload-version and unsupported logical schema/policy-version combinations, including versioned container fixtures beyond the direct record/envelope parser boundaries. Keep Falcon Round 3 distinct from FN-DSA.
 
 Key-generation vectors are owned by Majik Key and are not an API implemented by this crate. ACVP signature-generation output vectors require deterministic randomness control that the Majik Signature public signing API does not expose; keep the existing seeded cross-SDK interoperability suite as the applicable signing compatibility check.
 
@@ -36,7 +41,7 @@ Key-generation vectors are owned by Majik Key and are not an API implemented by 
 
 ## 3. CLI contracts and filesystem edge cases
 
-- [x] Assert stable JSON result schemas for the exercised command and mode families, including V1/V2 single-file operations, inspection/sealing, embedded folders, map creation/co-signing, detached folders, partial-success results, and missing/unexpected map files. Direct tests now also cover missing/malformed detached sidecars and malformed V1/V2 TSA token inputs.
+- [x] Assert stable JSON result schemas for the exercised command and mode families, including V1/V2 single-file operations, inspection/sealing, embedded folders, map creation/co-signing, detached folders, partial-success results, missing/unexpected map files, and V2 detached metadata/custom output/seal round-trips. Direct tests also cover missing/malformed detached sidecars and malformed V1/V2 TSA token inputs.
 - [ ] Compare any remaining TypeScript/Rust validation diagnostics and operation-failure exit codes not represented by the current exact-message usage tests, the remaining-mode diagnostic matrix, and malformed TSA-token cases.
 - [ ] Expand platform-specific rename, symlink, output, and contention tests where the platform exposes meaningful guarantees. Preserve the documented trust boundary: metadata checks and staging are not a filesystem sandbox and do not eliminate TOCTOU races in attacker-writable directories.
 
@@ -44,7 +49,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 
 ## 4. Embedded file handlers and archive boundaries
 
-- [ ] Complete remaining per-handler unsupported-MIME permutations for stable formats.
+- [x] Cover cross-format unsupported declared-MIME hints for every signature-detectable built-in format; the text handler is MIME-family routed rather than content-sniffed and is covered by declared-MIME and generic-unsupported-hint assertions.
 - [ ] Add malformed embedded-payload, truncation, trailing-data, canonicalization, and legacy-append cases across the remaining format handlers.
 - [ ] Finish format-specific capability/skip behavior and mutation regressions not represented by the existing text/PDF/JPEG/WAV/MP3/OOXML Word mutation port. Keep MSIX/Appx explicitly detached-only.
 
@@ -53,7 +58,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 - [x] Cover all six V2 signer-rule × algorithm-rule positive append combinations and reject issuer-profile / algorithm-allowlist violations for open signer rules. Existing cases also reject non-allowlisted identities, mismatched key profiles, unknown policy versions, missing issuers, and tampered policy commitments.
 - [x] Cover negative V2 policy append combinations for every constrained signer/algorithm rule pair: allowlisted identity violations, exact issuer-profile mismatch, algorithm allowlist violations, and malformed/unknown policy schema cases.
 - [x] Cover detached-sidecar missing paths, malformed container bytes, and filesystem read errors (directory path) in CLI verification without emitting a JSON verification result.
-- [ ] Complete remaining V1/V2 envelope CBOR fixture combinations beyond the current cross-generation parser and binary-container checks.
+- [ ] Add further historical and version-edge V1/V2 envelope CBOR fixtures, including unsupported logical schema/policy versions and versioned container combinations beyond the direct cross-generation parser rejection checks.
 - [ ] Complete remaining TSA payload semantics and nested-token/migration combinations. Trusted-signer serialization and authority verification are already covered by `v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification`.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption is service-owned and remains outside this stateless SDK.
 
