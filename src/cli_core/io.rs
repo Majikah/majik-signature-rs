@@ -1,7 +1,7 @@
 //! Port of `cli-core/io.ts` — filesystem helpers.
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::cli_core::types::FolderFile;
@@ -17,6 +17,58 @@ pub const MAX_CLI_JSON_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_CLI_FILES: usize = 10_000;
 pub const MAX_CLI_DIRECTORY_ENTRIES: usize = 100_000;
 pub const MAX_CLI_DIRECTORY_DEPTH: usize = 128;
+
+/// Open a read-only file without following a final-component symlink or special file.
+///
+/// Unix uses O_NOFOLLOW and O_NONBLOCK in one open operation, closing the
+/// symlink time-of-check/time-of-use gap for the final path component. Windows
+/// opens the reparse point itself and rejects reparse-point handles before
+/// reading; SECURITY_IDENTIFICATION avoids granting a named-pipe server an
+/// impersonation token with the caller's full security context.
+#[cfg(unix)]
+fn open_readonly_nofollow(path: &Path) -> io::Result<File> {
+    use rustix::fs::{open, Mode, OFlags};
+
+    let fd = open(
+        path,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(io::Error::from)?;
+    Ok(File::from(fd))
+}
+
+#[cfg(windows)]
+fn open_readonly_nofollow(path: &Path) -> io::Result<File> {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+    const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(path)?;
+
+    if file.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "refusing to read a Windows reparse point",
+        ));
+    }
+
+    Ok(file)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn open_readonly_nofollow(path: &Path) -> io::Result<File> {
+    // Keep unsupported targets functional; the pre-open symlink metadata
+    // check in read_path_limited remains active on these platforms.
+    File::open(path)
+}
 
 /// Read no more than max_bytes, reserving output capacity fallibly.
 fn read_limited<R: Read>(reader: R, max_bytes: u64, label: &str) -> CliOutcome<Vec<u8>> {
@@ -49,9 +101,9 @@ fn read_limited<R: Read>(reader: R, max_bytes: u64, label: &str) -> CliOutcome<V
 
 /// Open and read a regular non-symlink path while enforcing a strict byte ceiling.
 ///
-/// Metadata checks reduce accidental replacement and symlink exposure. For
-/// adversarially writable directories, callers should still use directory
-/// handles and platform-specific no-follow APIs around the entire workflow.
+/// The final path component is opened with platform no-follow semantics. For
+/// adversarially writable directories, ancestor components can still be changed
+/// concurrently; use descriptor-relative directory traversal for full containment.
 fn read_path_limited(path: &Path, max_bytes: u64) -> CliOutcome<Vec<u8>> {
     let display = path.display().to_string();
     let link_metadata = fs::symlink_metadata(path).map_err(|error| err(format!("{display}: {error}")))?;
@@ -64,7 +116,7 @@ fn read_path_limited(path: &Path, max_bytes: u64) -> CliOutcome<Vec<u8>> {
     if link_metadata.len() > max_bytes {
         return Err(err(format!("Input \"{display}\" exceeds the configured limit of {max_bytes} bytes.")));
     }
-    let file = File::open(path).map_err(|error| err(format!("{display}: {error}")))?;
+    let file = open_readonly_nofollow(path).map_err(|error| err(format!("{display}: {error}")))?;
     let opened_metadata = file.metadata()?;
     if !opened_metadata.is_file() || opened_metadata.len() > max_bytes {
         return Err(err(format!(
@@ -141,6 +193,12 @@ pub fn resolve_cli_path(path: &str) -> PathBuf {
 /// Read a bounded file into memory. Use reader-based APIs for larger content.
 pub fn read_bytes(path: &Path) -> CliOutcome<Vec<u8>> {
     read_path_limited(path, MAX_CLI_FILE_BYTES)
+}
+
+
+/// Read a bounded JSON/key file using the smaller metadata-input budget.
+pub fn read_json_bytes(path: &Path) -> CliOutcome<Vec<u8>> {
+    read_path_limited(path, MAX_CLI_JSON_BYTES)
 }
 
 /// Read a bounded UTF-8 JSON file and deserialize it into the requested type.
