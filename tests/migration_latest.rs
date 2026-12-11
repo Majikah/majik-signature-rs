@@ -133,7 +133,6 @@ fn rejects_unknown_malformed_and_non_json_latest_migration_inputs() {
     .is_err());
 }
 
-
 #[test]
 fn migrate_to_latest_accepts_typed_v1_and_v2_protocol_instances() {
     let key = new_key("migrate-latest-typed-instances");
@@ -157,11 +156,8 @@ fn migrate_to_latest_accepts_typed_v1_and_v2_protocol_instances() {
             if value.to_json() == v2_signature.to_json()
     ));
 
-    let v1_envelope = MajikSignatureEnvelopeV1::empty()
-        .with_signature(v1_signature.to_json())
-        .unwrap();
-    let migrated_v1_envelope =
-        migrate_to_latest(MigrationInput::EnvelopeV1Instance(&v1_envelope)).unwrap();
+    let v1_envelope = MajikSignatureEnvelopeV1::empty().with_signature(v1_signature.to_json()).unwrap();
+    let migrated_v1_envelope = migrate_to_latest(MigrationInput::EnvelopeV1Instance(&v1_envelope)).unwrap();
     assert!(matches!(
         migrated_v1_envelope,
         MigratedMajikArtifact::Envelope { value }
@@ -170,8 +166,7 @@ fn migrate_to_latest_accepts_typed_v1_and_v2_protocol_instances() {
     ));
 
     let v2_envelope = MajikSignatureEnvelopeV2::empty();
-    let migrated_v2_envelope =
-        migrate_to_latest(MigrationInput::EnvelopeV2Instance(&v2_envelope)).unwrap();
+    let migrated_v2_envelope = migrate_to_latest(MigrationInput::EnvelopeV2Instance(&v2_envelope)).unwrap();
     assert!(matches!(
         migrated_v2_envelope,
         MigratedMajikArtifact::Envelope { value }
