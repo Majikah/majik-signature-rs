@@ -828,7 +828,6 @@ fn v2_record_json_cbor_compact_and_serialized_forms_roundtrip_fail_closed() {
     assert!(MajikSignatureRecordV2::from_cbor(&cbor_with_trailing_item).is_err());
 }
 
-
 #[test]
 fn v2_record_exposes_typescript_equivalent_inspection_and_expiry_helpers() {
     use jiff::Timestamp;
