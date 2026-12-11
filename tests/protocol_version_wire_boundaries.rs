@@ -9,14 +9,18 @@ mod common;
 use ciborium::value::Value;
 use common::new_key;
 use majik_signature::core::cbor::{decode_cbor, encode_cbor};
-use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as V1Envelope;
-use majik_signature::protocol::v1::signature::MajikSignature as V1Signature;
-use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2 as V2Envelope;
-use majik_signature::protocol::v2::signature::MajikSignatureRecordV2 as V2Signature;
-use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as V1Map;
-use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2 as V2Map;
 use majik_signature::core::constants::{
     MJKSIG_JSON_VERSION, MJKSIG_MAGIC, MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC,
+};
+use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as V1Envelope;
+use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as V1Map;
+use majik_signature::protocol::v1::signature::MajikSignature as V1Signature;
+use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2 as V2Envelope;
+use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2 as V2Map;
+use majik_signature::protocol::v2::signature::MajikSignatureRecordV2 as V2Signature;
+use majik_signature::protocol::v2::types::{
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, MajikSignatureV2JSON,
+    MultiSigEnvelopeV2JSON,
 };
 use majik_signature::utils::{migrate_to_latest_bytes, MigratedMajikArtifact};
 use majik_signature::protocol::v2::types::{
@@ -177,7 +181,6 @@ fn logical_envelope_and_policy_versions_reject_unsupported_json_and_cbor() {
     );
 }
 
-
 fn wrap_container(magic: &[u8], version: u8, payload: &[u8]) -> Vec<u8> {
     let payload_len = u32::try_from(payload.len()).expect("test payload length fits u32");
     let mut bytes = Vec::with_capacity(magic.len() + 6 + payload.len());
@@ -197,21 +200,14 @@ fn mjksig_container_encoding_and_logical_schema_matrix_is_explicit() {
     let latest_record = V2Signature::sign(content, &key, None).unwrap();
     let migrated_record = V2Signature::from_legacy_json(&legacy_record.to_json()).unwrap();
 
-    let legacy_envelope = V1Envelope::empty()
-        .with_signature(legacy_record.to_json())
-        .unwrap();
-    let latest_envelope_with_v1_payload = V2Envelope::empty()
-        .with_signature(&migrated_record)
-        .unwrap();
-    let latest_envelope_with_v2_payload = V2Envelope::empty()
-        .with_signature(&latest_record)
-        .unwrap();
+    let legacy_envelope = V1Envelope::empty().with_signature(legacy_record.to_json()).unwrap();
+    let latest_envelope_with_v1_payload = V2Envelope::empty().with_signature(&migrated_record).unwrap();
+    let latest_envelope_with_v2_payload = V2Envelope::empty().with_signature(&latest_record).unwrap();
 
     // Legacy JSON container + logical V1 is accepted by V1 and explicitly
     // imported by V2. Migration must preserve payloadVersion 1.
     let legacy_json_payload = serde_json::to_vec(&legacy_envelope.to_json()).unwrap();
-    let legacy_json_container =
-        wrap_container(&MJKSIG_MAGIC, MJKSIG_JSON_VERSION, &legacy_json_payload);
+    let legacy_json_container = wrap_container(&MJKSIG_MAGIC, MJKSIG_JSON_VERSION, &legacy_json_payload);
     assert_eq!(V1Envelope::from_mjksig(&legacy_json_container).unwrap().version(), 1);
     let imported_json = V2Envelope::from_mjksig(&legacy_json_container).unwrap();
     assert_eq!(imported_json.to_json().version, 2);
@@ -229,9 +225,7 @@ fn mjksig_container_encoding_and_logical_schema_matrix_is_explicit() {
     let latest_v1_payload_container = latest_envelope_with_v1_payload.to_mjksig_bytes().unwrap();
     assert!(V1Envelope::from_mjksig(&latest_v1_payload_container).is_err());
     assert_eq!(
-        V2Envelope::from_mjksig(&latest_v1_payload_container)
-            .unwrap()
-            .signatures()[0]
+        V2Envelope::from_mjksig(&latest_v1_payload_container).unwrap().signatures()[0]
             .to_json()
             .payload_version,
         1
@@ -240,9 +234,7 @@ fn mjksig_container_encoding_and_logical_schema_matrix_is_explicit() {
     let latest_v2_payload_container = latest_envelope_with_v2_payload.to_mjksig_bytes().unwrap();
     assert!(V1Envelope::from_mjksig(&latest_v2_payload_container).is_err());
     assert_eq!(
-        V2Envelope::from_mjksig(&latest_v2_payload_container)
-            .unwrap()
-            .signatures()[0]
+        V2Envelope::from_mjksig(&latest_v2_payload_container).unwrap().signatures()[0]
             .to_json()
             .payload_version,
         2
@@ -275,8 +267,7 @@ fn mjksmap_container_encoding_and_logical_schema_matrix_is_explicit() {
 
     // Legacy JSON container + logical V1.
     let legacy_json_payload = serde_json::to_vec(&legacy_map.to_json()).unwrap();
-    let legacy_json_container =
-        wrap_container(&MJKSMAP_MAGIC, MJKSMAP_JSON_VERSION, &legacy_json_payload);
+    let legacy_json_container = wrap_container(&MJKSMAP_MAGIC, MJKSMAP_JSON_VERSION, &legacy_json_payload);
     assert_eq!(V1Map::from_mjksmap(&legacy_json_container).unwrap().to_json().version, 1);
     assert_eq!(V2Map::from_mjksmap(&legacy_json_container).unwrap().to_json().version, 2);
 
