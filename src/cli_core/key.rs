@@ -3,23 +3,26 @@
 use std::io::IsTerminal;
 
 use majik_key::MajikKey;
+use zeroize::Zeroizing;
 
-use crate::cli_core::io::{err, read_bytes, resolve_cli_path, CliOutcome};
+use crate::cli_core::io::{err, read_json_bytes, resolve_cli_path, CliOutcome};
 
 /// MajikKey handle imported by CLI commands for signing operations.
 pub type LoadedMajikKey = MajikKey;
 
 /// `MAJIK_KEY_PASSPHRASE`, else an echo-less TTY prompt.
-pub fn prompt_for_passphrase(message: &str) -> CliOutcome<String> {
-    if let Ok(p) = std::env::var("MAJIK_KEY_PASSPHRASE") {
-        return Ok(p);
+pub fn prompt_for_passphrase(message: &str) -> CliOutcome<Zeroizing<String>> {
+    if let Ok(passphrase) = std::env::var("MAJIK_KEY_PASSPHRASE") {
+        return Ok(Zeroizing::new(passphrase));
     }
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         return Err(err(
             "A passphrase is required, but stdin is not an interactive terminal. Set MAJIK_KEY_PASSPHRASE for non-interactive use.",
         ));
     }
-    rpassword::prompt_password(message).map_err(|e| err(format!("Operation cancelled: {e}")))
+    rpassword::prompt_password(message)
+        .map(Zeroizing::new)
+        .map_err(|e| err(format!("Operation cancelled: {e}")))
 }
 
 fn assert_supported_key_path(path: &str) -> CliOutcome<()> {
@@ -37,9 +40,13 @@ fn assert_supported_key_path(path: &str) -> CliOutcome<()> {
 pub fn load_majik_key(key_path: &str) -> CliOutcome<LoadedMajikKey> {
     let resolved = resolve_cli_path(key_path);
     assert_supported_key_path(&resolved.to_string_lossy())?;
-    let bytes = read_bytes(&resolved)?;
-    let text = String::from_utf8_lossy(&bytes);
-    MajikKey::from_json_str(&text)
+    let bytes = Zeroizing::new(read_json_bytes(&resolved)?);
+    let text = Zeroizing::new(
+        std::str::from_utf8(bytes.as_slice())
+            .map_err(|error| err(format!("Majik Key backup must be valid UTF-8: {error}")))?
+            .to_owned(),
+    );
+    MajikKey::from_json_str(text.as_str())
         .map_err(|e| err(format!("Failed to load Majik Key \"{}\": {e}", resolved.display())))
 }
 
