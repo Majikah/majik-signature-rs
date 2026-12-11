@@ -505,6 +505,8 @@ async function main() {
   const { encodeCBOR } = await import(cborModuleUrl);
   const v1SignatureModuleUrl = pathToFileURL(join(tsSdkDir, "dist/protocol/v1/signature.js")).href;
   const { MajikSignatureRecordV1 } = await import(v1SignatureModuleUrl);
+  const v1EnvelopeModuleUrl = pathToFileURL(join(tsSdkDir, "dist/protocol/v1/envelope.js")).href;
+  const { MajikSignatureEnvelope } = await import(v1EnvelopeModuleUrl);
 
   const hashContent = new TextEncoder().encode("Majik Signature cross-language hash value fixture.");
   const hashCases = [
@@ -548,6 +550,10 @@ async function main() {
   if (!v1Verification.valid) {
     throw new Error(`The published TypeScript V1 signature fixture did not verify: ${v1Verification.reason ?? "invalid signature"}.`);
   }
+  const v1Envelope = MajikSignatureEnvelope.empty().withSignature(v1Record.toJSON());
+  const v1EnvelopeJson = v1Envelope.toJSON();
+  const v1EnvelopeCbor = v1Envelope.toCBOR();
+  const v1EnvelopeSerialized = v1Envelope.serialize();
   v1SigningKey.lock();
 
   const envelopeBytes = new Uint8Array(await readFile(detachedPath));
@@ -665,6 +671,9 @@ async function main() {
     writeFile(join(outputDir, "typescript-v1-signature.json"), JSON.stringify(v1RecordJson, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-v1-signature.cbor"), v1RecordCbor),
     writeFile(join(outputDir, "typescript-v1-signature-serialized.txt"), v1RecordSerialized, "utf8"),
+    writeFile(join(outputDir, "typescript-v1-envelope.json"), JSON.stringify(v1EnvelopeJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-v1-envelope.cbor"), v1EnvelopeCbor),
+    writeFile(join(outputDir, "typescript-v1-envelope-serialized.txt"), v1EnvelopeSerialized, "utf8"),
     ...typescriptHashCbor.map(([name, bytes]) =>
       writeFile(join(outputDir, `typescript-hash-${name}.cbor`), bytes),
     ),
@@ -743,6 +752,9 @@ async function main() {
       "typescript-v1-signature.json",
       "typescript-v1-signature.cbor",
       "typescript-v1-signature-serialized.txt",
+      "typescript-v1-envelope.json",
+      "typescript-v1-envelope.cbor",
+      "typescript-v1-envelope-serialized.txt",
       "typescript-hash-sha-256.cbor",
       "typescript-hash-sha-384.cbor",
       "typescript-hash-sha-512.cbor",
