@@ -11,7 +11,6 @@ use crate::core::constants::{
     MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use serde::Serialize;
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::signature::MajikSignature as MajikSignatureRecordV1;
@@ -20,6 +19,7 @@ use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
 use crate::protocol::v2::mjksmap::MjksMapV2Input;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
+use serde::Serialize;
 
 /// Detected artifact category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -457,7 +457,6 @@ pub fn inspect_majik_artifact_json_str(input: &str, validate_payload: bool) -> M
     result.size = input.len();
     result
 }
-
 
 /// Inspect any Rust-native input supported by the TypeScript artifact inspector.
 ///

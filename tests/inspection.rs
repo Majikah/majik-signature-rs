@@ -211,7 +211,6 @@ fn inspects_json_text_with_json_encoding_and_structural_validation() {
     assert_eq!(non_object.error.as_deref(), Some("JSON root must be an object"));
 }
 
-
 #[test]
 fn unified_inspector_accepts_all_typed_v1_and_v2_models() {
     let key = new_key("inspection-typed-inputs");
@@ -219,8 +218,7 @@ fn unified_inspector_accepts_all_typed_v1_and_v2_models() {
 
     let v1_signature = MajikSignatureV1::sign(content, &key, None).unwrap();
     let v2_signature = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
-    let v1_envelope =
-        MajikSignatureEnvelopeV1::empty().with_signature(v1_signature.to_json()).unwrap();
+    let v1_envelope = MajikSignatureEnvelopeV1::empty().with_signature(v1_signature.to_json()).unwrap();
     let v2_envelope = MajikSignatureEnvelopeV2::empty().with_signature(&v2_signature).unwrap();
 
     let v1_map = MajikSignatureMapV1::empty()
