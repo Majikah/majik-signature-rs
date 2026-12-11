@@ -344,10 +344,7 @@ fn classify_json_model(value: &serde_json::Value) -> (MajikArtifactKind, Option<
 
 /// Convert JavaScript-equivalent integral schema numbers to the integer
 /// representation expected by the Rust wire structs.
-fn normalize_integral_schema_version(
-    input: &serde_json::Value,
-    version: Option<f64>,
-) -> serde_json::Value {
+fn normalize_integral_schema_version(input: &serde_json::Value, version: Option<f64>) -> serde_json::Value {
     let Some(version) = version.filter(|value| *value == 1.0 || *value == 2.0) else {
         return input.clone();
     };
