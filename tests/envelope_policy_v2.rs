@@ -743,9 +743,9 @@ fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
 
     let issuer = new_key("v2-envelope-inspection-issuer");
     let participant = new_key("v2-envelope-inspection-participant");
-    let issuer_trust = trusted(&issuer, &algorithms());
-    let participant_trust = trusted(&participant, &algorithms());
     let policy_algorithms = vec!["classic:ed25519".to_string()];
+    let issuer_trust = trusted(&issuer, &policy_algorithms);
+    let participant_trust = trusted(&participant, &algorithms());
     let issuer_id = issuer_trust.signer_id.clone();
     let policy = EnvelopePolicyOptionsV2 {
         signers: EnvelopeSignerRuleV2::Allowlist {
