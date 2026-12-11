@@ -508,7 +508,13 @@ async function main() {
   if (envelope.version !== 2 || envelopeJson.signatures.length !== 1) {
     throw new Error("TypeScript CLI did not produce the expected V2 detached envelope.");
   }
-  const signatureJson = envelope.signatures[0].toJSON();
+  const signatureRecord = envelope.signatures[0];
+  const signatureJson = signatureRecord.toJSON();
+  const signatureCbor = signatureRecord.toCBOR();
+  const signatureCompactJson = signatureRecord.toCompact();
+  const signatureSerialized = signatureRecord.serialize();
+  const envelopeCbor = envelope.toCBOR();
+  const envelopeSerialized = envelope.serialize();
 
   const mapBytes = new Uint8Array(await readFile(mapPath));
   const manifest = await MajikSignatureMapV2.fromMJKSMAP(mapBytes);
@@ -601,6 +607,11 @@ async function main() {
   await Promise.all([
     writeFile(join(outputDir, "typescript-envelope.json"), JSON.stringify(envelopeJson, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-signature.json"), JSON.stringify(signatureJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-signature.cbor"), signatureCbor),
+    writeFile(join(outputDir, "typescript-signature-compact.json"), JSON.stringify(signatureCompactJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-signature-serialized.txt"), signatureSerialized, "utf8"),
+    writeFile(join(outputDir, "typescript-envelope.cbor"), envelopeCbor),
+    writeFile(join(outputDir, "typescript-envelope-serialized.txt"), envelopeSerialized, "utf8"),
     writeFile(join(outputDir, "typescript-mjksmap.json"), JSON.stringify(manifestJson, null, 2) + "\n"),
     writeFile(join(outputDir, "expected-signer.json"), JSON.stringify(expectedSigner, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-cli-sign.json"), JSON.stringify(verified, null, 2) + "\n"),
@@ -657,7 +668,12 @@ async function main() {
       "typescript-embedded-png.png",
       "typescript-embedded-office.docx",
       "typescript-envelope.json",
+      "typescript-envelope.cbor",
+      "typescript-envelope-serialized.txt",
       "typescript-signature.json",
+      "typescript-signature.cbor",
+      "typescript-signature-compact.json",
+      "typescript-signature-serialized.txt",
       "typescript-folder.mjksmap",
       "typescript-mjksmap.json",
       "typescript-session.mjksig",
