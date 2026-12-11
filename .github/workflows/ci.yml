@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Keep the published-package interoperability scripts syntax-checked on
       # PRs without installing npm dependencies or running the expensive job.
@@ -65,7 +65,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the CI-tested Cargo.lock
         uses: actions/download-artifact@v4
@@ -114,7 +114,7 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the CI-tested Cargo.lock
         uses: actions/download-artifact@v4
@@ -150,7 +150,7 @@ jobs:
       RUST_TS_INTEROP_OUTPUT_DIR: .ci/majik-rust-v2-interop
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the CI-tested Cargo.lock
         uses: actions/download-artifact@v4
