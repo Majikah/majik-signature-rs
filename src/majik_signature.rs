@@ -25,6 +25,12 @@ use crate::protocol::v2::embed::{
     EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileDetachedV2Result, SignFileV2Options,
     SignFileV2Result, VerifyFileV2Options,
 };
+use crate::protocol::v2::batch::{
+    BatchFileInputV2, BatchSignOptionsV2, BatchSignResultV2, BatchStreamingOptionsV2,
+    BatchStreamingVerifyOptionsV2, BatchVerifyInputV2, BatchVerifyOptionsV2, BatchVerifySummaryV2,
+    FileVerifyResultV2, MajikSignatureBatchV2, StreamingBatchFileInputV2,
+    StreamingBatchVerifyInputV2,
+};
 use crate::protocol::v2::handler::MajikSignatureV2;
 use crate::protocol::v2::session::SessionFileSignResultV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
@@ -351,6 +357,62 @@ impl MajikSignature {
         options: Option<&VerifyFileV2Options>,
     ) -> R<FileVerificationV2> {
         MajikSignatureEmbedV2::verify_file_detached(file, envelope, options)
+    }
+
+    /// Sign an in-memory batch into a V2 MJKSMAP or separate MJKSIG sidecars.
+    pub fn sign_batch_detached(
+        files: &[BatchFileInputV2],
+        key: &MajikKey,
+        options: Option<&BatchSignOptionsV2>,
+    ) -> R<BatchSignResultV2> {
+        MajikSignatureBatchV2::sign_batch_detached(files, key, options)
+    }
+
+    /// Sign canonical unsigned reader inputs into a V2 detached batch.
+    pub fn sign_batch_detached_stream(
+        files: &mut [StreamingBatchFileInputV2<'_>],
+        key: &MajikKey,
+        options: Option<&BatchSignOptionsV2>,
+        streaming: &mut BatchStreamingOptionsV2<'_>,
+    ) -> R<BatchSignResultV2> {
+        MajikSignatureBatchV2::sign_batch_detached_stream(files, key, options, streaming)
+    }
+
+    /// Verify buffered files against a V2 MJKSMAP.
+    pub fn verify_files_from_mjksmap(
+        map: &crate::protocol::v2::mjksmap::MajikSignatureMapV2,
+        files: &[BatchVerifyInputV2],
+        options: Option<&BatchVerifyOptionsV2>,
+    ) -> R<Vec<FileVerifyResultV2>> {
+        MajikSignatureBatchV2::verify_files_from_mjksmap(map, files, options)
+    }
+
+    /// Verify canonical unsigned reader inputs against a V2 MJKSMAP in one pass per file.
+    pub fn verify_files_from_mjksmap_stream(
+        map: &crate::protocol::v2::mjksmap::MajikSignatureMapV2,
+        files: &mut [StreamingBatchVerifyInputV2<'_>],
+        options: Option<&BatchStreamingVerifyOptionsV2>,
+        streaming: &mut BatchStreamingOptionsV2<'_>,
+    ) -> R<Vec<FileVerifyResultV2>> {
+        MajikSignatureBatchV2::verify_files_from_mjksmap_stream(map, files, options, streaming)
+    }
+
+    /// Verify a V2 batch using a MajikKey as the independent trust source.
+    pub fn verify_files_from_mjksmap_with_key(
+        map: &crate::protocol::v2::mjksmap::MajikSignatureMapV2,
+        files: &[BatchVerifyInputV2],
+        key: &MajikKey,
+        options: Option<&BatchVerifyOptionsV2>,
+        algorithms: Option<&[String]>,
+    ) -> R<Vec<FileVerifyResultV2>> {
+        MajikSignatureBatchV2::verify_files_from_mjksmap_with_key(
+            map, files, key, options, algorithms,
+        )
+    }
+
+    /// Summarize per-file V2 batch verification results.
+    pub fn summarize_batch_verification(results: &[FileVerifyResultV2]) -> BatchVerifySummaryV2 {
+        MajikSignatureBatchV2::summarize_batch_verification(results)
     }
 
     /// Extract a V2 envelope without asserting signer trust.

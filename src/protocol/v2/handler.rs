@@ -120,6 +120,74 @@ impl MajikSignatureV2 {
         crate::protocol::v2::embed::MajikSignatureEmbedV2::verify_file_detached(file, envelope, options)
     }
 
+    /// Sign an in-memory V2 batch into a MJKSMAP or separate MJKSIG sidecars.
+    pub fn sign_batch_detached(
+        &self,
+        files: &[crate::protocol::v2::batch::BatchFileInputV2],
+        key: &MajikKey,
+        options: Option<&crate::protocol::v2::batch::BatchSignOptionsV2>,
+    ) -> MajikSignatureResult<crate::protocol::v2::batch::BatchSignResultV2> {
+        crate::protocol::v2::batch::MajikSignatureBatchV2::sign_batch_detached(files, key, options)
+    }
+
+    /// Sign canonical unsigned reader inputs into a V2 detached batch.
+    pub fn sign_batch_detached_stream(
+        &self,
+        files: &mut [crate::protocol::v2::batch::StreamingBatchFileInputV2<'_>],
+        key: &MajikKey,
+        options: Option<&crate::protocol::v2::batch::BatchSignOptionsV2>,
+        streaming: &mut crate::protocol::v2::batch::BatchStreamingOptionsV2<'_>,
+    ) -> MajikSignatureResult<crate::protocol::v2::batch::BatchSignResultV2> {
+        crate::protocol::v2::batch::MajikSignatureBatchV2::sign_batch_detached_stream(
+            files, key, options, streaming,
+        )
+    }
+
+    /// Verify buffered files against a V2 MJKSMAP.
+    pub fn verify_files_from_mjksmap(
+        &self,
+        map: &crate::protocol::v2::mjksmap::MajikSignatureMapV2,
+        files: &[crate::protocol::v2::batch::BatchVerifyInputV2],
+        options: Option<&crate::protocol::v2::batch::BatchVerifyOptionsV2>,
+    ) -> MajikSignatureResult<Vec<crate::protocol::v2::batch::FileVerifyResultV2>> {
+        crate::protocol::v2::batch::MajikSignatureBatchV2::verify_files_from_mjksmap(map, files, options)
+    }
+
+    /// Verify canonical unsigned reader inputs against a V2 MJKSMAP.
+    pub fn verify_files_from_mjksmap_stream(
+        &self,
+        map: &crate::protocol::v2::mjksmap::MajikSignatureMapV2,
+        files: &mut [crate::protocol::v2::batch::StreamingBatchVerifyInputV2<'_>],
+        options: Option<&crate::protocol::v2::batch::BatchStreamingVerifyOptionsV2>,
+        streaming: &mut crate::protocol::v2::batch::BatchStreamingOptionsV2<'_>,
+    ) -> MajikSignatureResult<Vec<crate::protocol::v2::batch::FileVerifyResultV2>> {
+        crate::protocol::v2::batch::MajikSignatureBatchV2::verify_files_from_mjksmap_stream(
+            map, files, options, streaming,
+        )
+    }
+
+    /// Verify a V2 batch using a MajikKey as the independent trust source.
+    pub fn verify_files_from_mjksmap_with_key(
+        &self,
+        map: &crate::protocol::v2::mjksmap::MajikSignatureMapV2,
+        files: &[crate::protocol::v2::batch::BatchVerifyInputV2],
+        key: &MajikKey,
+        options: Option<&crate::protocol::v2::batch::BatchVerifyOptionsV2>,
+        algorithms: Option<&[String]>,
+    ) -> MajikSignatureResult<Vec<crate::protocol::v2::batch::FileVerifyResultV2>> {
+        crate::protocol::v2::batch::MajikSignatureBatchV2::verify_files_from_mjksmap_with_key(
+            map, files, key, options, algorithms,
+        )
+    }
+
+    /// Summarize per-file V2 batch verification outcomes.
+    pub fn summarize_batch_verification(
+        &self,
+        results: &[crate::protocol::v2::batch::FileVerifyResultV2],
+    ) -> crate::protocol::v2::batch::BatchVerifySummaryV2 {
+        crate::protocol::v2::batch::MajikSignatureBatchV2::summarize_batch_verification(results)
+    }
+
     /// Extract a V2 envelope from a file, migrating a supported legacy V1 envelope on read.
     pub fn extract_envelope(
         &self,

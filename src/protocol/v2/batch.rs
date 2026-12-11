@@ -565,7 +565,10 @@ impl MajikSignatureBatchV2 {
         }
 
         match map {
-            Some(map) => Ok(BatchSignResultV2 { map_blob: map.to_mjksmap()?, map, failures }),
+            Some(map) => {
+                let map_blob = map.to_mjksmap()?;
+                Ok(BatchSignResultV2::Map { map, map_blob, failures })
+            },
             None => Ok(BatchSignResultV2::Separate { signatures, failures }),
         }
     }
