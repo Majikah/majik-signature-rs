@@ -457,10 +457,7 @@ impl MajikSignatureRecordV2 {
     /// The returned keys remain untrusted input; authenticate the signer
     /// fingerprint and key material through an independent trust source.
     pub fn extract_public_keys(&self) -> ExpectedSignerV2 {
-        ExpectedSignerV2 {
-            signer_id: self.data.signer_id.clone(),
-            keys: self.data.keys.clone(),
-        }
+        ExpectedSignerV2 { signer_id: self.data.signer_id.clone(), keys: self.data.keys.clone() }
     }
 
     /// Return the sorted algorithms represented in this record.
