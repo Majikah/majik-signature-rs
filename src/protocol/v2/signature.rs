@@ -1267,13 +1267,17 @@ fn validate_timestamp_v2(timestamp: &MajikTimestampV2, depth: usize) -> R<()> {
             Some("tsa.payload.digest"),
         ));
     }
+    // TypeScript recursively parses the TSA signing record before rejecting
+    // its nested TSA field. Keep that order so excessive depth is still
+    // reported before the more specific nested-token shape error.
+    validate_record_shape_at_depth(&timestamp.signature, depth)?;
     if timestamp.signature.tsa.is_some() {
         return Err(MajikSignatureError::validation(
             "A TSA signing record must not contain a nested TSA token",
             Some("tsa.signature.tsa"),
         ));
     }
-    validate_record_shape_at_depth(&timestamp.signature, depth)
+    Ok(())
 }
 
 fn cbor_map(entries: Vec<(&str, Value)>) -> Value {
