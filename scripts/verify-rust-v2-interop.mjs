@@ -234,6 +234,37 @@ async function main() {
     rustEnvelopeResults.push({ encoding, valid: true, signatures: envelope.signatures.length });
   }
 
+  // Verify every registered V2 hash encoding in the reverse direction.
+  const hashModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/hash/index.js")).href;
+  const cborModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/cbor/cbor.js")).href;
+  const { HASH_ALGORITHM_ID, MajikHash } = await import(hashModuleUrl);
+  const { decodeCBOR } = await import(cborModuleUrl);
+  const hashCases = [
+    ["sha-256", HASH_ALGORITHM_ID.SHA_256],
+    ["sha-384", HASH_ALGORITHM_ID.SHA_384],
+    ["sha-512", HASH_ALGORITHM_ID.SHA_512],
+    ["sha3-256", HASH_ALGORITHM_ID.SHA3_256],
+    ["sha3-512", HASH_ALGORITHM_ID.SHA3_512],
+  ];
+  const rustHashContent = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated-hash-content.bin")),
+  );
+  const rustHashJson = JSON.parse(
+    await readFile(join(rustOutputDir, "rust-generated-hashes.json"), "utf8"),
+  );
+  const rustHashResults = [];
+  for (const [name, algorithm] of hashCases) {
+    const expected = MajikHash.digest(rustHashContent, algorithm);
+    const fromJson = MajikHash.fromJSON(rustHashJson[name]);
+    const fromCbor = MajikHash.fromCBOR(
+      decodeCBOR(new Uint8Array(await readFile(join(rustOutputDir, `rust-generated-hash-${name}.cbor`)))),
+    );
+    if (!fromJson.equals(expected) || !fromCbor.equals(expected)) {
+      throw new Error(`TypeScript rejected the Rust-generated ${name} digest or its JSON/CBOR representation.`);
+    }
+    rustHashResults.push({ algorithm: name, valid: true, byteLength: fromJson.byteLength });
+  }
+
   const detachedVerify = parseJsonOutput(
     runMjksig([
       "verify",
@@ -340,6 +371,7 @@ async function main() {
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-mjksmap.json"), JSON.stringify(mapVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded.json"), JSON.stringify(embeddedVerify, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-cli-verify-rust-embedded-formats.json"), JSON.stringify(embeddedFormatResults, null, 2) + "\n"),
+    writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-hash-encodings.json"), JSON.stringify(rustHashResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-record-encodings.json"), JSON.stringify(rustRecordResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-envelope-encodings.json"), JSON.stringify(rustEnvelopeResults, null, 2) + "\n"),
     writeFile(join(rustOutputDir, "typescript-sdk-verify-rust-signroom.json"), JSON.stringify(sessionVerification, null, 2) + "\n"),
@@ -358,6 +390,7 @@ async function main() {
       "TypeScript CLI verified Rust-generated V2 .mjksmap with the same trusted Majik Key.",
       "TypeScript CLI verified the Rust-generated V2 embedded file.",
       "TypeScript CLI verified Rust-generated embedded V2 PDF, PNG, and Office files.",
+      "TypeScript SDK verified Rust-generated SHA-2/SHA-3 hash values through canonical JSON and native-byte CBOR.",
       "TypeScript SDK verified Rust-generated V2 signature records through JSON, CBOR, compact, and Base64 serialization.",
       "TypeScript SDK verified Rust-generated V2 envelopes through JSON, CBOR, and Base64 serialization.",
       "Rust verified TypeScript-generated embedded V2 PDF, PNG, and Office files.",
