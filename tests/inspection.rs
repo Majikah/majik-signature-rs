@@ -254,7 +254,7 @@ fn unified_inspector_accepts_all_typed_v1_and_v2_models() {
     for (input, expected_kind, expected_version) in cases {
         let header = inspect_majik_artifact_input(input, false);
         assert_eq!(header.kind, expected_kind);
-        assert_eq!(header.schema_version, Some(expected_version));
+        assert_eq!(header.schema_version, Some(f64::from(expected_version)));
         assert_eq!(header.encoding, MajikArtifactEncoding::Object);
         assert_eq!(header.validation, MajikArtifactValidation::NotRequested);
         assert!(header.supported);
@@ -354,7 +354,7 @@ fn rejects_unknown_unsupported_malformed_and_truncated_inspection_inputs() {
         true,
     );
     assert_eq!(unsupported_json.kind, MajikArtifactKind::Signature);
-    assert_eq!(unsupported_json.schema_version, Some(99));
+    assert_eq!(unsupported_json.schema_version, Some(99.0));
     assert!(!unsupported_json.supported);
     assert_eq!(unsupported_json.validation, MajikArtifactValidation::Invalid);
 
