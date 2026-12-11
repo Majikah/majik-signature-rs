@@ -29,7 +29,7 @@ jobs:
           path: .
 
       - name: Confirm the lockfile matches the manifest
-        run: cargo metadata --locked --format-version 1 --no-deps > /dev/null
+        run: cargo metadata --locked --format-version 1 > /dev/null
 
       - name: Publish
         env:
