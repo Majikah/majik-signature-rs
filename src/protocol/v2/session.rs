@@ -59,12 +59,17 @@ pub struct SessionVerificationResultV2 {
 pub struct SessionFileSignResultV2 {
     /// Clean file bytes without an embedded envelope.
     pub blob: Vec<u8>,
+    /// Updated V2 envelope containing the session-bound participant signature.
     pub envelope: crate::protocol::v2::types::MultiSigEnvelopeV2JSON,
+    /// V2 signature record created for this participant.
     pub signature: MajikSignatureV2JSON,
     /// Complete detached .mjksig container.
     pub mjksig: Vec<u8>,
+    /// Name of the file-format handler used to prepare the document.
     pub handler: String,
+    /// MIME type resolved for the document.
     pub mime_type: String,
+    /// Digest of the canonical session context committed into the signature.
     pub session_context_hash: crate::core::hash::MajikHashJSON,
 }
 

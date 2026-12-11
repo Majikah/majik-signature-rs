@@ -1,0 +1,374 @@
+# Majik Signature Rust API Reference
+
+This guide describes the public Rust API, common workflows, protocol boundaries, and security-sensitive inputs. It complements the [README](./README.md), which covers installation and a first signature, and the [CLI guide](./CLI_README.md), which documents mjksig.
+
+For the complete compiler-generated listing of public Rust items, see [docs.rs](https://docs.rs/majik-signature).
+
+## Contents
+
+- [Protocol model](#protocol-model)
+- [Crate entry points](#crate-entry-points)
+- [Create and verify a signature](#create-and-verify-a-signature)
+- [Streaming content](#streaming-content)
+- [File signing](#file-signing)
+- [Multi-signer policies, seals, and revisions](#multi-signer-policies-seals-and-revisions)
+- [SignRoom session binding](#signroom-session-binding)
+- [Trusted timestamps](#trusted-timestamps)
+- [Algorithm and hash registries](#algorithm-and-hash-registries)
+- [MJKSMAP manifests and utilities](#mjksmap-manifests-and-utilities)
+- [V1 compatibility and migration](#v1-compatibility-and-migration)
+- [Serialization and file formats](#serialization-and-file-formats)
+- [Errors](#errors)
+- [Security considerations](#security-considerations)
+- [Rustdoc and contribution guidance](#rustdoc-and-contribution-guidance)
+
+---
+
+## Protocol model
+
+The crate-root **MajikSignature** facade uses **V2 for new signing operations**. V2 records associate each public key and signature with a namespaced algorithm identifier and support registered hash algorithms.
+
+The default signature profile is:
+
+- **Ed25519** — classical signature algorithm.
+- **ML-DSA-87 (FIPS 204)** — post-quantum signature algorithm.
+
+Both signatures cover the same canonical payload. Verification requires the signatures declared by the record and the caller's expected signer key set to match and verify.
+
+Protocol selection is explicit:
+
+- Unsuffixed signing methods on **MajikSignature** create V2 records.
+- V1 records remain available through **MajikSignature::sign_v1** and **protocol::v1**.
+- Versioned parsing and verification use the declared version and matching trusted-key type.
+- A malformed or invalid V2 record is never retried under V1 rules.
+
+A container version, logical record version, and canonical payload version describe different layers. Do not infer one from another.
+
+## Crate entry points
+
+The crate root re-exports common types and operations for application use.
+
+| Entry point | Purpose |
+| --- | --- |
+| **MajikSignature** | V2-first static facade for signing, verification, files, sessions, timestamps, parsing, and migration. |
+| **protocol::v2** | Explicit V2 handler, records, envelopes, file operations, SignRoom workflows, and wire types. |
+| **protocol::v1** | Legacy V1 signatures, envelopes, file operations, and compatibility types. |
+| **core::hash** | Typed hash values, hash registry, validators, and streaming hash implementation. |
+| **core::signature** | Signature algorithm registry, primitive handlers, and structural validation. |
+| **core::embed** | Shared file-format handlers, envelope codecs, and embedding contracts. |
+| **utils** | Artifact inspection, migration, CBOR re-encoding, and MJKSMAP construction helpers. |
+| **experimental** | Opt-in experimental functionality, including image stamping. |
+
+Most facade operations are associated functions on the zero-sized **MajikSignature** type; there is no facade instance to construct.
+
+## Create and verify a signature
+
+### Generate or load a key
+
+The SDK accepts a **MajikKey** from the companion majik-key crate. Applications that import Majik Key types should add majik-key as a direct dependency.
+
+### Sign bytes
+
+    use majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
+    use majik_signature::MajikSignature;
+
+    fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let mnemonic = MajikKey::generate_mnemonic(128, MnemonicLanguage::default())?;
+        let key = MajikKey::create(
+            &mnemonic,
+            "<your-passphrase>",
+            Some("example signer"),
+            &MajikKeyCreateOptions::default(),
+        )?;
+
+        let content = b"Content to sign";
+        let signature = MajikSignature::sign(content, &key, None)?;
+
+        // Resolve expected signer keys from a trusted key source.
+        let expected_signer = MajikSignature::expected_signer_from_key(&key)?;
+        let result = signature.verify(content, &expected_signer, None)?;
+
+        assert!(result.valid, "{:?}", result.reason);
+        Ok(())
+    }
+
+**MajikSignature::sign** accepts bytes, a signing key, and optional **SignOptionsV2**. With **None**, the crate uses its default algorithm and hash configuration.
+
+### Common record-level methods
+
+| Method | Description |
+| --- | --- |
+| **MajikSignature::sign(content, key, options)** | Create a V2 record from an in-memory byte slice. |
+| **MajikSignature::sign_stream(reader, key, options, streaming)** | Create a V2 record while reading content incrementally. |
+| **MajikSignature::expected_signer_from_key(key)** | Extract the default V2 public-key set and signer fingerprint from a caller-held key. |
+| **MajikSignature::expected_signer_from_key_with_algorithms(key, algorithms)** | Extract a V2 signer descriptor for an explicit algorithm subset. |
+| **MajikSignature::verify(content, record, expected_signer, now)** | Dispatch verification for a version-tagged record with matching version-tagged trusted signer input. |
+| **MajikSignature::verify_stream(reader, record, expected_signer, now, streaming)** | Streaming equivalent of version-dispatched verification. |
+| **MajikSignature::from_json_str(input)** | Parse a versioned signature JSON string into a typed record input. |
+| **MajikSignature::from_json_value(value)** | Parse and structurally validate a JSON value by its declared version. |
+
+The facade's version-dispatched **verify** accepts **MajikSignatureRecordInput** and **ExpectedSignerInput**. For a record already known to be V2, the record-level **verify** method accepts **ExpectedSignerV2** directly.
+
+### Verification is not parsing
+
+Parsing checks the structure and supported version of a record. It does not prove that the record was signed by an identity your application trusts. Cryptographic verification must be performed with trusted public keys obtained independently from the signature data.
+
+## Streaming content
+
+Use reader-based methods when input may be too large to hold in memory:
+
+- **MajikSignature::sign_stream**
+- **MajikSignature::verify_stream**
+- **MajikSignatureRecordV2::sign_stream** and its verification reader methods
+- Reader-based MJKSMAP utilities where available
+
+**StreamingHashOptions** controls read chunk size, an optional maximum input size, expected total size, cancellation, and progress reporting.
+
+    use std::fs::File;
+    use majik_key::MajikKey;
+    use majik_signature::{MajikSignature, StreamingHashOptions};
+
+    fn sign_large_file(key: &MajikKey) -> Result<(), Box<dyn std::error::Error>> {
+        let mut input = File::open("large-archive.bin")?;
+        let mut streaming = StreamingHashOptions::default();
+
+        let signature = MajikSignature::sign_stream(
+            &mut input,
+            key,
+            None,
+            &mut streaming,
+        )?;
+
+        let _ = signature;
+        Ok(())
+    }
+
+The default chunk size is 1 MiB. The supported chunk-size range is bounded by the streaming implementation. No default total-file-size ceiling is imposed; applications can set **max_bytes** to enforce their own resource policy. Cancellation is checked between read operations, and progress callbacks report completed chunks.
+
+A **Read** stream is consumed as it is hashed. Rewind or reopen the source before a later independent verification pass.
+
+## File signing
+
+The V2 file APIs use the same registered file-format handlers as the V1 compatibility implementation, while writing a V2 envelope.
+
+### Embedded signatures
+
+    use majik_key::MajikKey;
+    use majik_signature::{MajikSignature, VerifyFileV2Options};
+
+    fn sign_and_verify(
+        file: &[u8],
+        key: &MajikKey,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let signed = MajikSignature::sign_file(file, key, None)?;
+        let expected_signer = MajikSignature::expected_signer_from_key(key)?;
+
+        let options = VerifyFileV2Options {
+            expected_signers: Some(vec![expected_signer]),
+            ..Default::default()
+        };
+        let verification = MajikSignature::verify_file(&signed.blob, Some(&options))?;
+
+        assert!(verification.valid, "{:?}", verification.reason);
+        Ok(())
+    }
+
+### Detached signatures
+
+Detached signing returns the clean file bytes and the envelope separately. It also includes serialized .mjksig sidecar bytes:
+
+    use majik_key::MajikKey;
+    use majik_signature::{EnvelopeInputV2, MajikSignature, VerifyFileV2Options};
+
+    fn sign_detached(
+        file: &[u8],
+        key: &MajikKey,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let signed = MajikSignature::sign_file_detached(file, key, None)?;
+        std::fs::write("report.pdf", &signed.blob)?;
+        std::fs::write("report.mjksig", &signed.mjksig)?;
+
+        let envelope = EnvelopeInputV2::Json(Box::new(signed.envelope.clone()));
+        let expected_signer = MajikSignature::expected_signer_from_key(key)?;
+        let verify_options = VerifyFileV2Options {
+            expected_signers: Some(vec![expected_signer]),
+            ..Default::default()
+        };
+
+        let result = MajikSignature::verify_file_detached(
+            &signed.blob,
+            &envelope,
+            Some(&verify_options),
+        )?;
+        assert!(result.valid, "{:?}", result.reason);
+        Ok(())
+    }
+
+The same verification method accepts an **EnvelopeInputV2** built from a JSON envelope, a parsed V2 envelope, or complete .mjksig container bytes.
+
+### File facade methods
+
+| Method | Description |
+| --- | --- |
+| **sign_file(file, key, options)** | Sign and embed a V2 envelope in a supported file. |
+| **sign_file_detached(file, key, options)** | Sign a file and return clean bytes plus detached envelope evidence. |
+| **verify_file(file, options)** | Extract and verify an embedded V2 envelope. |
+| **verify_file_detached(file, envelope, options)** | Verify file bytes against a separately supplied envelope. |
+| **extract_envelope(file, mime_type, force_fallback)** | Extract a V2-compatible envelope without treating extraction as verification. |
+| **seal_file(file, sealed_by, timestamp, mime_type, force_fallback, hash_algorithm)** | Recompute and write the V2 envelope integrity seal. |
+
+**VerifyFileV2Options** accepts independently trusted **expected_signers**, an optional verification-time override, MIME type information, and the fallback-handler option. **allow_embedded_signers** can permit keys embedded in the envelope to be used as verification inputs; this is not a substitute for identity trust and should remain disabled where independent signer trust is required.
+
+### File verification result
+
+**FileVerificationV2** aggregates overall validity, per-signer cryptographic results, the parsed envelope and selected handler, and policy, revision-chain, and seal integrity results.
+
+A valid structural seal does not replace verification of each signer's cryptographic record.
+
+## Multi-signer policies, seals, and revisions
+
+V2 envelopes can carry signer and algorithm policies, multiple signer records, an integrity seal, file-version entries, and chain-anchor metadata.
+
+Relevant types include **EnvelopePolicyOptionsV2**, **EnvelopeSignerRuleV2**, **EnvelopeAlgorithmRuleV2**, **ExpectedSignerV2**, **SignerKeyEntry**, **MultiSigEnvelopeV2JSON**, **MajikSignatureEnvelopeV2**, **FileVersionV2Input**, **FileVersionV2**, **EnvelopeSealV2**, and **PolicyIntegrityV2**.
+
+When creating a restricted envelope, pass the policy or expected signer allowlist through **SignFileV2Options**. Subsequent signers are checked against the envelope's signer and algorithm rules.
+
+A revision entry is for workflows in which the document bytes change between participants (for example, a participant adds a visual stamp). The next revision must describe the exact document bytes being signed and link to the preceding revision. When the document does not change, do not add a new revision entry merely because another signer signs.
+
+**MajikSignature::seal_file** updates the envelope integrity seal; it does not itself create a new participant signature. Keep the application-level authorization to seal and the identity of the sealer under your own policy.
+
+External chain anchoring is outside this crate's transaction-submission scope. The SDK exposes anchor metadata and registration helpers; your application or anchoring service must submit and confirm transactions independently.
+
+## SignRoom session binding
+
+The V2 SignRoom workflow binds a participant signature to an authoritative session context. The context includes the session identifier, challenge identifier, and policy hash; the SDK derives the context commitment rather than accepting a caller-provided precomputed **session_context_hash** in the session-specific signing method.
+
+For detached file workflows, use **SessionFileSignOptionsV2** with the required **session_context**, **MajikSignature::sign_session_file(file, key, options)**, **SessionFileVerifyOptionsV2** with expected context and signer public keys, and **MajikSignature::verify_session_file(file, envelope, options)**.
+
+Verification options carry authoritative session contexts and trusted public keys keyed by signer fingerprint. They can also carry independent trusted TSA public keys and TSA requirements.
+
+The SDK validates the supplied cryptographic and context commitments. It does **not** issue or authorize challenges, enforce server-side single-use consumption, authenticate application users, or replace the SignRoom service's authorization and lifecycle controls.
+
+## Trusted timestamps
+
+V2 TSA support separates the digest request, token issuance, and trust decision:
+
+1. Prepare a **MajikTsaRequestV2** for a content digest or signature-record attestation.
+2. Issue a **MajikTimestampV2** with **MajikSignature::sign_tsa** using the TSA-controlled key and **TsaIdentityV2**.
+3. Verify the token with **MajikSignature::verify_tsa**, supplying an independently trusted **ExpectedSignerV2** when TSA identity must be established.
+
+The result distinguishes token validity from trust. A token that verifies against the public key embedded in its own data can be internally consistent without proving that it came from an authorized TSA.
+
+Use signature scope when the timestamp must attest to the specific signer record rather than only the content digest. The TSA field itself is excluded from its own signature-scope commitment to avoid a circular digest.
+
+## Algorithm and hash registries
+
+### Signature algorithms
+
+The V2 signature registry includes handler metadata for:
+
+| Family | Registered variants |
+| --- | --- |
+| Classical | Ed25519 |
+| ML-DSA (FIPS 204) | ML-DSA-44, ML-DSA-65, ML-DSA-87 |
+| SLH-DSA (FIPS 205) | SHA2 and SHAKE parameter sets at 128, 192, and 256 security levels, each with f and s variants |
+| Falcon | Falcon-512 and Falcon-1024, Round 3 compatibility APIs |
+
+The default profile remains Ed25519 + ML-DSA-87. Falcon Round 3 is a distinct pre-standardization algorithm family; it is not FN-DSA (FIPS 206). Algorithms must also have matching key material available through the installed Majik Key implementation. The registry does not silently substitute one algorithm for another.
+
+Use **SignatureHandlerRegistry::list**, **get**, **require**, or **resolve** to inspect and validate algorithm identifiers. Namespaced identifiers are used in V2 records.
+
+### Hash algorithms
+
+The hash registry includes SHA-256, SHA-384, SHA-512, SHA3-256, and SHA3-512. **MajikHash** is an immutable, algorithm-tagged digest value. Its canonical JSON representation uses lowercase hexadecimal; legacy Base64 JSON remains available for compatibility, while the CBOR model carries raw byte strings.
+
+Use **MajikHash::digest** for one-shot hashing or **MajikHashWriter** for incremental hashing. The streaming reader APIs are useful when input size or memory use matters.
+
+## MJKSMAP manifests and utilities
+
+The crate provides V1 and V2 MJKSMAP models and helper functions from the **utils** module and crate root.
+
+Common operations include creating V1 or V2 manifest entries and manifests, creating entries from readers, resolving files by normalized relative path and content digest, inspecting signature artifacts, migrating V1 signature/envelope/MJKSMAP data to the current logical V2 model, and re-encoding supported legacy containers to CBOR.
+
+The MJKSMAP manifest's integrity digest commits to its canonical manifest payload. Path normalization and collision checks are important to preserve portable lookup semantics. See [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) for wire-level rules.
+
+## V1 compatibility and migration
+
+Legacy fixed-profile V1 operations remain available through **protocol::v1**, **MajikSignatureV1**, and **MajikSignatureV1Record**.
+
+The root facade exposes explicit compatibility helpers:
+
+| Method | Description |
+| --- | --- |
+| **sign_v1(content, key, options)** | Create a V1 signature record explicitly. |
+| **from_v1_json(json)** | Parse a typed V1 JSON signature. |
+| **migrate_v1_to_v2(record)** | Normalize a typed V1 record to the V2 model without re-signing. |
+| **migrate_v1_to_v2_json(json)** | Normalize a V1 JSON record to the V2 model without re-signing. |
+| **from_compact(compact, trusted_signer)** | Rehydrate a version-tagged compact record using the matching trusted keys. |
+| **verify_compact(content, compact, trusted_signer, now)** | Verify a compact record without treating record-carried public keys as trusted. |
+
+Migration is a data-model/container conversion, not a new signature operation. It does not upgrade the original cryptographic algorithm or change the canonical payload that was originally signed. Keep the original evidence when auditability or long-term interoperability matters.
+
+## Serialization and file formats
+
+### Signature containers
+
+- .mjksig is the portable signature-evidence container.
+- .mjksmap is the portable batch-manifest container.
+- V2 container data uses CBOR encoding, including native CBOR byte strings for binary cryptographic values.
+- Legacy V1 JSON representations and compatibility paths remain available.
+
+The logical signature schema, canonical signing-payload version, and binary container version are separate concepts. Use the protocol specifications rather than inferring protocol semantics from the file extension alone.
+
+### Embedded formats
+
+Built-in handlers cover PNG, JPEG, PDF, WAV, MP3, FLAC, MP4, MKV, MSIX, Office/ODF, and text. The generic fallback handler uses a trailing-block strategy for formats without a native metadata implementation. Applications should select MIME types deliberately when file detection is ambiguous and test round trips for the document formats they intend to support.
+
+See the [MJKSIG specification](./MJKSIG_SPEC.md) and [MJKSMAP specification](./MJKSMAP_SPEC.md) for exact schema, serialization, and compatibility requirements.
+
+## Errors
+
+Fallible public methods return **MajikSignatureResult<T>**, an alias for **Result<T, MajikSignatureError>**.
+
+**MajikSignatureError** is a typed enum with these categories:
+
+| Variant | Use |
+| --- | --- |
+| **Generic** | General failure, optionally retaining an underlying cause. |
+| **Validation** | Invalid input or unsupported field/value; may identify the offending field. |
+| **Verification** | Unexpected or internal verification failure. |
+| **Key** | Key material or public-key handling failure. |
+| **Serialization** | JSON, Base64, CBOR, MJKSIG, or MJKSMAP parsing/encoding failure. |
+| **Allowlist** | Signer rejected by an envelope allowlist; includes the rejected signer ID. |
+
+A well-formed signature that does not verify is generally represented by a verification result with **valid: false** and an optional **reason**, rather than treating every cryptographic mismatch as a parser error.
+
+## Security considerations
+
+- **Obtain signer trust independently.** Use expected signer public keys from a trusted directory, identity system, application database, or previously authenticated key exchange.
+- **Do not trust embedded keys by default.** A record can carry public keys for transport convenience; those bytes do not prove the signer identity.
+- **Keep key-handling boundaries clear.** Protect mnemonic phrases, passphrases, and unlocked signing keys with the application's secret-management controls.
+- **Pin TSA keys when provenance matters.** Internal token consistency is distinct from trust in the timestamp authority.
+- **Treat parsing and inspection as non-verification.** Extracting an envelope, parsing JSON, inspecting a file, or checking a structural seal does not verify every signer.
+- **Apply application-level authorization.** Challenge issuance/consumption, access control, signer consent, and external blockchain submission are outside the cryptographic SDK.
+- **Bound untrusted inputs.** The crate validates lengths, encodings, algorithms, nesting, and collection sizes. Applications should still enforce request, file, and workload limits appropriate to their deployment.
+
+Read [SECURITY.md](./SECURITY.md) for the security model and vulnerability-reporting process.
+
+## Rustdoc and contribution guidance
+
+Rust uses documentation comments rather than JSDoc syntax:
+
+- **///** documents the item that follows: a module item, type, trait, field, constant, or method.
+- **//!** documents the enclosing crate or module.
+- Rustdoc comments support Markdown, intra-doc links, and fenced Rust examples.
+- Public methods should explain inputs, outputs, trust assumptions, and relevant failure conditions. Use **# Examples**, **# Errors**, **# Panics**, and **# Safety** sections where they apply.
+
+Useful checks when contributing documentation:
+
+    cargo test
+    cargo test --doc
+    cargo doc --no-deps
+    RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps
+
+For API changes, update the relevant rustdoc comments, this reference, the crate README, and any affected protocol specification or CLI guide. Examples should be compiled where practical and should reflect the versioned API that the crate actually exports.

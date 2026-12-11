@@ -1,14 +1,56 @@
 //! # majik-signature
 //!
-//! Pure-Rust port of the TypeScript `@majikah/majik-signature`: hybrid post-quantum content
-//! signing (Ed25519 + ML-DSA-87) for the Majikah ecosystem, built on majik_key.
+//! Pure-Rust SDK for versioned, algorithm-agile content signing and verification.
 //!
-//! The Rust crate follows the same protocol and conceptual layers as the TypeScript
-//! implementation, while using Rust-native ownership, synchronous reader APIs,
-//! and Rust-specific modules for streaming, format handling, and secret cleanup.
+//! The crate-root [`MajikSignature`] facade uses protocol V2 for new signing
+//! operations. Its default signature profile is hybrid Ed25519 + ML-DSA-87;
+//! applications may select other registered signature algorithms and hash
+//! algorithms. Explicit V1 APIs remain available for legacy compatibility.
+//!
+//! # Quick start
+//!
+//! The following example signs bytes and verifies them against public keys
+//! supplied independently of the signature record:
+//!
+//! ```no_run
+//! use majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
+//! use majik_signature::MajikSignature;
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let mnemonic = MajikKey::generate_mnemonic(128, MnemonicLanguage::default())?;
+//! let key = MajikKey::create(
+//!     &mnemonic,
+//!     "<your-passphrase>",
+//!     Some("example signer"),
+//!     &MajikKeyCreateOptions::default(),
+//! )?;
+//!
+//! let content = b"hello, Majik Signature";
+//! let signature = MajikSignature::sign(content, &key, None)?;
+//! let expected_signer = MajikSignature::expected_signer_from_key(&key)?;
+//! let result = signature.verify(content, &expected_signer, None)?;
+//! assert!(result.valid);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Protocol versions
+//!
+//! - [`protocol::v2`] contains the current algorithm-agile protocol and wire
+//!   models used by the root facade.
+//! - [`protocol::v1`] contains the legacy fixed-profile APIs for compatibility.
+//! - [`core::hash`] exposes typed hash values, registries, and streaming hash
+//!   primitives.
+//! - [`utils`] contains artifact inspection, migration, and MJKSMAP helpers.
+//!
+//! The crate uses Rust ownership and synchronous `Read`-based APIs. Secret
+//! material is handled through the underlying `majik-key` types and zeroizing
+//! wrappers where applicable. See the repository's `API_REFERENCE.md` for
+//! workflow-oriented guidance and docs.rs for the full item-level API.
 
 #![forbid(unsafe_code)]
 
+/// External chain-anchor metadata models and validation helpers.
 pub mod anchor;
 #[cfg(feature = "cli")]
 /// Reusable command-line entry point corresponding to TypeScript `src/cli.ts`.

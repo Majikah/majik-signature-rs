@@ -21,7 +21,9 @@ pub struct MajikChainAnchorDigest {
 pub struct MajikChainAnchorPayload {
     /// e.g. `"solana"` — a plain string so the crate stays chain-agnostic.
     pub chain: String,
+    /// Network identifier on which the anchor transaction was confirmed.
     pub network: String,
+    /// Digest committed to by the chain transaction.
     pub digest: MajikChainAnchorDigest,
 }
 
@@ -43,6 +45,7 @@ pub struct MajikChainAnchor {
     pub version: u8,
     /// Internal UUID, matches `chain_anchors.id`.
     pub id: String,
+    /// Canonical payload and confirmation metadata for this chain anchor.
     pub payload: MajikChainAnchorPayload,
     /// Exact string written on-chain: `"majik-notary-v-1:{sealHash}"`.
     pub memo: MajikChainAnchorMemo,
@@ -54,5 +57,6 @@ pub struct MajikChainAnchor {
     pub block_time: Option<u64>,
     /// ISO 8601, set when status first reaches `"confirmed"`.
     pub confirmed_at: Option<String>,
+    /// Confirmation state of the external anchor transaction.
     pub status: MajikChainAnchorStatus,
 }

@@ -89,13 +89,21 @@ pub enum MajikArtifactInput<'a> {
 /// Structural inspection result. It deliberately says nothing about signer or TSA trust.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MajikArtifactInspection {
+    /// Detected logical artifact kind, such as signature, envelope, or manifest.
     pub kind: MajikArtifactKind,
+    /// Detected representation encoding, such as JSON or CBOR.
     pub encoding: MajikArtifactEncoding,
+    /// Container version, when the inspected input is a recognized binary container.
     pub container_version: Option<u8>,
+    /// Logical schema version, when it can be read from the artifact.
     pub schema_version: Option<f64>,
+    /// Whether the detected artifact kind and version are supported by this crate.
     pub supported: bool,
+    /// Structural validation outcome requested by the caller.
     pub validation: MajikArtifactValidation,
+    /// Size of the inspected input in bytes.
     pub size: usize,
+    /// Diagnostic parsing or validation error, when one occurred.
     pub error: Option<String>,
 }
 
