@@ -1595,7 +1595,8 @@ impl MajikSignatureEnvelopeV2 {
 
     /// Return the issuer fingerprint associated with the allowlist policy.
     pub fn allowlist_signer_id(&self) -> Option<&str> {
-        self.allowlist().and_then(|_| self.json.policy.as_ref().map(|policy| policy.issuer_signer_id.as_str()))
+        self.allowlist()
+            .and_then(|_| self.json.policy.as_ref().map(|policy| policy.issuer_signer_id.as_str()))
     }
 
     /// Return the effective algorithm choices under the issuer policy.
@@ -1619,7 +1620,8 @@ impl MajikSignatureEnvelopeV2 {
             EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => allowed_algorithms.clone(),
             EnvelopeAlgorithmRuleV2::Issuer | EnvelopeAlgorithmRuleV2::Open => all_registered,
         };
-        if let Some(issuer) = self.records.iter().find(|record| record.signer_id() == policy.issuer_signer_id) {
+        if let Some(issuer) = self.records.iter().find(|record| record.signer_id() == policy.issuer_signer_id)
+        {
             let issuer_algorithms = issuer.algorithms();
             allowed.retain(|algorithm| issuer_algorithms.contains(algorithm));
         }
@@ -1653,9 +1655,8 @@ impl MajikSignatureEnvelopeV2 {
         let Some(allowlist) = self.allowlist() else {
             return Ok(None);
         };
-        let existing_algorithm = self.records.iter().find_map(|record| {
-            record.to_json().allowlist_hash.map(|hash| hash.alg)
-        });
+        let existing_algorithm =
+            self.records.iter().find_map(|record| record.to_json().allowlist_hash.map(|hash| hash.alg));
         let algorithm = existing_algorithm
             .as_deref()
             .map(HashAlgorithmId::parse)
