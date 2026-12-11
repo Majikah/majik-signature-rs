@@ -1267,6 +1267,12 @@ fn validate_timestamp_v2(timestamp: &MajikTimestampV2, depth: usize) -> R<()> {
             Some("tsa.payload.digest"),
         ));
     }
+    if timestamp.signature.tsa.is_some() {
+        return Err(MajikSignatureError::validation(
+            "A TSA signing record must not contain a nested TSA token",
+            Some("tsa.signature.tsa"),
+        ));
+    }
     validate_record_shape_at_depth(&timestamp.signature, depth)
 }
 
