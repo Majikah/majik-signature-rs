@@ -185,7 +185,7 @@ fn public_root_facade_exposes_detached_and_buffered_streaming_batch_workflows() 
     .unwrap();
     assert_eq!(verified[0].status, FileVerifyStatusV2::Verified);
 
-    let v2_handler = MajikSignatureV2::default();
+    let v2_handler = MajikSignatureV2;
     let handler_signed = v2_handler.sign_batch_detached(&files, &key, None).unwrap();
     assert!(matches!(handler_signed, BatchSignResultV2::Map { .. }));
 
