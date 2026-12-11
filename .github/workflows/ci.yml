@@ -73,6 +73,28 @@ jobs:
       # - name: Compile benchmark runner
       #   run: cargo check --manifest-path benchmark/core/Cargo.toml --release
 
+  macos-cli-filesystem-regressions:
+    name: macOS CLI filesystem regressions
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Exercise Unix symlink handling on macOS
+        run: cargo test --features cli --lib symlink -- --nocapture
+
+      - name: Exercise no-clobber contention and interrupted staging
+        run: |
+          cargo test --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner
+          cargo test --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination
+
+      - name: Reject folder output nested inside the input tree
+        run: cargo test --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
+
   typescript-v2-interop:
     name: TypeScript 2.0.2 CLI interoperability
     runs-on: ubuntu-latest
