@@ -54,10 +54,7 @@ fn open_readonly_nofollow(path: &Path) -> io::Result<File> {
         .open(path)?;
 
     if file.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "refusing to read a Windows reparse point",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "refusing to read a Windows reparse point"));
     }
 
     Ok(file)
