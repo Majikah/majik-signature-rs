@@ -142,6 +142,7 @@ fn rust_verifies_typescript_sha2_sha3_hash_json_and_cbor_fixtures() {
 
     let content = fs::read(directory.join("typescript-hash-content.bin")).unwrap();
     let vectors: HashMap<String, MajikHashJSON> = read_json(&directory.join("typescript-hashes.json"));
+    let hex_vectors: HashMap<String, String> = read_json(&directory.join("typescript-hashes-hex.json"));
     let cases = [
         ("sha-256", HashAlgorithmId::Sha256),
         ("sha-384", HashAlgorithmId::Sha384),
@@ -155,6 +156,11 @@ fn rust_verifies_typescript_sha2_sha3_hash_json_and_cbor_fixtures() {
         let from_json = MajikHash::from_json(json).expect("Rust parses TypeScript canonical hash JSON");
         let expected = MajikHash::digest(&content, algorithm);
         assert!(from_json.equals(&expected), "TypeScript JSON {name} digest matches Rust");
+
+        let hex = hex_vectors.get(name).unwrap_or_else(|| panic!("missing TypeScript {name} hex digest"));
+        let from_hex = MajikHash::from_hex(hex, algorithm).expect("Rust parses TypeScript canonical lowercase hex");
+        assert!(from_hex.equals(&expected), "TypeScript hex {name} digest matches Rust");
+        assert_eq!(from_hex.to_hex(), *hex, "{name} canonical hex is preserved");
 
         let cbor_bytes = fs::read(directory.join(format!("typescript-hash-{name}.cbor"))).unwrap();
         let cbor = hash_cbor_value(&cbor_bytes);
@@ -338,14 +344,18 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
         ("sha3-512", HashAlgorithmId::Sha3_512),
     ];
     let mut rust_hash_json = HashMap::new();
+    let mut rust_hash_hex = HashMap::new();
     for (name, algorithm) in hash_cases {
         let hash = MajikHash::digest(&hash_content, algorithm);
         rust_hash_json.insert(name.to_string(), hash.to_json());
+        rust_hash_hex.insert(name.to_string(), hash.to_hex());
         fs::write(output.join(format!("rust-generated-hash-{name}.cbor")), encode_hash_cbor(&hash.to_cbor()))
             .unwrap();
     }
     fs::write(output.join("rust-generated-hash-content.bin"), &hash_content).unwrap();
     fs::write(output.join("rust-generated-hashes.json"), serde_json::to_vec_pretty(&rust_hash_json).unwrap())
+        .unwrap();
+    fs::write(output.join("rust-generated-hashes-hex.json"), serde_json::to_vec_pretty(&rust_hash_hex).unwrap())
         .unwrap();
 
     key.lock();
