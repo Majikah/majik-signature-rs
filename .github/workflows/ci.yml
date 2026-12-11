@@ -86,15 +86,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Pin the merged TypeScript 2.0.2 source with fixed-length padded Falcon Round 3
-      # compatibility from Majikah/majik-signature PR #19; do not float main.
-      # The SDK package is packed locally and executed with npx.
-      - uses: actions/checkout@v4
-        with:
-          repository: Majikah/majik-signature
-          ref: 0f9a1897bef45db6d11f6d112bfbd61b1af091d6
-          path: .interop/majik-signature-ts
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
