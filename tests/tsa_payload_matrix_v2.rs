@@ -191,7 +191,6 @@ fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
     assert!(!rejected.trusted);
 }
 
-
 #[test]
 fn v2_tsa_signing_record_cannot_itself_carry_an_attached_tsa_token() {
     let (subject, token) = fixtures();

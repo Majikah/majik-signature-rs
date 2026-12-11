@@ -367,14 +367,9 @@ fn rejects_unknown_unsupported_malformed_and_truncated_inspection_inputs() {
     assert!(!malformed_json.supported);
 }
 
-
 #[test]
 fn preserves_javascript_number_semantics_for_schema_versions() {
-    let cases = [
-        (json!(300), 300.0),
-        (json!(-1), -1.0),
-        (json!(1.5), 1.5),
-    ];
+    let cases = [(json!(300), 300.0), (json!(-1), -1.0), (json!(1.5), 1.5)];
     for (version, expected) in cases {
         let input = json!({
             "version": version,
@@ -389,7 +384,8 @@ fn preserves_javascript_number_semantics_for_schema_versions() {
     }
 
     let key = new_key("inspection-integral-float-version");
-    let signature = MajikSignatureV1::sign(b"JavaScript parses 1 and 1.0 as the same Number", &key, None).unwrap();
+    let signature =
+        MajikSignatureV1::sign(b"JavaScript parses 1 and 1.0 as the same Number", &key, None).unwrap();
     let mut legacy_json = serde_json::to_value(signature.to_json()).unwrap();
     legacy_json["version"] = json!(1.0);
     let result = inspect_majik_artifact_json(&legacy_json, true);

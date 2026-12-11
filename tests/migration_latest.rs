@@ -190,11 +190,15 @@ fn migrate_to_latest_accepts_typed_v1_and_v2_protocol_instances() {
     ));
 }
 
-
 #[test]
 fn migrates_integral_float_schema_versions_and_rejects_non_object_json_roots() {
     let key = new_key("migrate-integral-float-schema-version");
-    let signature = MajikSignatureV1::sign(b"JSON.parse treats integer and integral float schema versions alike", &key, None).unwrap();
+    let signature = MajikSignatureV1::sign(
+        b"JSON.parse treats integer and integral float schema versions alike",
+        &key,
+        None,
+    )
+    .unwrap();
     let mut legacy_json = serde_json::to_value(signature.to_json()).unwrap();
     legacy_json["version"] = serde_json::json!(1.0);
     let migrated = migrate_to_latest_json(&legacy_json).unwrap();
