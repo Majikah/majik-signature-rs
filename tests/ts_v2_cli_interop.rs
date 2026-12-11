@@ -337,18 +337,12 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     for (name, algorithm) in hash_cases {
         let hash = MajikHash::digest(&hash_content, algorithm);
         rust_hash_json.insert(name.to_string(), hash.to_json());
-        fs::write(
-            output.join(format!("rust-generated-hash-{name}.cbor")),
-            encode_hash_cbor(&hash.to_cbor()),
-        )
-        .unwrap();
+        fs::write(output.join(format!("rust-generated-hash-{name}.cbor")), encode_hash_cbor(&hash.to_cbor()))
+            .unwrap();
     }
     fs::write(output.join("rust-generated-hash-content.bin"), &hash_content).unwrap();
-    fs::write(
-        output.join("rust-generated-hashes.json"),
-        serde_json::to_vec_pretty(&rust_hash_json).unwrap(),
-    )
-    .unwrap();
+    fs::write(output.join("rust-generated-hashes.json"), serde_json::to_vec_pretty(&rust_hash_json).unwrap())
+        .unwrap();
 
     key.lock();
 
