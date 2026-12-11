@@ -265,7 +265,11 @@ impl MajikSignatureRecordV2 {
         Self::sign_reader_with_options(reader, key, options, streaming)
     }
 
-    pub(crate) fn sign_digest(content_hash: MajikHash, key: &MajikKey, options: Option<&SignOptionsV2>) -> R<Self> {
+    pub(crate) fn sign_digest(
+        content_hash: MajikHash,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+    ) -> R<Self> {
         if key.is_locked() {
             return Err(MajikSignatureError::key("MajikKey is locked. Call unlock() before signing."));
         }

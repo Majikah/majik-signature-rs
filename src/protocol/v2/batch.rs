@@ -15,22 +15,21 @@ use zeroize::Zeroizing;
 
 use crate::core::constants::{MAX_MJKSMAP_ENTRIES, MAX_MJKSMAP_PATH_CHARS};
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashWriter};
 use crate::core::hash::streaming::config::validate_chunk_size;
 use crate::core::hash::streaming::types::StreamingHashProgress;
+use crate::core::hash::{HashAlgorithmId, MajikHash, MajikHashWriter};
 use crate::core::signature::{SignatureHandlerRegistry, DEFAULT_SIGNATURE_ALGORITHMS};
 use crate::core::time::now_iso;
 use crate::protocol::v2::embed::{
-    FileSignatureVerificationV2, FileVerificationV2, MajikSignatureEmbedV2,
-    SignFileV2Options, VerificationKeySourceV2,
+    FileSignatureVerificationV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileV2Options,
+    VerificationKeySourceV2,
 };
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapEntryV2};
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2,
-    ExpectedSignerV2, FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON,
-    SignOptionsV2, VerificationResultV2,
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
+    FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON, SignOptionsV2, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -278,9 +277,9 @@ pub struct BatchVerifySummaryV2 {
 
 fn normalize_path(path: &str) -> R<String> {
     if path.encode_utf16().count() > MAX_MJKSMAP_PATH_CHARS
-        || path.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-        })
+        || path
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
     {
         return Err(MajikSignatureError::validation(
             "Batch path exceeds the supported length or contains unsafe characters",
@@ -294,9 +293,7 @@ fn normalize_path(path: &str) -> R<String> {
         normalized.as_str()
     };
     let relative = without_drive.trim_start_matches('/');
-    if relative.is_empty()
-        || relative.split('/').any(|part| part.is_empty() || part == "." || part == "..")
-    {
+    if relative.is_empty() || relative.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
         return Err(MajikSignatureError::validation(
             "Batch path must be a safe normalized relative path",
             Some("path"),
@@ -320,7 +317,10 @@ fn assert_batch_paths(paths: &[String]) -> R<Vec<String>> {
         .iter()
         .map(|path| {
             if path.trim().is_empty() {
-                return Err(MajikSignatureError::validation("Every batch file must have a non-empty path", Some("path")));
+                return Err(MajikSignatureError::validation(
+                    "Every batch file must have a non-empty path",
+                    Some("path"),
+                ));
             }
             let normalized = normalize_path(path)?;
             if !seen.insert(normalized.clone()) {
@@ -360,7 +360,9 @@ fn sign_digest_into_envelope(
     if key.is_locked() {
         return Err(MajikSignatureError::key("MajikKey is locked. Call unlock() before signing."));
     }
-    if options.policy.is_some() && options.expected_signers.as_ref().is_some_and(|signers| !signers.is_empty()) {
+    if options.policy.is_some()
+        && options.expected_signers.as_ref().is_some_and(|signers| !signers.is_empty())
+    {
         return Err(MajikSignatureError::validation(
             "Use policy.signers instead of combining policy and expectedSigners",
             Some("policy"),
@@ -442,10 +444,12 @@ impl MajikSignatureBatchV2 {
     ) -> R<BatchSignResultV2> {
         let defaults = BatchSignOptionsV2::default();
         let options = options.unwrap_or(&defaults);
-        let normalized_paths = assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
+        let normalized_paths =
+            assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
         let mode = options.mode.unwrap_or_default();
         let mut failures = Vec::new();
-        let mut map = if mode == BatchSignModeV2::Map { Some(MajikSignatureMapV2::empty(None)?) } else { None };
+        let mut map =
+            if mode == BatchSignModeV2::Map { Some(MajikSignatureMapV2::empty(None)?) } else { None };
         let mut signatures = Vec::new();
 
         for (index, file) in files.iter().enumerate() {
@@ -499,7 +503,8 @@ impl MajikSignatureBatchV2 {
     ) -> R<BatchSignResultV2> {
         let defaults = BatchSignOptionsV2::default();
         let options = options.unwrap_or(&defaults);
-        let normalized_paths = assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
+        let normalized_paths =
+            assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
         let mode = options.mode.unwrap_or_default();
         let hash_algorithm = options.hash_algorithm.unwrap_or(HashAlgorithmId::Sha256);
         let total_files = files.len();
@@ -507,7 +512,8 @@ impl MajikSignatureBatchV2 {
         let max_bytes = streaming.max_bytes_per_file;
         let cancellation = streaming.cancellation;
         let mut failures = Vec::new();
-        let mut map = if mode == BatchSignModeV2::Map { Some(MajikSignatureMapV2::empty(None)?) } else { None };
+        let mut map =
+            if mode == BatchSignModeV2::Map { Some(MajikSignatureMapV2::empty(None)?) } else { None };
         let mut signatures = Vec::new();
 
         for (index, file) in files.iter_mut().enumerate() {
@@ -532,9 +538,14 @@ impl MajikSignatureBatchV2 {
                     cancellation,
                     on_progress: Some(&mut progress_callback),
                 };
-                let hashed = crate::core::hash::streaming::hash_reader_with_algorithm(file.reader, hash_algorithm, &mut hash_options)?;
+                let hashed = crate::core::hash::streaming::hash_reader_with_algorithm(
+                    file.reader,
+                    hash_algorithm,
+                    &mut hash_options,
+                )?;
                 let content_type = options.content_type.as_deref().or(file.mime_type.as_deref());
-                let (envelope, signature) = sign_digest_into_envelope(hashed.hash, key, options, content_type)?;
+                let (envelope, signature) =
+                    sign_digest_into_envelope(hashed.hash, key, options, content_type)?;
                 match mode {
                     BatchSignModeV2::Map => {
                         let entry = MjksMapEntryV2 {
@@ -547,7 +558,10 @@ impl MajikSignatureBatchV2 {
                         map = Some(map.take().expect("map mode creates a manifest").with_entry(entry)?);
                     }
                     BatchSignModeV2::Separate => {
-                        signatures.push(SeparateSignatureV2 { path: path.clone(), blob: envelope.to_mjksig_bytes()? });
+                        signatures.push(SeparateSignatureV2 {
+                            path: path.clone(),
+                            blob: envelope.to_mjksig_bytes()?,
+                        });
                     }
                 }
                 Ok(())
@@ -568,7 +582,7 @@ impl MajikSignatureBatchV2 {
             Some(map) => {
                 let map_blob = map.to_mjksmap()?;
                 Ok(BatchSignResultV2::Map { map, map_blob, failures })
-            },
+            }
             None => Ok(BatchSignResultV2::Separate { signatures, failures }),
         }
     }
@@ -581,15 +595,19 @@ impl MajikSignatureBatchV2 {
     ) -> R<Vec<FileVerifyResultV2>> {
         let defaults = BatchVerifyOptionsV2::default();
         let options = options.unwrap_or(&defaults);
-        let normalized_paths = assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
+        let normalized_paths =
+            assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
         let algorithms = all_manifest_hash_algorithms(map)?;
         let mut results = Vec::with_capacity(files.len());
 
         for (index, file) in files.iter().enumerate() {
             let path = &normalized_paths[index];
             let mime_hint = file.mime_type.as_deref().or(options.mime_type.as_deref());
-            let (bytes, handler, mime_type) =
-                MajikSignatureEmbedV2::get_unsigned_file_bytes(&file.blob, mime_hint, options.force_fallback)?;
+            let (bytes, handler, mime_type) = MajikSignatureEmbedV2::get_unsigned_file_bytes(
+                &file.blob,
+                mime_hint,
+                options.force_fallback,
+            )?;
             let hashes = digest_bytes(&bytes, &algorithms);
             let resolved = resolve_manifest_entry(map, path, &hashes)?;
             if resolved.tampered {
@@ -597,30 +615,43 @@ impl MajikSignatureBatchV2 {
                     path: path.clone(),
                     status: FileVerifyStatusV2::Tampered,
                     verification: None,
-                    reason: Some("File content no longer matches the digest recorded at this manifest path".into()),
+                    reason: Some(
+                        "File content no longer matches the digest recorded at this manifest path".into(),
+                    ),
                     relocated_from: None,
                 });
                 continue;
             }
             let Some(entry) = resolved.entry else {
                 if options.require_all_present {
-                    return Err(MajikSignatureError::new(format!("File \"{path}\" was not found in the V2 signature map")));
+                    return Err(MajikSignatureError::new(format!(
+                        "File \"{path}\" was not found in the V2 signature map"
+                    )));
                 }
                 results.push(FileVerifyResultV2 {
                     path: path.clone(),
                     status: FileVerifyStatusV2::NotInMap,
                     verification: None,
-                    reason: Some(format!("No V2 signature entry found for \"{path}\" by path or content hash")),
+                    reason: Some(format!(
+                        "No V2 signature entry found for \"{path}\" by path or content hash"
+                    )),
                     relocated_from: None,
                 });
                 continue;
             };
-            let verification = verify_envelope_hashes(&entry.envelope, &hashes, options, &handler, &mime_type)?;
+            let verification =
+                verify_envelope_hashes(&entry.envelope, &hashes, options, &handler, &mime_type)?;
             results.push(FileVerifyResultV2 {
                 path: path.clone(),
-                status: if verification.valid { FileVerifyStatusV2::Verified } else { FileVerifyStatusV2::Invalid },
+                status: if verification.valid {
+                    FileVerifyStatusV2::Verified
+                } else {
+                    FileVerifyStatusV2::Invalid
+                },
                 reason: if verification.valid {
-                    resolved.relocated_from.as_ref().map(|original| format!("Verified by content match; originally signed as \"{original}\""))
+                    resolved.relocated_from.as_ref().map(|original| {
+                        format!("Verified by content match; originally signed as \"{original}\"")
+                    })
                 } else {
                     verification.reason.clone()
                 },
@@ -640,7 +671,8 @@ impl MajikSignatureBatchV2 {
     ) -> R<Vec<FileVerifyResultV2>> {
         let defaults = BatchStreamingVerifyOptionsV2::default();
         let options = options.unwrap_or(&defaults);
-        let normalized_paths = assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
+        let normalized_paths =
+            assert_batch_paths(&files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())?;
         let algorithms = all_manifest_hash_algorithms(map)?;
         let total_files = files.len();
         let mut results = Vec::with_capacity(files.len());
@@ -649,7 +681,9 @@ impl MajikSignatureBatchV2 {
             let path = normalized_paths[index].clone();
             if algorithms.is_empty() {
                 if options.require_all_present {
-                    return Err(MajikSignatureError::new(format!("File \"{path}\" was not found in the V2 signature map")));
+                    return Err(MajikSignatureError::new(format!(
+                        "File \"{path}\" was not found in the V2 signature map"
+                    )));
                 }
                 results.push(FileVerifyResultV2 {
                     path,
@@ -661,27 +695,41 @@ impl MajikSignatureBatchV2 {
                 continue;
             }
 
-            let hashes = hash_reader_algorithms(file.reader, &algorithms, file.total_bytes, streaming, index, total_files, &path)?;
+            let hashes = hash_reader_algorithms(
+                file.reader,
+                &algorithms,
+                file.total_bytes,
+                streaming,
+                index,
+                total_files,
+                &path,
+            )?;
             let resolved = resolve_manifest_entry(map, &path, &hashes)?;
             if resolved.tampered {
                 results.push(FileVerifyResultV2 {
                     path,
                     status: FileVerifyStatusV2::Tampered,
                     verification: None,
-                    reason: Some("Streamed content no longer matches the digest recorded at this manifest path".into()),
+                    reason: Some(
+                        "Streamed content no longer matches the digest recorded at this manifest path".into(),
+                    ),
                     relocated_from: None,
                 });
                 continue;
             }
             let Some(entry) = resolved.entry else {
                 if options.require_all_present {
-                    return Err(MajikSignatureError::new(format!("File \"{path}\" was not found in the V2 signature map")));
+                    return Err(MajikSignatureError::new(format!(
+                        "File \"{path}\" was not found in the V2 signature map"
+                    )));
                 }
                 results.push(FileVerifyResultV2 {
                     path: path.clone(),
                     status: FileVerifyStatusV2::NotInMap,
                     verification: None,
-                    reason: Some(format!("No V2 signature entry found for \"{path}\" by path or content hash")),
+                    reason: Some(format!(
+                        "No V2 signature entry found for \"{path}\" by path or content hash"
+                    )),
                     relocated_from: None,
                 });
                 continue;
@@ -696,12 +744,19 @@ impl MajikSignatureBatchV2 {
                 mime_type: None,
                 force_fallback: true,
             };
-            let verification = verify_envelope_hashes(&entry.envelope, &hashes, &verify_options, "mjksmap", &mime_type)?;
+            let verification =
+                verify_envelope_hashes(&entry.envelope, &hashes, &verify_options, "mjksmap", &mime_type)?;
             results.push(FileVerifyResultV2 {
                 path: path.clone(),
-                status: if verification.valid { FileVerifyStatusV2::Verified } else { FileVerifyStatusV2::Invalid },
+                status: if verification.valid {
+                    FileVerifyStatusV2::Verified
+                } else {
+                    FileVerifyStatusV2::Invalid
+                },
                 reason: if verification.valid {
-                    resolved.relocated_from.as_ref().map(|original| format!("Verified by content match; originally signed as \"{original}\""))
+                    resolved.relocated_from.as_ref().map(|original| {
+                        format!("Verified by content match; originally signed as \"{original}\"")
+                    })
                 } else {
                     verification.reason.clone()
                 },
@@ -720,9 +775,9 @@ impl MajikSignatureBatchV2 {
         options: Option<&BatchVerifyOptionsV2>,
         algorithms: Option<&[String]>,
     ) -> R<Vec<FileVerifyResultV2>> {
-        let selected = algorithms.map(|values| values.to_vec()).unwrap_or_else(|| {
-            DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
-        });
+        let selected = algorithms
+            .map(|values| values.to_vec())
+            .unwrap_or_else(|| DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
         let signer = MajikSignatureEmbedV2::expected_signer_from_key(key, &selected)?;
         let mut configured = options.cloned().unwrap_or_default();
         configured.expected_signers = Some(vec![signer]);
@@ -764,7 +819,10 @@ fn all_manifest_hash_algorithms(map: &MajikSignatureMapV2) -> R<Vec<HashAlgorith
                 signature.version_chain_hash.as_ref(),
                 signature.session_context_hash.as_ref(),
                 signature.policy_hash.as_ref(),
-            ].into_iter().flatten() {
+            ]
+            .into_iter()
+            .flatten()
+            {
                 algorithms.insert(HashAlgorithmId::parse(&hash.alg)?);
             }
         }
@@ -835,17 +893,21 @@ fn hash_reader_algorithms(
             Ok(0) => break,
             Ok(count) => count,
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-            Err(error) => return Err(MajikSignatureError::with_cause("Failed to read V2 batch source", error)),
+            Err(error) => {
+                return Err(MajikSignatureError::with_cause("Failed to read V2 batch source", error))
+            }
         };
-        let count = u64::try_from(count).map_err(|_| {
-            MajikSignatureError::validation("Input byte count exceeds u64", Some("source"))
-        })?;
-        let next = bytes_processed.checked_add(count).ok_or_else(|| {
-            MajikSignatureError::validation("Input byte count overflowed", Some("source"))
-        })?;
+        let count = u64::try_from(count)
+            .map_err(|_| MajikSignatureError::validation("Input byte count exceeds u64", Some("source")))?;
+        let next = bytes_processed
+            .checked_add(count)
+            .ok_or_else(|| MajikSignatureError::validation("Input byte count overflowed", Some("source")))?;
         if options.max_bytes_per_file.is_some_and(|limit| next > limit) {
             return Err(MajikSignatureError::validation(
-                format!("Input exceeds the configured maximum of {} bytes", options.max_bytes_per_file.unwrap()),
+                format!(
+                    "Input exceeds the configured maximum of {} bytes",
+                    options.max_bytes_per_file.unwrap()
+                ),
                 Some("max_bytes"),
             ));
         }
@@ -919,7 +981,10 @@ fn verify_envelope_hashes(
     if let Some(signers) = options.expected_signers.as_ref() {
         for signer in signers {
             if trusted.insert(signer.signer_id.clone(), signer.clone()).is_some() {
-                return Err(MajikSignatureError::validation("Duplicate expected signer fingerprint", Some("expectedSigners")));
+                return Err(MajikSignatureError::validation(
+                    "Duplicate expected signer fingerprint",
+                    Some("expectedSigners"),
+                ));
             }
         }
     }
@@ -948,7 +1013,11 @@ fn verify_envelope_hashes(
         for record in selected {
             let record_json = record.to_json();
             let signer = trusted.get(record.signer_id());
-            let key_source = if signer.is_some() { VerificationKeySourceV2::Caller } else { VerificationKeySourceV2::Embedded };
+            let key_source = if signer.is_some() {
+                VerificationKeySourceV2::Caller
+            } else {
+                VerificationKeySourceV2::Embedded
+            };
             let fallback = signer.cloned().unwrap_or_else(|| record.extract_public_keys());
             let content_hash = record.content_hash()?;
             let actual_hash = hashes.get(&content_hash.alg());
@@ -968,9 +1037,14 @@ fn verify_envelope_hashes(
             };
             if signer.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers {
                 verification.valid = false;
-                verification.reason = Some(format!("No trusted public-key set was supplied for signer {}", record.signer_id()));
+                verification.reason =
+                    Some(format!("No trusted public-key set was supplied for signer {}", record.signer_id()));
             }
-            results.push(FileSignatureVerificationV2 { verification, key_source, handler: handler.to_string() });
+            results.push(FileSignatureVerificationV2 {
+                verification,
+                key_source,
+                handler: handler.to_string(),
+            });
         }
     }
     let policy_integrity = envelope.verify_policy_integrity();
@@ -981,12 +1055,16 @@ fn verify_envelope_hashes(
         IntegrityResultV2 { valid: true, reason: None }
     };
     let signatures_valid = results.iter().all(|entry| entry.verification.valid);
-    let valid = signatures_valid && policy_integrity.valid && version_chain_integrity.valid && seal_integrity.valid;
+    let valid =
+        signatures_valid && policy_integrity.valid && version_chain_integrity.valid && seal_integrity.valid;
     let reason = if valid {
         None
     } else {
-        results.iter()
-            .find_map(|entry| (!entry.verification.valid).then(|| entry.verification.reason.clone()).flatten())
+        results
+            .iter()
+            .find_map(|entry| {
+                (!entry.verification.valid).then(|| entry.verification.reason.clone()).flatten()
+            })
             .or_else(|| policy_integrity.reason.clone())
             .or_else(|| version_chain_integrity.reason.clone())
             .or_else(|| seal_integrity.reason.clone())

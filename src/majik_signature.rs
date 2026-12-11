@@ -21,15 +21,14 @@ use crate::protocol::v1::types::{
     MajikSignatureCompactJSON, MajikSignatureJSON, MajikSignerPublicKeys, SignOptions as SignOptionsV1,
     VerificationResult as VerificationResultV1,
 };
-use crate::protocol::v2::embed::{
-    EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileDetachedV2Result, SignFileV2Options,
-    SignFileV2Result, VerifyFileV2Options,
-};
 use crate::protocol::v2::batch::{
     BatchFileInputV2, BatchSignOptionsV2, BatchSignResultV2, BatchStreamingOptionsV2,
     BatchStreamingVerifyOptionsV2, BatchVerifyInputV2, BatchVerifyOptionsV2, BatchVerifySummaryV2,
-    FileVerifyResultV2, MajikSignatureBatchV2, StreamingBatchFileInputV2,
-    StreamingBatchVerifyInputV2,
+    FileVerifyResultV2, MajikSignatureBatchV2, StreamingBatchFileInputV2, StreamingBatchVerifyInputV2,
+};
+use crate::protocol::v2::embed::{
+    EnvelopeInputV2, FileVerificationV2, MajikSignatureEmbedV2, SignFileDetachedV2Result, SignFileV2Options,
+    SignFileV2Result, VerifyFileV2Options,
 };
 use crate::protocol::v2::handler::MajikSignatureV2;
 use crate::protocol::v2::session::SessionFileSignResultV2;
@@ -405,9 +404,7 @@ impl MajikSignature {
         options: Option<&BatchVerifyOptionsV2>,
         algorithms: Option<&[String]>,
     ) -> R<Vec<FileVerifyResultV2>> {
-        MajikSignatureBatchV2::verify_files_from_mjksmap_with_key(
-            map, files, key, options, algorithms,
-        )
+        MajikSignatureBatchV2::verify_files_from_mjksmap_with_key(map, files, key, options, algorithms)
     }
 
     /// Summarize per-file V2 batch verification results.

@@ -7,13 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::new_key;
 use majik_signature::{
-    BatchFileInputV2, BatchSignModeV2, BatchSignOptionsV2, BatchSignResultV2,
-    BatchStreamingOptionsV2, BatchStreamingVerifyOptionsV2, BatchVerifyInputV2,
-    BatchVerifyOptionsV2, BatchVerifySummaryV2, EnvelopeInputV2, MajikSignatureV2,
-    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2,
-    FileVerifyStatusV2, HashAlgorithmId, MajikSignature, MajikSignatureMapV2,
-    MjksMapEntryV2, MjksMapV2Input, MajikHashJSON, SignFileV2Options,
-    StreamingBatchFileInputV2, StreamingBatchVerifyInputV2, VerifyFileV2Options,
+    BatchFileInputV2, BatchSignModeV2, BatchSignOptionsV2, BatchSignResultV2, BatchStreamingOptionsV2,
+    BatchStreamingVerifyOptionsV2, BatchVerifyInputV2, BatchVerifyOptionsV2, BatchVerifySummaryV2,
+    EnvelopeAlgorithmRuleV2, EnvelopeInputV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2,
+    FileVerifyStatusV2, HashAlgorithmId, MajikHashJSON, MajikSignature, MajikSignatureMapV2,
+    MajikSignatureV2, MjksMapEntryV2, MjksMapV2Input, SignFileV2Options, StreamingBatchFileInputV2,
+    StreamingBatchVerifyInputV2, VerifyFileV2Options,
 };
 
 struct CountingReader {
@@ -98,10 +97,10 @@ fn buffered_v2_batch_signs_a_manifest_and_verifies_every_file() {
         Some(&default_verify_options(&key)),
     )
     .unwrap();
-    assert_eq!(verified.iter().map(|entry| entry.status).collect::<Vec<_>>(), vec![
-        FileVerifyStatusV2::Verified,
-        FileVerifyStatusV2::Verified,
-    ]);
+    assert_eq!(
+        verified.iter().map(|entry| entry.status).collect::<Vec<_>>(),
+        vec![FileVerifyStatusV2::Verified, FileVerifyStatusV2::Verified,]
+    );
     assert_eq!(
         MajikSignature::summarize_batch_verification(&verified),
         BatchVerifySummaryV2 {
@@ -199,13 +198,9 @@ fn public_root_facade_exposes_detached_and_buffered_streaming_batch_workflows() 
         mime_type: Some("text/plain".into()),
     }];
     let mut stream_options = BatchStreamingOptionsV2::default();
-    let streamed = MajikSignature::sign_batch_detached_stream(
-        &mut stream_files,
-        &key,
-        None,
-        &mut stream_options,
-    )
-    .unwrap();
+    let streamed =
+        MajikSignature::sign_batch_detached_stream(&mut stream_files, &key, None, &mut stream_options)
+            .unwrap();
     let BatchSignResultV2::Map { map, .. } = streamed else {
         panic!("expected streaming map mode");
     };
@@ -234,7 +229,11 @@ fn path_first_tamper_detection_and_content_hash_relocation_are_preserved() {
     let key = new_key("v2-batch-relocation");
     let original = b"unchanged bytes after relocation";
     let signed = MajikSignature::sign_batch_detached(
-        &[BatchFileInputV2 { path: "original/name.txt".into(), blob: original.to_vec(), ..Default::default() }],
+        &[BatchFileInputV2 {
+            path: "original/name.txt".into(),
+            blob: original.to_vec(),
+            ..Default::default()
+        }],
         &key,
         None,
     )
@@ -243,7 +242,11 @@ fn path_first_tamper_detection_and_content_hash_relocation_are_preserved() {
 
     let relocated = MajikSignature::verify_files_from_mjksmap(
         &map,
-        &[BatchVerifyInputV2 { path: "moved/renamed.txt".into(), blob: original.to_vec(), ..Default::default() }],
+        &[BatchVerifyInputV2 {
+            path: "moved/renamed.txt".into(),
+            blob: original.to_vec(),
+            ..Default::default()
+        }],
         Some(&BatchVerifyOptionsV2 { require_all_present: true, ..default_verify_options(&key) }),
     )
     .unwrap();
@@ -311,11 +314,8 @@ fn mixed_signer_hash_algorithms_are_verified_in_one_reader_pass() {
 
     let expected = vec![
         MajikSignature::expected_signer_from_key(&first_key).unwrap(),
-        MajikSignature::expected_signer_from_key_with_algorithms(
-            &second_key,
-            &["pq:ml-dsa-87".to_string()],
-        )
-        .unwrap(),
+        MajikSignature::expected_signer_from_key_with_algorithms(&second_key, &["pq:ml-dsa-87".to_string()])
+            .unwrap(),
     ];
     let mut reader = CountingReader::new(content);
     let mut files = [StreamingBatchVerifyInputV2 {
@@ -360,7 +360,8 @@ fn empty_manifest_is_not_in_map_and_does_not_consume_reader_inputs() {
         total_bytes: Some(file.len() as u64),
     }];
     let mut streaming = BatchStreamingOptionsV2::default();
-    let result = MajikSignature::verify_files_from_mjksmap_stream(&map, &mut files, None, &mut streaming).unwrap();
+    let result =
+        MajikSignature::verify_files_from_mjksmap_stream(&map, &mut files, None, &mut streaming).unwrap();
     assert_eq!(result[0].status, FileVerifyStatusV2::NotInMap);
     assert_eq!(reader.position(), 0, "an empty manifest must not consume a source");
 
@@ -396,24 +397,47 @@ fn empty_batches_and_normalized_duplicate_paths_are_rejected_before_io() {
     let mut first = Cursor::new(b"one".to_vec());
     let mut second = Cursor::new(b"two".to_vec());
     let mut duplicate_streams = [
-        StreamingBatchFileInputV2 { path: "docs/shared.txt".into(), reader: &mut first, total_bytes: None, mime_type: None },
-        StreamingBatchFileInputV2 { path: "docs\\shared.txt".into(), reader: &mut second, total_bytes: None, mime_type: None },
+        StreamingBatchFileInputV2 {
+            path: "docs/shared.txt".into(),
+            reader: &mut first,
+            total_bytes: None,
+            mime_type: None,
+        },
+        StreamingBatchFileInputV2 {
+            path: "docs\\shared.txt".into(),
+            reader: &mut second,
+            total_bytes: None,
+            mime_type: None,
+        },
     ];
     let mut streaming = BatchStreamingOptionsV2::default();
-    assert!(MajikSignature::sign_batch_detached_stream(&mut duplicate_streams, &key, None, &mut streaming).is_err());
+    assert!(MajikSignature::sign_batch_detached_stream(&mut duplicate_streams, &key, None, &mut streaming)
+        .is_err());
     assert_eq!(first.position(), 0);
     assert_eq!(second.position(), 0);
 
     let signed = MajikSignature::sign_batch_detached(
-        &[BatchFileInputV2 { path: "docs/shared.txt".into(), blob: b"content".to_vec(), ..Default::default() }],
+        &[BatchFileInputV2 {
+            path: "docs/shared.txt".into(),
+            blob: b"content".to_vec(),
+            ..Default::default()
+        }],
         &key,
         None,
     )
     .unwrap();
     let BatchSignResultV2::Map { map, .. } = signed else { panic!("expected map") };
     let duplicate_verify = [
-        BatchVerifyInputV2 { path: "docs/shared.txt".into(), blob: b"content".to_vec(), ..Default::default() },
-        BatchVerifyInputV2 { path: "docs\\shared.txt".into(), blob: b"content".to_vec(), ..Default::default() },
+        BatchVerifyInputV2 {
+            path: "docs/shared.txt".into(),
+            blob: b"content".to_vec(),
+            ..Default::default()
+        },
+        BatchVerifyInputV2 {
+            path: "docs\\shared.txt".into(),
+            blob: b"content".to_vec(),
+            ..Default::default()
+        },
     ];
     assert!(MajikSignature::verify_files_from_mjksmap(&map, &duplicate_verify, None).is_err());
 }
@@ -422,7 +446,11 @@ fn empty_batches_and_normalized_duplicate_paths_are_rejected_before_io() {
 fn malformed_v2_manifests_reject_unsafe_paths_versions_and_bad_root_hashes() {
     let key = new_key("v2-batch-malformed-map");
     let signed = MajikSignature::sign_batch_detached(
-        &[BatchFileInputV2 { path: "safe/file.txt".into(), blob: b"map validation".to_vec(), ..Default::default() }],
+        &[BatchFileInputV2 {
+            path: "safe/file.txt".into(),
+            blob: b"map validation".to_vec(),
+            ..Default::default()
+        }],
         &key,
         None,
     )
@@ -470,10 +498,7 @@ fn pre_cancelled_streaming_signing_does_not_read_the_source() {
         total_bytes: None,
         mime_type: None,
     }];
-    let mut streaming = BatchStreamingOptionsV2 {
-        cancellation: Some(&cancelled),
-        ..Default::default()
-    };
+    let mut streaming = BatchStreamingOptionsV2 { cancellation: Some(&cancelled), ..Default::default() };
     assert!(MajikSignature::sign_batch_detached_stream(&mut files, &key, None, &mut streaming).is_err());
     assert_eq!(reader.position(), 0);
 }
@@ -485,8 +510,18 @@ fn cancellation_between_batch_files_stops_before_the_next_source() {
     let mut first = Cursor::new(b"first file triggers cancellation".to_vec());
     let mut second = Cursor::new(b"second file must not be read".to_vec());
     let mut files = [
-        StreamingBatchFileInputV2 { path: "first.txt".into(), reader: &mut first, total_bytes: None, mime_type: None },
-        StreamingBatchFileInputV2 { path: "second.txt".into(), reader: &mut second, total_bytes: None, mime_type: None },
+        StreamingBatchFileInputV2 {
+            path: "first.txt".into(),
+            reader: &mut first,
+            total_bytes: None,
+            mime_type: None,
+        },
+        StreamingBatchFileInputV2 {
+            path: "second.txt".into(),
+            reader: &mut second,
+            total_bytes: None,
+            mime_type: None,
+        },
     ];
     let mut progress = |event: majik_signature::BatchStreamingProgressV2| {
         if event.index == 0 {
@@ -527,10 +562,8 @@ fn streaming_byte_limits_apply_to_signing_and_verification_including_unknown_len
         total_bytes: Some(bytes.len() as u64),
         mime_type: None,
     }];
-    let mut too_small = BatchStreamingOptionsV2 {
-        max_bytes_per_file: Some(bytes.len() as u64 - 1),
-        ..Default::default()
-    };
+    let mut too_small =
+        BatchStreamingOptionsV2 { max_bytes_per_file: Some(bytes.len() as u64 - 1), ..Default::default() };
     assert!(MajikSignature::sign_batch_detached_stream(&mut sign_files, &key, None, &mut too_small).is_err());
 
     let mut verify_reader = Cursor::new(bytes.to_vec());
@@ -557,13 +590,9 @@ fn streaming_byte_limits_apply_to_signing_and_verification_including_unknown_len
         total_bytes: None,
         mime_type: None,
     }];
-    assert!(MajikSignature::sign_batch_detached_stream(
-        &mut unknown_files,
-        &key,
-        None,
-        &mut too_small,
-    )
-    .is_err());
+    assert!(
+        MajikSignature::sign_batch_detached_stream(&mut unknown_files, &key, None, &mut too_small,).is_err()
+    );
 }
 
 #[test]
