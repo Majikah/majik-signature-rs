@@ -68,10 +68,15 @@ static FALLBACK: FallbackHandler = FallbackHandler;
 #[derive(Debug, Clone, Default)]
 /// Options for signing a file and embedding the resulting envelope in its native format.
 pub struct SignAndEmbedOptions {
+    /// File-format selection and fallback options for embedding.
     pub embed: EmbedOptions,
+    /// Optional content-type metadata bound into the new signature.
     pub content_type: Option<String>,
+    /// Optional signing timestamp override.
     pub timestamp: Option<ISODateString>,
+    /// Optional signer allowlist to establish for the envelope.
     pub expected_signers: Option<Vec<ExpectedSigner>>,
+    /// Optional expiry timestamp to bind into the signature.
     pub valid_until: Option<ISODateString>,
     /// Free-form note stored on the new `FileVersion` entry.
     pub message: Option<String>,
@@ -82,22 +87,34 @@ pub struct SignAndEmbedOptions {
 #[derive(Debug, Clone)]
 /// Output bytes and metadata produced by an embedded-signing operation.
 pub struct SignAndEmbedResult {
+    /// File bytes after the envelope has been embedded.
     pub blob: Vec<u8>,
+    /// Name of the selected file-format handler.
     pub handler: String,
+    /// MIME type resolved for the file.
     pub mime_type: String,
+    /// V1 signer record created by the operation.
     pub signature: MajikSignature,
+    /// Updated V1 multi-signature envelope embedded in the file.
     pub envelope: MajikSignatureEnvelope,
 }
 
 #[derive(Debug, Clone, Default)]
 /// Options for signing canonical file bytes while keeping the envelope detached.
 pub struct SignDetachedOptions {
+    /// File-format selection and fallback options used to prepare canonical file bytes.
     pub embed: EmbedOptions,
+    /// Optional content-type metadata bound into the new signature.
     pub content_type: Option<String>,
+    /// Optional signing timestamp override.
     pub timestamp: Option<ISODateString>,
+    /// Optional expiry timestamp to bind into the signature.
     pub valid_until: Option<ISODateString>,
+    /// Optional signer allowlist to establish for the detached envelope.
     pub expected_signers: Option<Vec<ExpectedSigner>>,
+    /// Existing envelope to extend when adding another signer.
     pub existing_envelope: Option<EnvelopeInput>,
+    /// Optional trusted timestamp token to attach to the V1 signature.
     pub tsa: Option<MajikTimestamp>,
     /// The prior detached revision used to verify and extend `existing_envelope`.
     pub prior_file: Option<Vec<u8>>,
@@ -112,9 +129,13 @@ pub struct SignDetachedOptions {
 pub struct SignDetachedResult {
     /// The file with any embedded envelope stripped (the exact bytes that were signed).
     pub blob: Vec<u8>,
+    /// Updated V1 envelope returned separately from the clean file bytes.
     pub envelope: MajikSignatureEnvelope,
+    /// V1 signer record created by the operation.
     pub signature: MajikSignature,
+    /// Name of the selected file-format handler.
     pub handler: String,
+    /// MIME type resolved for the file.
     pub mime_type: String,
 }
 
@@ -122,8 +143,11 @@ pub struct SignDetachedResult {
 #[derive(Debug, Clone, Default)]
 /// Shared options for embedded and detached file verification.
 pub struct VerifyFileOptions {
+    /// Optional MIME type hint used to select the file-format handler.
     pub mime_type: Option<String>,
+    /// Optional signer fingerprint used to resolve the expected public keys.
     pub expected_signer_id: Option<String>,
+    /// Optional verification-time override for expiry checks.
     pub now: Option<Timestamp>,
     /// Detached verification only: demand that the file is already in canonical (stripped) form.
     pub require_canonical: bool,
@@ -132,16 +156,22 @@ pub struct VerifyFileOptions {
 #[derive(Debug, Clone, Default)]
 /// MIME and strictness options for chronological signature-order verification.
 pub struct OrderOptions {
+    /// Optional MIME type hint used to select the file-format handler.
     pub mime_type: Option<String>,
+    /// Whether missing or ambiguous ordering evidence should fail the order check.
     pub strict: bool,
 }
 
 #[derive(Debug, Clone)]
 /// Output of sealing an embedded envelope, including the updated file and seal metadata.
 pub struct SealResult {
+    /// File bytes after the updated envelope seal has been embedded.
     pub blob: Vec<u8>,
+    /// Seal digest, timestamp, and sealer metadata produced by the operation.
     pub seal_info: SealInfo,
+    /// Name of the selected file-format handler.
     pub handler: String,
+    /// MIME type resolved for the file.
     pub mime_type: String,
 }
 
@@ -151,8 +181,11 @@ pub type ResolvePublicKeys<'a> = dyn Fn(&str) -> R<MajikSignerPublicKeys> + 'a;
 #[derive(Default)]
 /// Inputs needed to verify an archived revision set, including optional trusted signer-key resolution.
 pub struct VerifyRevisionsOptions<'a> {
+    /// Optional MIME type hint used to select the file-format handler.
     pub mime_type: Option<String>,
+    /// Optional verification-time override for expiry checks.
     pub now: Option<Timestamp>,
+    /// Optional callback that resolves trusted signer public keys by fingerprint.
     pub resolve_public_keys: Option<&'a ResolvePublicKeys<'a>>,
 }
 
