@@ -15,7 +15,8 @@ use majik_signature::core::hash::{
     bytes_to_base64, hash_content, HashAlgorithmId, MajikHash, MajikHashCBOR, MajikHashJSON,
 };
 use majik_signature::core::session_context::MajikSessionSigningContext;
-use majik_signature::protocol::v1::types::TsaDigestScope;
+use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
+use majik_signature::protocol::v1::types::{MajikSignatureJSON, TsaDigestScope};
 use majik_signature::protocol::v2::types::{
     ExpectedSignerV2, MajikSignatureCompactV2JSON, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2,
     SignTsaOptionsV2, TsaIdentityV2,
@@ -130,6 +131,44 @@ fn rust_sign_options() -> SignFileV2Options {
         mime_type: Some("text/plain".into()),
         force_fallback: true,
         ..Default::default()
+    }
+}
+
+#[test]
+fn rust_verifies_typescript_v1_signature_json_cbor_and_serialized_fixtures() {
+    let Some(directory) = fixture_dir() else {
+        eprintln!("Skipping TypeScript V1 signature interoperability: MAJIK_TS_INTEROP_DIR is not set.");
+        return;
+    };
+
+    let content = fs::read(directory.join("typescript-v1-content.bin")).unwrap();
+    let json: MajikSignatureJSON = read_json(&directory.join("typescript-v1-signature.json"));
+    let from_json = MajikSignatureV1::from_json(&json).expect("Rust parses TypeScript V1 signature JSON");
+
+    let cbor = fs::read(directory.join("typescript-v1-signature.cbor")).unwrap();
+    let from_cbor = MajikSignatureV1::from_cbor(&cbor).expect("Rust parses TypeScript V1 signature CBOR");
+    let serialized =
+        fs::read_to_string(directory.join("typescript-v1-signature-serialized.txt")).unwrap();
+    let from_serialized =
+        MajikSignatureV1::deserialize(&serialized).expect("Rust parses TypeScript V1 Base64 serialization");
+
+    let expected_json = serde_json::to_value(&json).unwrap();
+    assert_eq!(serde_json::to_value(from_cbor.to_json()).unwrap(), expected_json);
+    assert_eq!(serde_json::to_value(from_serialized.to_json()).unwrap(), expected_json);
+
+    let mut key = load_typescript_key(&directory);
+    let public_keys =
+        MajikSignatureV1::public_keys_from_majik_key(&key).expect("extract TypeScript V1 public keys");
+    key.lock();
+
+    for (encoding, signature) in [
+        ("JSON", &from_json),
+        ("CBOR", &from_cbor),
+        ("serialized Base64", &from_serialized),
+    ] {
+        let verification = MajikSignatureV1::verify(&content, signature, &public_keys, None)
+            .unwrap_or_else(|error| panic!("Rust failed to verify TypeScript V1 {encoding}: {error}"));
+        assert!(verification.valid, "TypeScript V1 {encoding}: {:?}", verification.reason);
     }
 }
 
