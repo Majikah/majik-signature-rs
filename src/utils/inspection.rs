@@ -20,6 +20,7 @@ use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
 use crate::protocol::v2::mjksmap::MjksMapV2Input;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use serde::Serialize;
+use serde::Serialize;
 
 /// Detected artifact category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
