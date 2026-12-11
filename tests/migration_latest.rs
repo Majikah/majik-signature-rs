@@ -189,3 +189,30 @@ fn migrate_to_latest_accepts_typed_v1_and_v2_protocol_instances() {
             if value.to_json() == v2_map.to_json() && value.verify_hash().unwrap()
     ));
 }
+
+
+#[test]
+fn migrates_integral_float_schema_versions_and_rejects_non_object_json_roots() {
+    let key = new_key("migrate-integral-float-schema-version");
+    let signature = MajikSignatureV1::sign(b"JSON.parse treats integer and integral float schema versions alike", &key, None).unwrap();
+    let mut legacy_json = serde_json::to_value(signature.to_json()).unwrap();
+    legacy_json["version"] = serde_json::json!(1.0);
+    let migrated = migrate_to_latest_json(&legacy_json).unwrap();
+    assert!(matches!(
+        migrated,
+        MigratedMajikArtifact::Signature { value }
+            if value.to_json().version == 2 && value.to_json().payload_version == 1
+    ));
+
+    for invalid_root in [
+        serde_json::Value::Null,
+        serde_json::json!([]),
+        serde_json::json!(true),
+        serde_json::json!(42),
+        serde_json::json!("not an artifact"),
+    ] {
+        assert!(migrate_to_latest_json(&invalid_root).is_err(), "{invalid_root}");
+    }
+    assert!(migrate_to_latest(MigrationInput::JsonText("null")).is_err());
+    assert!(migrate_to_latest(MigrationInput::JsonText("[]")).is_err());
+}
