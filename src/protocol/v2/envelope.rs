@@ -1575,9 +1575,98 @@ impl MajikSignatureEnvelopeV2 {
         &self.records
     }
 
+    /// Return the V2 envelope schema version.
+    pub fn version(&self) -> u8 {
+        self.json.version
+    }
+
+    /// Return the normalized issuer policy, if configured.
+    pub fn policy(&self) -> Option<&EnvelopePolicyDataV2> {
+        self.json.policy.as_ref()
+    }
+
+    /// Return the signer allowlist for the legacy/current allowlist policy.
+    pub fn allowlist(&self) -> Option<&[ExpectedSignerV2]> {
+        match self.json.policy.as_ref().map(|policy| &policy.signers) {
+            Some(EnvelopeSignerRuleV2::Allowlist { allowed_signers }) => Some(allowed_signers),
+            _ => None,
+        }
+    }
+
+    /// Return the issuer fingerprint associated with the allowlist policy.
+    pub fn allowlist_signer_id(&self) -> Option<&str> {
+        self.allowlist().and_then(|_| self.json.policy.as_ref().map(|policy| policy.issuer_signer_id.as_str()))
+    }
+
+    /// Return the effective algorithm choices under the issuer policy.
+    ///
+    /// Before the issuer signs, this returns the policy's selectable set. Once
+    /// the issuer record is present, the result is intersected with the exact
+    /// algorithm profile committed by that record.
+    pub fn allowed_signing_algorithms(&self) -> Vec<String> {
+        let all_registered = SignatureHandlerRegistry::list()
+            .iter()
+            .map(|algorithm| algorithm.id.to_string())
+            .collect::<Vec<_>>();
+        let Some(policy) = self.json.policy.as_ref() else {
+            return all_registered;
+        };
+        if policy.version == 0 {
+            return all_registered;
+        }
+
+        let mut allowed = match &policy.algorithms {
+            EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => allowed_algorithms.clone(),
+            EnvelopeAlgorithmRuleV2::Issuer | EnvelopeAlgorithmRuleV2::Open => all_registered,
+        };
+        if let Some(issuer) = self.records.iter().find(|record| record.signer_id() == policy.issuer_signer_id) {
+            let issuer_algorithms = issuer.algorithms();
+            allowed.retain(|algorithm| issuer_algorithms.contains(algorithm));
+        }
+        allowed.sort();
+        allowed.dedup();
+        allowed
+    }
+
     /// Return the sorted union of algorithms used by the contained records.
     pub fn algorithms(&self) -> &[String] {
         &self.json.alg
+    }
+
+    /// Return the optional seal metadata.
+    pub fn seal(&self) -> Option<&EnvelopeSealV2> {
+        self.json.seal.as_ref()
+    }
+
+    /// Return external chain-anchor evidence associated with this envelope.
+    pub fn chain_anchors(&self) -> &[ChainAnchorV2] {
+        self.json.chain_anchors.as_deref().unwrap_or_default()
+    }
+
+    /// Return the ordered file-revision history associated with this envelope.
+    pub fn file_versions(&self) -> &[FileVersionV2] {
+        self.json.file_versions.as_deref().unwrap_or_default()
+    }
+
+    /// Recompute the deprecated V2 allowlist commitment, when an allowlist exists.
+    pub fn computed_allowlist_hash(&self) -> R<Option<MajikHash>> {
+        let Some(allowlist) = self.allowlist() else {
+            return Ok(None);
+        };
+        let existing_algorithm = self.records.iter().find_map(|record| {
+            record.to_json().allowlist_hash.map(|hash| hash.alg)
+        });
+        let algorithm = existing_algorithm
+            .as_deref()
+            .map(HashAlgorithmId::parse)
+            .transpose()?
+            .unwrap_or(HashAlgorithmId::Sha256);
+        Self::hash_allowlist(allowlist, Some(algorithm)).map(Some)
+    }
+
+    /// Return seal verification details only when a seal exists.
+    pub fn get_seal_info(&self) -> Option<IntegrityResultV2> {
+        self.json.seal.as_ref().map(|_| self.verify_seal())
     }
 
     /// Whether the envelope currently contains a seal record.
