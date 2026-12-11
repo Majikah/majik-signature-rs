@@ -1,4 +1,4 @@
-//! Port of the TypeScript 2.0.1 file-handler mutation matrix.
+//! Port of the TypeScript 2.0.2 file-handler mutation matrix.
 //!
 //! Each attack must either fail canonical signed-form validation or leave a
 //! different unsigned byte string. Detached preparation must never silently

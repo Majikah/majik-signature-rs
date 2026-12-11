@@ -463,7 +463,7 @@ fn typescript_cli_accepts_rust_generated_v2_embedded_file_using_the_same_key() {
     fs::create_dir_all(&output).unwrap();
     let mut key = load_typescript_key(&directory);
 
-    let text_content = b"Rust 2.0.1 embedded V2 artifact for the TypeScript CLI.\\n";
+    let text_content = b"Rust 2.0.2 embedded V2 artifact for the TypeScript CLI.\\n";
     let mut text_options = rust_sign_options();
     text_options.force_fallback = false;
     let signed_text = MajikSignatureEmbedV2::sign_file(text_content, &key, Some(&text_options))

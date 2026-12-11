@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generate real TypeScript 2.0.1 V2 fixtures for the Rust interoperability tests.
+ * Generate real TypeScript 2.0.2 V2 fixtures for the Rust interoperability tests.
  *
  * The key is created by the published Majik Key CLI (npx) and remains
  * passphrase-encrypted on disk. Signatures and MJKSMAP files are produced by
@@ -93,8 +93,8 @@ async function main() {
   }
 
   const packageJson = JSON.parse(await readFile(packagePath, "utf8"));
-  if (packageJson.name !== "@majikah/majik-signature" || packageJson.version !== "2.0.1") {
-    throw new Error("The interoperability producer must be @majikah/majik-signature 2.0.1 source.");
+  if (packageJson.name !== "@majikah/majik-signature" || packageJson.version !== "2.0.2") {
+    throw new Error("The interoperability producer must be @majikah/majik-signature 2.0.2 source.");
   }
 
   const requestedOutput = readOption("--output-dir") ?? process.env.MAJIK_TS_INTEROP_DIR;
@@ -212,7 +212,7 @@ async function main() {
   const tsaPublicKeys = parseJsonOutput(tsaPublicKeysOutput, "Majik Key TSA keys");
   assertCliSuccess(tsaPublicKeys, "Majik Key TSA keys");
 
-  // Build and pack the exact TypeScript SDK checkout. Version 2.0.1 is the
+  // Build and pack the exact TypeScript SDK checkout. Version 2.0.2 is the
   // source version under parity review and must not silently resolve to an
   // older published npm dist-tag.
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
@@ -308,7 +308,7 @@ async function main() {
     );
   }
 
-  await writeFile(messagePath, "TypeScript 2.0.1 generated this V2 interoperability fixture.\n", "utf8");
+  await writeFile(messagePath, "TypeScript 2.0.2 generated this V2 interoperability fixture.\n", "utf8");
 
   const signOutput = runMjksig([
     "sign",
@@ -342,7 +342,7 @@ async function main() {
 
   await writeFile(
     embeddedMessagePath,
-    "TypeScript 2.0.1 embedded V2 file fixture for Rust interoperability.\\n",
+    "TypeScript 2.0.2 embedded V2 file fixture for Rust interoperability.\\n",
     "utf8",
   );
   const embeddedSignOutput = runMjksig([
@@ -399,7 +399,7 @@ async function main() {
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
     ),
     "word/document.xml": strToU8(
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>TypeScript 2.0.1 Office interop sample.</w:t></w:r></w:p></w:body></w:document>',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>TypeScript 2.0.2 Office interop sample.</w:t></w:r></w:p></w:body></w:document>',
     ),
   }, { level: 0 });
   await writeFile(officeSourcePath, officePackage);
@@ -516,14 +516,14 @@ async function main() {
   }
 
   // Generate a SignRoom session signature and a separate TSA attestation via
-  // the TypeScript SDK 2.0.1 APIs. Both private keys originate from the Majik
+  // the TypeScript SDK 2.0.2 APIs. Both private keys originate from the Majik
   // Key CLI and remain encrypted at rest.
   const sessionSigningKey = MajikKey.fromJSON(await readFile(keyPath, "utf8"));
   const sessionTsaKey = MajikKey.fromJSON(await readFile(tsaKeyPath, "utf8"));
   await sessionSigningKey.unlock(env.MAJIK_KEY_PASSPHRASE);
   await sessionTsaKey.unlock(env.MAJIK_KEY_PASSPHRASE);
 
-  const sessionContent = "TypeScript 2.0.1 SignRoom session fixture with TSA attestation.\\n";
+  const sessionContent = "TypeScript 2.0.2 SignRoom session fixture with TSA attestation.\\n";
   const sessionPolicy = "immutable-typescript-v2-interop-policy";
   const sessionContext = {
     sessionId: "typescript-v2-interop-session",
@@ -638,7 +638,7 @@ async function main() {
   ]);
 
   // Keep the packed CLI beside the generated fixtures. The reciprocal
-  // verification script consumes the same exact 2.0.1 package tarball after
+  // verification script consumes the same exact 2.0.2 package tarball after
   // Rust emits its .mjksig and .mjksmap artifacts.
 
   process.stdout.write(JSON.stringify({

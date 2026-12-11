@@ -9,7 +9,7 @@
 
 ## Current status pointer
 
-For the current TypeScript 2.0.1 parity scope, completed PR #17 slices, remaining
+For the current TypeScript 2.0.2 parity scope, completed PR #17 slices, remaining
 acceptance items, and merge gate, use:
 
 - [STAGE_1_PARITY.md](STAGE_1_PARITY.md) — active Stage 1 checklist and merge gate.

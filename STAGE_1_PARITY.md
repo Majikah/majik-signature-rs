@@ -1,15 +1,15 @@
-# Stage 1 — TypeScript 2.0.1 / Rust parity completion
+# Stage 1 — TypeScript 2.0.2 / Rust parity completion
 
 **Status snapshot:** 10 December 2026  
 **Merged baseline:** [PR #17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
-**Active follow-up:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18), tracked in [STAGE_1_PARITY_FOLLOW_UP.md](STAGE_1_PARITY_FOLLOW_UP.md). This file documents the substantial delivered implementation baseline; the follow-up tracker contains only remaining acceptance work. See [TEST_PARITY.md](TEST_PARITY.md) for suite-by-suite coverage and exclusions. The merge does not claim exhaustive TypeScript 2.0.1 parity.
+**Active follow-up:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18), tracked in [STAGE_1_PARITY_FOLLOW_UP.md](STAGE_1_PARITY_FOLLOW_UP.md). This file documents the substantial delivered implementation baseline; the follow-up tracker contains only remaining acceptance work. See [TEST_PARITY.md](TEST_PARITY.md) for suite-by-suite coverage and exclusions. The merge does not claim exhaustive TypeScript 2.0.2 parity.
 
 
 ## Scope and compatibility baseline
 
 Stage 1 targets stable, non-image-stamping behavioral and public-API parity between:
 
-- TypeScript: `Majikah/majik-signature`, package `2.0.1`.
+- TypeScript: `Majikah/majik-signature`, package `2.0.2`.
 - Rust: `Majikah/majik-signature-rs`, crate `2.0.0`.
 
 The Rust CI interoperability job pins TypeScript commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`, the exact merge commit of TypeScript PR [#19](https://github.com/Majikah/majik-signature/pull/19), merged on 10 December 2026. Both interoperability directions passed in Rust CI run [#604](https://github.com/Majikah/majik-signature-rs/actions/runs/48490384922), using the exact merged source. TypeScript PR [#18](https://github.com/Majikah/majik-signature/pull/18) is closed without merging; its fail-closed Falcon-removal direction was superseded by the padded Round 3 compatibility implementation in #19.
@@ -52,7 +52,7 @@ The Rust interface is synchronous and reader-based (`Read`); it does not imitate
 
 - [x] Add subprocess coverage for detached V2 sidecars, source-file immutability, no-overwrite/explicit-overwrite behavior, tamper rejection, and V1 CLI selection.
 - [x] Add a folder-output containment regression that rejects an output directory nested inside the input tree.
-- [x] Retain TypeScript 2.0.1 usage-validation regressions for incompatible CLI options and protocol/hash/TSA selection.
+- [x] Retain TypeScript 2.0.2 usage-validation regressions for incompatible CLI options and protocol/hash/TSA selection.
 - [x] Add subprocess coverage for selected algorithm/hash signing, repeated algorithm flags for a hybrid profile, allowlisted map creation and co-signing, ZIP bundle contents, `can-sign`, and continue-on-error batch results.
 - [x] Verify V2 batch failure entries serialize as `{ path, error }` objects and preserve partial-success behavior.
 - [x] Expand parser rejection coverage for missing signing keys, `--bundle` without map/co-sign, conflicting map/co-sign and detached/co-sign modes, allowlist-plus-co-sign, strict/order, V1 hash selection, and TSA mode.
@@ -87,7 +87,7 @@ The remaining Office/text format matrices and additional adversarial fixtures ar
 
 ### TypeScript handler mutation parity
 
-- [x] Add `tests/handler_mutation_matrix.rs` for the pinned TypeScript 2.0.1 mutation cases across text, PDF, JPEG, WAV, MP3, and OOXML Word, including detached marker/PDF mutations and the additional five-byte WAV append.
+- [x] Add `tests/handler_mutation_matrix.rs` for the pinned TypeScript 2.0.2 mutation cases across text, PDF, JPEG, WAV, MP3, and OOXML Word, including detached marker/PDF mutations and the additional five-byte WAV append.
 - [x] Assert MSIX/Appx package detection with detached-only behavior: embedding an attached signature is unsupported, extraction is empty, and stripping leaves the package unchanged.
 
 This ports the targeted mutation families; unsupported MIME permutations and the complete malformed-payload/canonicalization/legacy-append matrix across every format remain open.
@@ -126,7 +126,7 @@ Do not mark Stage 1 complete just because the current CI is green. The following
 - [x] Match TypeScript's 32-algorithm per-record cap and 64-character algorithm-identifier limit.
 - [x] Verify malformed/noncanonical Base64 rejection and typed key-versus-signature validation errors; prove raw buffers are copied and private-key copies use zeroizing storage.
 - [x] Verify the Ed25519 primitive against the RFC 8032 empty-message known-answer vector and reject tampered messages and signatures.
-- [x] Generate deterministic-seed TypeScript fixtures for ML-DSA-44/65/87 and all twelve SLH-DSA SHA2/SHAKE parameter sets from the pinned 2.0.1 source; Rust verifies each TypeScript signature and signs/self-verifies each matching fixture.
+- [x] Generate deterministic-seed TypeScript fixtures for ML-DSA-44/65/87 and all twelve SLH-DSA SHA2/SHAKE parameter sets from the pinned 2.0.2 source; Rust verifies each TypeScript signature and signs/self-verifies each matching fixture.
 - [x] Verify Rust-generated ML-DSA-44/65/87 and all twelve SLH-DSA signatures with Noble in the reverse interoperability job.
 - [x] Add representative independent NIST ACVP FIPS 204/205 pure-mode positive vectors (ML-DSA-44 and SLH-DSA-SHA2-128s) in `tests/fips_acvp.rs`; keep these distinct from seeded cross-SDK interoperability fixtures.
 - [ ] Expand independent ACVP coverage across the other parameter sets, keyGen/sigGen cases, and negative-vector families.
@@ -195,7 +195,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [ ] Expand remaining SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption remains service-owned and is excluded from this stateless SDK.
 - [x] Add V1/V2 logical-map tests for normalized path lookup, immutable replacement/removal, duplicate normalized JSON-path rejection, algorithm-tagged hash lookup, content resolution, missing/tampered status, and V1 relocation-by-content outcomes.
 - [x] Test V2 root-hash tampering, pre-hash JSON normalization, SHA3-512 root commitments, and framed CBOR round trips with reserved-byte/trailing-data rejection.
-- [x] Verify V2 `find_by_hash` returns every candidate for duplicate-content relocation lookups; keep V2 `resolve` path-exact, matching the TypeScript 2.0.1 contract. TypeScript V2 does not define a separate `Relocated` status.
+- [x] Verify V2 `find_by_hash` returns every candidate for duplicate-content relocation lookups; keep V2 `resolve` path-exact, matching the TypeScript 2.0.2 contract. TypeScript V2 does not define a separate `Relocated` status.
 - [x] Add CLI JSON assertions for map creation/co-signing and MJKSMAP verification with both unexpected on-disk files and manifest entries whose files are missing.
 - [ ] Complete remaining reader/builder preconditions and map/batch continue-on-error cases; any new V2 `Relocated` status would be an additive API decision rather than a parity port.
 
@@ -204,12 +204,12 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [x] Add JSON-text inspection parity for V1/V2 signatures, including the `Json` encoding result, validation-disabled mode, malformed JSON, and non-object-root handling.
 - [ ] Complete remaining TypeScript builder, inspection, and utility preconditions/failure cases, including snapshot and streaming behavior where applicable.
 - [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection vectors.
-- [ ] Generate remaining fixtures from the pinned TypeScript 2.0.1 source and verify them in Rust; verify Rust-generated fixtures in TypeScript.
+- [ ] Generate remaining fixtures from the pinned TypeScript 2.0.2 source and verify them in Rust; verify Rust-generated fixtures in TypeScript.
 - [ ] Refresh [TEST_PARITY.md](TEST_PARITY.md) after each accepted slice so every status is backed by a specific test or an explicit language-specific exclusion.
 
 ## Validation status and merge gate
 
-**Latest fully green code/test validation:** Head `de73122e7108ae7fde33f5771dbf575ca2f8b652` passed all three required jobs in [CI run #739](https://github.com/Majikah/majik-signature-rs/actions/runs/48534080821): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output/symlink/output-race/interrupted-staging checks, TypeScript 2.0.1 → Rust V2 verification, and Rust → TypeScript 2.0.1 verification. This run validates the CLI import/parser additions, JSON byte limit, cross-generation parser tests, malformed-V2 no-downgrade assertion, handler mutation/MSIX tests, and the Windows filesystem additions. Revalidate after any subsequent PR change.
+**Latest fully green code/test validation:** Head `de73122e7108ae7fde33f5771dbf575ca2f8b652` passed all three required jobs in [CI run #739](https://github.com/Majikah/majik-signature-rs/actions/runs/48534080821): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo doc --workspace --no-deps`, Windows CLI nested-output/symlink/output-race/interrupted-staging checks, TypeScript 2.0.2 → Rust V2 verification, and Rust → TypeScript 2.0.2 verification. This run validates the CLI import/parser additions, JSON byte limit, cross-generation parser tests, malformed-V2 no-downgrade assertion, handler mutation/MSIX tests, and the Windows filesystem additions. Revalidate after any subsequent PR change.
 
 Required workflow commands:
 
@@ -218,8 +218,8 @@ Required workflow commands:
 - `cargo test --workspace --all-features`
 - `cargo doc --workspace --no-deps`
 - Windows CLI nested-output containment regression
-- TypeScript 2.0.1 → Rust V2 artifact/signature verification
-- Rust → TypeScript 2.0.1 V2 artifact/signature verification, including all supported ML-DSA/SLH-DSA and padded Falcon Round 3 vectors
+- TypeScript 2.0.2 → Rust V2 artifact/signature verification
+- Rust → TypeScript 2.0.2 V2 artifact/signature verification, including all supported ML-DSA/SLH-DSA and padded Falcon Round 3 vectors
 
 Before merge:
 

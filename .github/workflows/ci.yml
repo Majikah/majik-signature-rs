@@ -74,7 +74,7 @@ jobs:
       #   run: cargo check --manifest-path benchmark/core/Cargo.toml --release
 
   typescript-v2-interop:
-    name: TypeScript 2.0.1 CLI interoperability
+    name: TypeScript 2.0.2 CLI interoperability
     runs-on: ubuntu-latest
 
     env:
@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Pin the merged TypeScript 2.0.1 source with fixed-length padded Falcon Round 3
+      # Pin the merged TypeScript 2.0.2 source with fixed-length padded Falcon Round 3
       # compatibility from Majikah/majik-signature PR #19; do not float main.
       # The SDK package is packed locally and executed with npx.
       - uses: actions/checkout@v4

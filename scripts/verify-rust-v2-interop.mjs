@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verify Rust-generated V2 artifacts with the exact packed TypeScript 2.0.1 CLI
+ * Verify Rust-generated V2 artifacts with the exact packed TypeScript 2.0.2 CLI
  * created by scripts/generate-ts-v2-interop.mjs.
  *
  * Usage:
@@ -66,8 +66,8 @@ async function main() {
   const tsSdkDir = resolve(tsSdkDirInput);
   const sessionModulePath = join(tsSdkDir, "dist/protocol/v2/session.js");
   const tsPackage = JSON.parse(await readFile(join(tsSdkDir, "package.json"), "utf8"));
-  if (tsPackage.name !== "@majikah/majik-signature" || tsPackage.version !== "2.0.1") {
-    throw new Error("Reverse session verification requires the pinned TypeScript SDK 2.0.1 checkout.");
+  if (tsPackage.name !== "@majikah/majik-signature" || tsPackage.version !== "2.0.2") {
+    throw new Error("Reverse session verification requires the pinned TypeScript SDK 2.0.2 checkout.");
   }
 
   const metadata = JSON.parse(await readFile(join(interopDir, "metadata.json"), "utf8"));

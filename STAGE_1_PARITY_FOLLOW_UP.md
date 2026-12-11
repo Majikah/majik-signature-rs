@@ -3,7 +3,7 @@
 **Status snapshot:** 11 December 2026  
 **Baseline PR:** [#17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
 **Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft).  
-**Compatibility target:** TypeScript `Majikah/majik-signature` 2.0.1 at pinned commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; Rust crate 2.0.0.
+**Compatibility target:** TypeScript `Majikah/majik-signature` 2.0.2 at pinned commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; Rust crate 2.0.0.
 
 This tracker contains only acceptance work not completed by the merged #17 baseline and the current #18 changes. The checked coverage in [STAGE_1_PARITY.md](STAGE_1_PARITY.md) and the suite-by-suite evidence in [TEST_PARITY.md](TEST_PARITY.md) describe the delivered baseline. Do not move an item off this list until there is a specific public-API test, fixture, interoperability check, or a documented language-specific exclusion.
 
@@ -25,7 +25,7 @@ ACVP `keyGen` is outside this crate's API boundary: key generation is owned by M
 
 ## Completed in PR #18 and validated by CI run #796
 
-- [x] Port the pinned historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.1 PDF and `.mjksig` fixture bytes, verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The exact latest-head test run passed in [CI run #796](https://github.com/Majikah/majik-signature-rs/actions/runs/48701373487).
+- [x] Port the pinned historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.2 PDF and `.mjksig` fixture bytes, verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The exact latest-head test run passed in [CI run #796](https://github.com/Majikah/majik-signature-rs/actions/runs/48701373487).
 
 ## Added in current head; awaiting CI validation
 
@@ -43,7 +43,7 @@ Key-generation vectors are owned by Majik Key and are not an API implemented by 
 ## 2. Public API, serialization, inspection, and downgrade resistance
 
 - [ ] Finish TypeScript convenience overloads and static helpers only where a meaningful Rust equivalent exists; document language-specific exclusions rather than inventing JavaScript runtime behavior in Rust.
-- [ ] Complete remaining serialized/compact-record helpers, inspection results/limits, and public-facade behavior against the pinned TypeScript 2.0.1 API.
+- [ ] Complete remaining serialized/compact-record helpers, inspection results/limits, and public-facade behavior against the pinned TypeScript 2.0.2 API.
 - [x] Extend fail-closed/no-downgrade coverage across the root facade's typed/JSON/compact/stream entrypoints, V1/V2 record and envelope JSON/CBOR parsers, legacy JSON MJKSIG and current-CBOR MJKSIG containers, MJKSMAP schema/container headers, migration, and inspection.
 - [ ] Complete canonical hex, JSON, CBOR, malformed-field/container-combination, and cross-language hash/signature fixture vectors, including reverse verification of Rust-produced records in TypeScript.
 
@@ -73,7 +73,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 ## 6. MJKSMAP readers, builders, and batch behavior
 
 - [x] Cover buffered/reader builder parity, content/MIME/path mismatch, inconsistent signer content hashes, expected/max lengths, cancellation, source read errors, and short declared lengths in `tests/mjksmap_builder_v2.rs`. TypeScript `Blob` metadata is represented through Rust `Read` sources where applicable; JavaScript object snapshot behavior is not a separate Rust runtime contract.
-- [x] Cover map and map-co-sign folder/batch fail-fast versus continue-on-error, partial results, missing/unexpected files, and duplicate-content path ambiguity in `tests/cli.rs`. Preserve the TypeScript 2.0.1 path-exact V2 `resolve` contract; a new `Relocated` status would be an additive API change, not a parity fix.
+- [x] Cover map and map-co-sign folder/batch fail-fast versus continue-on-error, partial results, missing/unexpected files, and duplicate-content path ambiguity in `tests/cli.rs`. Preserve the TypeScript 2.0.2 path-exact V2 `resolve` contract; a new `Relocated` status would be an additive API change, not a parity fix.
 
 ## 7. Migration, inspection, utilities, and shared fixtures
 
@@ -92,7 +92,7 @@ cargo test --workspace --all-features
 cargo doc --workspace --no-deps
 ```
 
-Also run the relevant Windows filesystem tests and both directions of the pinned TypeScript 2.0.1 ↔ Rust CLI interoperability whenever a change touches CLI, serialization, or shared wire behavior. Re-run the full workflow before merging the follow-up.
+Also run the relevant Windows filesystem tests and both directions of the pinned TypeScript 2.0.2 ↔ Rust CLI interoperability whenever a change touches CLI, serialization, or shared wire behavior. Re-run the full workflow before merging the follow-up.
 
 ## Merge criteria
 

@@ -156,7 +156,7 @@ fn v2_map_hash_lookup_returns_all_duplicate_content_candidates() {
         vec!["docs/original.txt", "archive/copy.txt"]
     );
 
-    // TypeScript 2.0.1 V2 resolve remains path-exact. A caller resolving a
+    // TypeScript 2.0.2 V2 resolve remains path-exact. A caller resolving a
     // moved file uses find_by_hash to obtain every possible original-path
     // candidate; duplicates are not silently collapsed to one entry.
     let missing_path = map.resolve("recovered/renamed.txt", content).unwrap();
