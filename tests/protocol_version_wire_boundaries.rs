@@ -74,7 +74,6 @@ fn versioned_envelope_parsers_reject_opposite_generation_json_and_cbor() {
     assert!(V2Envelope::from_cbor(&v1_cbor).is_err(), "V2 CBOR parser must reject V1 wire data");
 }
 
-
 fn set_cbor_map_field(value: &mut Value, field: &str, replacement: Value) {
     let Value::Map(fields) = value else {
         panic!("CBOR value containing {field} must be a map");
