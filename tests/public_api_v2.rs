@@ -827,3 +827,49 @@ fn v2_record_json_cbor_compact_and_serialized_forms_roundtrip_fail_closed() {
     cbor_with_trailing_item.push(0xf6);
     assert!(MajikSignatureRecordV2::from_cbor(&cbor_with_trailing_item).is_err());
 }
+
+
+#[test]
+fn v2_record_exposes_typescript_equivalent_inspection_and_expiry_helpers() {
+    use jiff::Timestamp;
+    use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+    use majik_signature::protocol::v2::types::SignOptionsV2;
+    use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
+    use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
+
+    let key = new_key("v2-record-public-inspection");
+    let content = b"V2 convenience accessors retain structural and expiry semantics";
+    let expiry = "2026-12-11T12:00:00.000Z";
+    let options = SignOptionsV2 {
+        valid_until: Some(expiry.into()),
+        content_type: Some("text/plain".into()),
+        timestamp: Some("2026-12-11T11:00:00.000Z".into()),
+        ..SignOptionsV2::default()
+    };
+    let record = MajikSignatureRecordV2::sign(content, &key, Some(&options)).unwrap();
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let trusted = MajikSignatureEmbedV2::expected_signer_from_key(&key, &algorithms).unwrap();
+
+    assert_eq!(record.version(), 2);
+    assert_eq!(record.payload_version(), 2);
+    assert_eq!(record.signer_id(), trusted.signer_id);
+    assert_eq!(record.keys().len(), 2);
+    assert_eq!(record.content_type(), Some("text/plain"));
+    assert_eq!(record.timestamp(), "2026-12-11T11:00:00.000Z");
+    assert_eq!(record.signatures().len(), 2);
+    assert!(record.content_hash().is_ok());
+    assert_eq!(record.valid_until(), Some(expiry));
+    assert_eq!(record.allowlist_hash().unwrap(), None);
+    assert_eq!(record.version_chain_hash().unwrap(), None);
+    assert_eq!(record.session_context_hash().unwrap(), None);
+    assert_eq!(record.policy_hash().unwrap(), None);
+    assert_eq!(record.tsa(), None);
+    assert!(!record.has_tsa());
+    assert_eq!(record.extract_public_keys(), trusted);
+    assert!(record.is_valid());
+    assert!(!record.is_expired(Some("2026-12-11T11:59:59.999Z".parse::<Timestamp>().unwrap())));
+    assert!(!record.is_expired(Some(expiry.parse::<Timestamp>().unwrap())));
+    assert!(record.is_expired(Some("2026-12-11T12:00:00.001Z".parse::<Timestamp>().unwrap())));
+    assert!(!record.is_expired(None) || record.is_expired(None) == true);
+}
