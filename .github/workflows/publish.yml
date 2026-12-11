@@ -22,6 +22,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # Reuse the exact dependency resolution that passed the required CI job.
+      - name: Verify the release tag matches the package version
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE_VERSION="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(next(package["version"] for package in json.load(sys.stdin)["packages"] if package["name"] == "majik-signature"))')"
+          EXPECTED_TAG="v${PACKAGE_VERSION}"
+          if [[ "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ]]; then
+            echo "::error::Release tag ${GITHUB_REF_NAME} does not match package version ${PACKAGE_VERSION} (expected ${EXPECTED_TAG})."
+            exit 1
+          fi
+
       - name: Download the tested Cargo.lock
         uses: actions/download-artifact@v8
         with:
@@ -30,6 +41,9 @@ jobs:
 
       - name: Confirm the lockfile matches the manifest
         run: cargo metadata --locked --format-version 1 > /dev/null
+
+      - name: Validate the crate package
+        run: cargo publish --dry-run --locked
 
       - name: Publish
         env:
