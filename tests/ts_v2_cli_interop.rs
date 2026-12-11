@@ -158,7 +158,8 @@ fn rust_verifies_typescript_sha2_sha3_hash_json_and_cbor_fixtures() {
         assert!(from_json.equals(&expected), "TypeScript JSON {name} digest matches Rust");
 
         let hex = hex_vectors.get(name).unwrap_or_else(|| panic!("missing TypeScript {name} hex digest"));
-        let from_hex = MajikHash::from_hex(hex, algorithm).expect("Rust parses TypeScript canonical lowercase hex");
+        let from_hex =
+            MajikHash::from_hex(hex, algorithm).expect("Rust parses TypeScript canonical lowercase hex");
         assert!(from_hex.equals(&expected), "TypeScript hex {name} digest matches Rust");
         assert_eq!(from_hex.to_hex(), *hex, "{name} canonical hex is preserved");
 
@@ -355,8 +356,11 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     fs::write(output.join("rust-generated-hash-content.bin"), &hash_content).unwrap();
     fs::write(output.join("rust-generated-hashes.json"), serde_json::to_vec_pretty(&rust_hash_json).unwrap())
         .unwrap();
-    fs::write(output.join("rust-generated-hashes-hex.json"), serde_json::to_vec_pretty(&rust_hash_hex).unwrap())
-        .unwrap();
+    fs::write(
+        output.join("rust-generated-hashes-hex.json"),
+        serde_json::to_vec_pretty(&rust_hash_hex).unwrap(),
+    )
+    .unwrap();
 
     key.lock();
 
