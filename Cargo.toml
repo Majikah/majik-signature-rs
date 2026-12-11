@@ -42,12 +42,12 @@ tempfile = { version = "3", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 # Safe wrappers for O_NOFOLLOW / O_NONBLOCK when opening CLI inputs.
-rustix = { version = "1.1.5", features = ["fs"] }
+rustix = { version = "1.1.5", features = ["fs"], optional = true }
 
 [features]
 default = []
 # Command-line tool `mjksig` (cargo install majik-signature --features cli)
-cli = ["dep:clap", "dep:rpassword", "dep:tempfile"]
+cli = ["dep:clap", "dep:rpassword", "dep:tempfile", "dep:rustix"]
 
 [[bin]]
 name = "mjksig"
