@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add V2-native detached batch signing and verification to the Rust SDK, including buffered MJKSMAP and separate MJKSIG output modes, reader-based bounded-memory signing/verification, one-pass multi-algorithm digesting, trusted signer verification, relocation/tamper statuses, and public crate-root/V2 handler facades.
+- Expand V2 batch regression coverage for empty manifests/batches, normalized duplicate paths, malformed manifests and root commitments, cancellation, byte limits, mixed signer hash algorithms, and corrupted detached MJKSIG sidecars.
+
+
 ## 2.0.2 - 2026-12-11
 
 - Add explicit SignRoom `FileVersion` commitments and bind no-revision session signatures to the existing revision-chain hash without appending a new version.

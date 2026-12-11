@@ -157,13 +157,18 @@ pub use crate::protocol::v1::validator::MajikSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator as MajikSignatureValidatorV1;
 pub use crate::protocol::v2::validator::MajikSignatureValidator as MajikSignatureValidatorV2;
 pub use crate::protocol::v2::{
-    EnvelopeInputV2, ExpectedSignerV2, FileSignatureVerificationV2, FileVerificationV2,
-    MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2,
-    MajikSignatureRecordV2, MajikSignatureSessionV2, MajikSignatureV2, MajikSignatureV2JSON, MjksMapEntryV2,
-    MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input, MjksMapV2JSON, SessionFileSignResultV2,
+    BatchFileInputV2, BatchSignFailureV2, BatchSignModeV2, BatchSignOptionsV2, BatchSignResultV2,
+    BatchStreamingOptionsV2, BatchStreamingProgressV2, BatchStreamingVerifyOptionsV2, BatchVerifyInputV2,
+    BatchVerifyOptionsV2, BatchVerifySummaryV2, EnvelopeAlgorithmRuleV2, EnvelopeInputV2,
+    EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopePolicyV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
+    FileSignatureVerificationV2, FileVerificationV2, FileVerifyResultV2, FileVerifyStatusV2,
+    MajikSignatureBatchV2, MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2,
+    MajikSignatureMapV2, MajikSignatureRecordV2, MajikSignatureSessionV2, MajikSignatureV2,
+    MajikSignatureV2JSON, MjksMapEntryV2, MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input,
+    MjksMapV2JSON, PolicyIntegrityV2, SeparateSignatureV2, SessionFileSignResultV2,
     SessionVerificationResultV2, SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result,
-    SignOptionsV2, SignatureEntry, SignerKeyEntry, V2HashAlgorithm, VerificationKeySourceV2,
-    VerificationResultV2, VerifyFileV2Options,
+    SignOptionsV2, SignatureEntry, SignerKeyEntry, StreamingBatchFileInputV2, StreamingBatchVerifyInputV2,
+    V2HashAlgorithm, VerificationKeySourceV2, VerificationResultV2, VerifyFileV2Options,
 };
 
 // ── Streaming content hashing (compatibility namespace) ─────────────────────

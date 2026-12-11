@@ -292,6 +292,65 @@ Common operations include creating V1 or V2 manifest entries and manifests, crea
 
 The MJKSMAP manifest's integrity digest commits to its canonical manifest payload. Path normalization and collision checks are important to preserve portable lookup semantics. See [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) for wire-level rules.
 
+## V2 detached batch signing and verification
+
+The V2 batch orchestrator is available from the crate root through **MajikSignature** and from **protocol::v2::MajikSignatureV2**. It preserves the V1 workflow shape while writing V2 signature envelopes and schema-V2 MJKSMAP manifests.
+
+Buffered input uses **BatchFileInputV2** and returns **BatchSignResultV2**:
+
+```rust
+use majik_signature::{
+    BatchFileInputV2, BatchSignOptionsV2, BatchSignResultV2,
+    MajikSignature,
+};
+
+let files = vec![
+    BatchFileInputV2 {
+        path: "docs/report.txt".into(),
+        blob: b"Report contents".to_vec(),
+        mime_type: Some("text/plain".into()),
+    },
+];
+let signed = MajikSignature::sign_batch_detached(&files, &key, Some(&BatchSignOptionsV2::default()))?;
+let BatchSignResultV2::Map { map, map_blob, failures } = signed else {
+    unreachable!("default batch mode produces a map");
+};
+assert!(failures.is_empty());
+```
+
+Set `BatchSignOptionsV2.mode` to **Some(BatchSignModeV2::Separate)** to produce one MJKSIG sidecar per file. When `continue_on_error` is enabled, signing returns successful outputs plus per-file **BatchSignFailureV2** entries; otherwise the first signing error fails the operation.
+
+For bounded-memory operations, use **StreamingBatchFileInputV2** with a mutable **std::io::Read** source and **BatchStreamingOptionsV2**. Reader-based signing and verification consume canonical unsigned file bytes; unlike buffered signing, the reader API does not inspect or strip an embedded envelope.
+
+```rust
+use std::fs::File;
+use majik_signature::{
+    BatchSignOptionsV2, BatchSignResultV2, BatchStreamingOptionsV2,
+    StreamingBatchFileInputV2, MajikSignature,
+};
+
+let mut reader = File::open("video.mp4")?;
+let mut files = [StreamingBatchFileInputV2 {
+    path: "media/video.mp4".into(),
+    reader: &mut reader,
+    total_bytes: None,
+    mime_type: Some("video/mp4".into()),
+}];
+let mut streaming = BatchStreamingOptionsV2::default();
+let signed = MajikSignature::sign_batch_detached_stream(
+    &mut files, &key, Some(&BatchSignOptionsV2::default()), &mut streaming,
+)?;
+let BatchSignResultV2::Map { map, .. } = signed else {
+    unreachable!("default batch mode produces a map");
+};
+```
+
+Use **verify_files_from_mjksmap** or **verify_files_from_mjksmap_stream** to verify extracted files. Supply independently trusted **ExpectedSignerV2** values through **BatchVerifyOptionsV2.expected_signers** or **BatchStreamingVerifyOptionsV2.expected_signers**. Verification prefers direct path matches, reports direct-path content changes as **Tampered**, and falls back to algorithm-tagged content-hash lookup when a path has moved. `require_all_present` rejects inputs that match neither a manifest path nor a manifest content digest.
+
+Streaming verification hashes every digest algorithm required by the manifest in one reader pass, allowing one manifest to contain signers that selected different registered hash algorithms. **BatchStreamingOptionsV2** provides per-file byte limits, an atomic cancellation flag, and progress callbacks. Empty manifests return **NotInMap** without consuming reader inputs.
+
+The V2 batch result statuses are **Verified**, **Invalid**, **Tampered**, and **NotInMap**. Use **summarize_batch_verification** for aggregate counts. These methods are exposed by the root facade, the explicit V2 handler, and **MajikSignatureBatchV2**.
+
 ## V1 compatibility and migration
 
 Legacy fixed-profile V1 operations remain available through **protocol::v1**, **MajikSignatureV1**, and **MajikSignatureV1Record**.
