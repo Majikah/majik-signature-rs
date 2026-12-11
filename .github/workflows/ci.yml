@@ -48,6 +48,8 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       - run: cargo doc --locked --workspace --no-deps
+      - name: Validate the crate package
+        run: cargo publish --dry-run --locked
 
       - name: Upload the tested Cargo.lock for the publish job
         uses: actions/upload-artifact@v7
