@@ -758,7 +758,6 @@ fn malformed_logical_v2_cbor_container_never_falls_back_to_v1() {
     assert!(inspection.schema_version.is_none());
 }
 
-
 #[test]
 fn v2_record_json_cbor_compact_and_serialized_forms_roundtrip_fail_closed() {
     use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
