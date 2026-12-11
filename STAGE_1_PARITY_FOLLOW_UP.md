@@ -23,9 +23,9 @@ The Rust port is behavioral, not a literal translation of Vitest syntax. Keep se
 
 ACVP `keyGen` is outside this crate's API boundary: key generation is owned by Majik Key, not Majik Signature. Exact ACVP `sigGen` output vectors are also not a direct public-API parity target because the SDK signing API does not expose the deterministic seed/randomness input used by ACVP test-generation. Seeded TypeScript↔Rust signature interoperability remains covered separately.
 
-## Added in PR #18; awaiting validation
+## Completed in PR #18 and validated by CI run #796
 
-- [ ] Validate the pinned historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.1 PDF and .mjksig fixture bytes, verifies each V1 signer, migrates the envelope without resigning, checks that all original algorithm signatures are byte-identical and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. Keep this item open until the full workspace CI passes on the commit containing this test.
+- [x] Port the pinned historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.1 PDF and `.mjksig` fixture bytes, verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The exact latest-head test run passed in [CI run #796](https://github.com/Majikah/majik-signature-rs/actions/runs/48701373487).
 
 ## 1. Independent cryptographic vectors and algorithm wire compatibility
 
@@ -74,7 +74,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 ## 7. Migration, inspection, utilities, and shared fixtures
 
 - [ ] Complete remaining migration, inspection, and utility preconditions/failure behavior not represented by the current malformed/truncated/version-dispatch tests. Rust builders are covered separately; JavaScript Blob metadata and object snapshot behavior should be documented as API-shape differences where no Rust equivalent exists.
-- [ ] Complete the historical SignRoom detached PDF fixture port only after `tests/historical_signroom_migration.rs` passes in full CI; the source fixtures are pinned to TypeScript commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`.
+- [x] Historical SignRoom detached PDF and `.mjksig` verification/migration fixture port: complete in `tests/historical_signroom_migration.rs`; source fixtures are pinned to TypeScript commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6` and full CI passed on PR #18 head `6db3eaf534d466bab467f7bfa6f36d1edbc4c505`.
 - [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection fixtures generated from the pinned TypeScript source.
 - [ ] Verify TypeScript-generated fixtures in Rust and Rust-generated fixtures in TypeScript. Keep independent standards vectors separate from deterministic-seed cross-SDK fixtures.
 - [x] Refresh [TEST_PARITY.md](TEST_PARITY.md) for the accepted ACVP, V2 policy, and existing builder/TSA/CLI coverage slices so status claims stay tied to concrete tests or explicit exclusions.
