@@ -1,10 +1,10 @@
 # Security Policy
 
-This policy describes the security properties and limitations of the `majik-signature` Rust crate 2.0.0 as implemented in this repository. It covers integrity/signature verification, envelope and manifest parsing, and the boundaries between this library and the application that uses it.
+This policy describes the security properties and limitations of the `majik-signature` Rust crate 2.0.2 as implemented in this repository. It covers integrity/signature verification, envelope and manifest parsing, and the boundaries between this library and the application that uses it.
 
 ## Supported versions
 
-The `Cargo.toml` source manifest declares version **2.0.0** and requires Rust **1.88 or newer**. Only the latest published crate release is intended to receive security fixes; older releases should be upgraded. A repository source version does not, by itself, establish whether that version has been published to the package registry.
+The `Cargo.toml` source manifest declares version **2.0.2** and requires Rust **1.88 or newer**. Only the latest published crate release is intended to receive security fixes; older releases should be upgraded. A repository source version does not, by itself, establish whether that version has been published to the package registry.
 
 There is no long-term support branch or contractual patch window. Security maintenance and response are best-effort.
 
