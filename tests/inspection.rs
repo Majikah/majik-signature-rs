@@ -151,8 +151,8 @@ fn inspects_v1_and_v2_binary_containers_without_confusing_container_and_schema_v
         assert_eq!(header_only.validation, MajikArtifactValidation::NotRequested);
         assert!(header_only.supported);
     }
-    assert_eq!(inspect_majik_artifact(&v1_mjksig, true).schema_version, Some(1));
-    assert_eq!(inspect_majik_artifact(&v2_mjksig, true).schema_version, Some(2));
+    assert_eq!(inspect_majik_artifact(&v1_mjksig, true).schema_version, Some(1.0));
+    assert_eq!(inspect_majik_artifact(&v2_mjksig, true).schema_version, Some(2.0));
     assert_eq!(inspect_majik_artifact(&v1_mjksig, true).validation, MajikArtifactValidation::Valid);
     assert_eq!(inspect_majik_artifact(&v2_mjksig, true).validation, MajikArtifactValidation::Valid);
 
@@ -164,8 +164,8 @@ fn inspects_v1_and_v2_binary_containers_without_confusing_container_and_schema_v
         assert_eq!(header_only.validation, MajikArtifactValidation::NotRequested);
         assert!(header_only.supported);
     }
-    assert_eq!(inspect_majik_artifact(&v1_mjksmap, true).schema_version, Some(1));
-    assert_eq!(inspect_majik_artifact(&v2_mjksmap, true).schema_version, Some(2));
+    assert_eq!(inspect_majik_artifact(&v1_mjksmap, true).schema_version, Some(1.0));
+    assert_eq!(inspect_majik_artifact(&v2_mjksmap, true).schema_version, Some(2.0));
     assert_eq!(inspect_majik_artifact(&v1_mjksmap, true).validation, MajikArtifactValidation::Valid);
     assert_eq!(inspect_majik_artifact(&v2_mjksmap, true).validation, MajikArtifactValidation::Valid);
 }
@@ -182,7 +182,7 @@ fn inspects_json_text_with_json_encoding_and_structural_validation() {
 
     let v1_header = inspect_majik_artifact_json_str(&v1_text, false);
     assert_eq!(v1_header.kind, MajikArtifactKind::Signature);
-    assert_eq!(v1_header.schema_version, Some(1));
+    assert_eq!(v1_header.schema_version, Some(1.0));
     assert_eq!(v1_header.encoding, MajikArtifactEncoding::Json);
     assert_eq!(v1_header.validation, MajikArtifactValidation::NotRequested);
     assert!(v1_header.supported);
@@ -193,7 +193,7 @@ fn inspects_json_text_with_json_encoding_and_structural_validation() {
 
     let v2_validated = inspect_majik_artifact_json_str(&v2_text, true);
     assert_eq!(v2_validated.kind, MajikArtifactKind::Signature);
-    assert_eq!(v2_validated.schema_version, Some(2));
+    assert_eq!(v2_validated.schema_version, Some(2.0));
     assert_eq!(v2_validated.validation, MajikArtifactValidation::Valid);
     assert_eq!(v2_validated.encoding, MajikArtifactEncoding::Json);
 
