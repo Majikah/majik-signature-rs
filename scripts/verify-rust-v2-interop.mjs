@@ -188,7 +188,7 @@ async function main() {
       throw new Error(`TypeScript rejected the Rust-generated ${encoding} record structurally.`);
     }
     const verification = await MajikSignatureRecordV2.verify(
-      rustRecordContent,
+      rustEnvelopeContent,
       record,
       trustedRecordSigner,
     );
@@ -200,6 +200,9 @@ async function main() {
     rustRecordResults.push({ encoding, valid: true, algorithms: record.algorithms });
   }
 
+  const rustEnvelopeContent = new Uint8Array(
+    await readFile(join(rustOutputDir, "rust-generated.txt")),
+  );
   const rustEnvelopeJson = JSON.parse(
     await readFile(join(rustOutputDir, "rust-generated-envelope.json"), "utf8"),
   );
