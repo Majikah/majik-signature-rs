@@ -109,9 +109,10 @@ jobs:
       - name: Reject folder output nested inside the input tree
         run: cargo test --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
 
+  # Run on master pushes and on PR #18 to close its published-package fixture gate.
   typescript-v2-interop:
     name: TypeScript 2.0.2 CLI interoperability
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.number == 18) }}
     runs-on: ubuntu-latest
 
     env:
@@ -130,7 +131,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Generate TypeScript V2 artifacts with the Majik Key and Majik Signature CLIs
+      - name: Generate TypeScript 2.0.2 artifacts with the Majik Key and Majik Signature CLIs
         run: |
           mkdir -p "$RUST_TS_INTEROP_OUTPUT_DIR"
           node scripts/generate-ts-v2-interop.mjs \
