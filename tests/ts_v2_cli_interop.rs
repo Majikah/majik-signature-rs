@@ -380,7 +380,7 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
 
     fs::create_dir_all(&output).unwrap();
     let mut key = load_typescript_key(&directory);
-    let content = b"Rust 2.0.0 produced this detached V2 artifact for the TypeScript CLI.\n";
+    let content = b"Rust 2.0.2 produced this detached V2 artifact for the TypeScript CLI.\n";
     let signed = MajikSignatureEmbedV2::sign_file_detached(content, &key, Some(&rust_sign_options()))
         .expect("Rust must sign using the TypeScript-generated Majik Key");
     let envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope.clone())
