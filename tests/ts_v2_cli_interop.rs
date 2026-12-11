@@ -227,6 +227,32 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     let content = b"Rust 2.0.0 produced this detached V2 artifact for the TypeScript CLI.\n";
     let signed = MajikSignatureEmbedV2::sign_file_detached(content, &key, Some(&rust_sign_options()))
         .expect("Rust must sign using the TypeScript-generated Majik Key");
+    let envelope = MajikSignatureEnvelopeV2::from_json(signed.envelope.clone())
+        .expect("Rust must rehydrate the generated envelope for standalone serialization fixtures");
+
+    let record_content = b"Rust-generated standalone V2 record encoding fixture.";
+    let record = MajikSignatureRecordV2::sign(record_content, &key, None)
+        .expect("Rust must create a standalone V2 record for TypeScript verification");
+    let record_json = record.to_json();
+    let record_cbor = record.to_cbor().expect("Rust must encode a V2 record as CBOR");
+    let record_compact = record.to_compact();
+    let record_serialized = record.serialize().expect("Rust must serialize a V2 record");
+
+    let envelope_cbor = envelope.to_cbor().expect("Rust must encode a V2 envelope as CBOR");
+    let envelope_serialized = envelope.serialize().expect("Rust must serialize a V2 envelope");
+    let envelope_json = envelope.to_json();
+
+    fs::write(output.join("rust-generated-record-content.txt"), record_content).unwrap();
+    fs::write(output.join("rust-generated-record.json"), serde_json::to_vec_pretty(&record_json).unwrap()).unwrap();
+    fs::write(output.join("rust-generated-record.cbor"), record_cbor).unwrap();
+    fs::write(output.join("rust-generated-record-compact.json"), serde_json::to_vec_pretty(&record_compact).unwrap())
+        .unwrap();
+    fs::write(output.join("rust-generated-record-serialized.txt"), record_serialized).unwrap();
+    fs::write(output.join("rust-generated-envelope.json"), serde_json::to_vec_pretty(&envelope_json).unwrap())
+        .unwrap();
+    fs::write(output.join("rust-generated-envelope.cbor"), envelope_cbor).unwrap();
+    fs::write(output.join("rust-generated-envelope-serialized.txt"), envelope_serialized).unwrap();
+
     key.lock();
 
     fs::write(output.join("rust-generated.txt"), content).unwrap();
