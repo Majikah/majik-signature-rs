@@ -182,6 +182,7 @@ fn migration_rejects_malformed_truncated_and_unsupported_containers() {
     let unsupported_map = legacy_container(&MJKSMAP_MAGIC, 99, b"{}");
     assert!(migrate_mjksmap_v1_to_v2(&unsupported_map).is_err());
 
+    assert!(migrate_mjksig_v1_to_v2(&[1, 2, 3]).is_err(), "non-MJKSIG input must be rejected");
     let malformed_signature_json = legacy_container(&MJKSIG_MAGIC, MJKSIG_JSON_VERSION, b"{not-json");
     assert!(migrate_mjksig_v1_to_v2(&malformed_signature_json).is_err());
     let malformed_map_json = legacy_container(&MJKSMAP_MAGIC, MJKSMAP_JSON_VERSION, b"{not-json");
