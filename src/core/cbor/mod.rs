@@ -7,8 +7,11 @@
 
 #[path = "cbor.rs"]
 mod cbor_impl;
+/// V1-compatible conversion between logical JSON models and CBOR values.
 pub mod cbor_wire;
+/// Generic typed CBOR encoding and decoding helpers.
 pub mod codec;
+/// Owned Rust structs representing the shared CBOR wire models.
 pub mod types;
 
 pub use cbor_impl::{decode_cbor, encode_cbor, CborError};
