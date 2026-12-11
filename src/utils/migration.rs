@@ -115,23 +115,18 @@ pub fn migrate_to_latest(input: MigrationInput<'_>) -> R<MigratedMajikArtifact> 
             .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
         MigrationInput::MjksmapV2(value) => MajikSignatureMapV2::from_json(value)
             .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
-        MigrationInput::SignatureV1Instance(value) => {
-            migrate_signature_v1_to_v2(&value.to_json()).map(|value| MigratedMajikArtifact::Signature { value })
-        }
+        MigrationInput::SignatureV1Instance(value) => migrate_signature_v1_to_v2(&value.to_json())
+            .map(|value| MigratedMajikArtifact::Signature { value }),
         MigrationInput::SignatureV2Instance(value) => {
             normalize_signature_v2(value.to_json()).map(|value| MigratedMajikArtifact::Signature { value })
         }
         MigrationInput::EnvelopeV1Instance(value) => {
             migrate_envelope_v1_to_v2(&value.to_json()).map(|value| MigratedMajikArtifact::Envelope { value })
         }
-        MigrationInput::EnvelopeV2Instance(value) => {
-            MajikSignatureEnvelopeV2::from_json(value.to_json())
-                .map(|value| MigratedMajikArtifact::Envelope { value })
-        }
-        MigrationInput::MjksmapV1Instance(value) => {
-            migrate_mjksmap_json_v1_to_v2(&value.to_json())
-                .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None })
-        }
+        MigrationInput::EnvelopeV2Instance(value) => MajikSignatureEnvelopeV2::from_json(value.to_json())
+            .map(|value| MigratedMajikArtifact::Envelope { value }),
+        MigrationInput::MjksmapV1Instance(value) => migrate_mjksmap_json_v1_to_v2(&value.to_json())
+            .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
         MigrationInput::MjksmapV2Instance(value) => {
             let json = value.to_json();
             MajikSignatureMapV2::from_json(MjksMapV2Input {
