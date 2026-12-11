@@ -696,7 +696,11 @@ fn issuer_policy_rejects_invalid_profiles_for_each_allowlist_signer_rule_pair() 
     // allowlist × allowlist: a known signer cannot add an algorithm outside policy.
     assert_v2_policy_append_rejected(
         &issuer,
-        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), full_trust] },
+        EnvelopeSignerRuleV2::Allowlist {
+            // The issuer selects only ML-DSA-87 under this policy, so its
+            // allowlisted public-key profile must match that selected set.
+            allowed_signers: vec![trusted(&issuer, &subset), full_trust],
+        },
         EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: subset },
         &allowlisted_full,
         &issuer_algorithms,
