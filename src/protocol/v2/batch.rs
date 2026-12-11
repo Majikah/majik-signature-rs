@@ -911,11 +911,13 @@ fn hash_reader_algorithms(
                 Some("max_bytes"),
             ));
         }
-        if total_bytes.is_some_and(|expected| next > expected) {
-            return Err(MajikSignatureError::validation(
-                format!("Stream length mismatch: expected {expected} bytes, read at least {next}"),
-                Some("total_bytes"),
-            ));
+        if let Some(expected) = total_bytes {
+            if next > expected {
+                return Err(MajikSignatureError::validation(
+                    format!("Stream length mismatch: expected {expected} bytes, read at least {next}"),
+                    Some("total_bytes"),
+                ));
+            }
         }
         for writer in writers.values_mut() {
             writer.update(&buffer[..count as usize])?;
