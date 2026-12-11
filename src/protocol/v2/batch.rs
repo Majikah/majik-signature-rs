@@ -543,7 +543,11 @@ impl MajikSignatureBatchV2 {
                     hash_algorithm,
                     &mut hash_options,
                 )?;
-                let content_type = options.content_type.as_deref().or(file.mime_type.as_deref());
+                let content_type = options
+                    .content_type
+                    .as_deref()
+                    .or(file.mime_type.as_deref())
+                    .or(options.mime_type.as_deref());
                 let (envelope, signature) =
                     sign_digest_into_envelope(hashed.hash, key, options, content_type)?;
                 match mode {
@@ -739,7 +743,7 @@ impl MajikSignatureBatchV2 {
                 expected_signers: options.expected_signers.clone(),
                 allow_embedded_signers: options.allow_embedded_signers,
                 expected_signer_id: options.expected_signer_id.clone(),
-                now: options.now.clone(),
+                now: options.now,
                 require_all_present: options.require_all_present,
                 mime_type: None,
                 force_fallback: true,
