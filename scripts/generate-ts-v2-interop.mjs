@@ -518,6 +518,12 @@ async function main() {
       MajikHash.digest(hashContent, algorithm).toJSON(),
     ]),
   );
+  const typescriptHashHex = Object.fromEntries(
+    hashCases.map(([name, algorithm]) => [
+      name,
+      MajikHash.digest(hashContent, algorithm).toHex(),
+    ]),
+  );
   const typescriptHashCbor = hashCases.map(([name, algorithm]) => [
     name,
     encodeCBOR(MajikHash.digest(hashContent, algorithm).toCBOR()),
@@ -633,6 +639,7 @@ async function main() {
     writeFile(join(outputDir, "typescript-signature-serialized.txt"), signatureSerialized, "utf8"),
     writeFile(join(outputDir, "typescript-hash-content.bin"), hashContent),
     writeFile(join(outputDir, "typescript-hashes.json"), JSON.stringify(typescriptHashJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-hashes-hex.json"), JSON.stringify(typescriptHashHex, null, 2) + "\n"),
     ...typescriptHashCbor.map(([name, bytes]) =>
       writeFile(join(outputDir, `typescript-hash-${name}.cbor`), bytes),
     ),
@@ -702,6 +709,7 @@ async function main() {
       "typescript-signature-serialized.txt",
       "typescript-hash-content.bin",
       "typescript-hashes.json",
+      "typescript-hashes-hex.json",
       "typescript-hash-sha-256.cbor",
       "typescript-hash-sha-384.cbor",
       "typescript-hash-sha-512.cbor",
