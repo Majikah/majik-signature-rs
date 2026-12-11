@@ -734,7 +734,7 @@ fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
     assert_eq!(open.allowlist(), None);
     assert_eq!(open.allowlist_signer_id(), None);
     assert_eq!(open.allowed_signing_algorithms(), all_algorithms);
-    assert_eq!(open.algorithms(), &[]);
+    assert!(open.algorithms().is_empty());
     assert!(open.seal().is_none());
     assert!(open.chain_anchors().is_empty());
     assert!(open.file_versions().is_empty());
