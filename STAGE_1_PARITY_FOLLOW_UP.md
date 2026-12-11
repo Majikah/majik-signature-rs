@@ -2,8 +2,10 @@
 
 **Status snapshot:** 11 December 2026  
 **Baseline PR:** [#17 — Stage 1 parity foundation and hardening](https://github.com/Majikah/majik-signature-rs/pull/17), merged as `08616d9ecc2540e058f9a092cc846fa9f260e1b8`.  
-**Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft).  
+**Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft), current head `4579028b99e830e45981171b89acabae8ca24ada`.  
 **Compatibility target:** published npm package `@majikah/majik-signature@2.0.2` (tag `v2.0.2`, release commit `f954bfbb1c3861b16fa78d3e15bccf70d005ccbf`); Rust crate 2.0.0. CI installs and packs that exact npm version rather than checking out a floating source branch.
+
+**Latest branch validation:** current head `4579028b99e830e45981171b89acabae8ca24ada` passed all three jobs in [CI run #805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848): workspace formatting/Clippy/tests/docs, Windows CLI path-containment regressions, and bidirectional CLI interoperability with the published TypeScript 2.0.2 package. The implementation/test tranche also passed [CI run #804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230) on code/test head `8583bd24cb21bf883497405e85d01c40092e1985`.
 
 This tracker contains only acceptance work not completed by the merged #17 baseline and the current #18 changes. The checked coverage in [STAGE_1_PARITY.md](STAGE_1_PARITY.md) and the suite-by-suite evidence in [TEST_PARITY.md](TEST_PARITY.md) describe the delivered baseline. Do not move an item off this list until there is a specific public-API test, fixture, interoperability check, or a documented language-specific exclusion.
 
@@ -23,11 +25,13 @@ The Rust port is behavioral, not a literal translation of Vitest syntax. Keep se
 
 ACVP `keyGen` is outside this crate's API boundary: key generation is owned by Majik Key, not Majik Signature. Exact ACVP `sigGen` output vectors are also not a direct public-API parity target because the SDK signing API does not expose the deterministic seed/randomness input used by ACVP test-generation. Seeded TypeScript↔Rust signature interoperability remains covered separately.
 
-## Completed in PR #18 and validated by CI run #804
+## Completed in PR #18 and validated by CI runs #804 and #805
 
 - [x] Port the historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.1 baseline PDF and `.mjksig` fixtures (unchanged in the 2.0.2 package release), verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The test passed in [CI run #804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230).
 
 - [x] Reject unsupported V1 and V2 logical envelope schema versions and unsupported V2 policy versions in both JSON and raw CBOR; covered by `logical_envelope_and_policy_versions_reject_unsupported_json_and_cbor` in `tests/protocol_version_wire_boundaries.rs`. The policy issuer fixture uses a canonical Majik Key fingerprint. Passed full PR #18 CI run [#804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230).
+
+- [x] Re-run the complete PR workflow on the documentation-updated branch head; run [#805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848) passed all three jobs on `4579028b99e830e45981171b89acabae8ca24ada`, including the Rust workspace checks, Windows filesystem regressions, and published TypeScript 2.0.2 ↔ Rust CLI interoperability.
 
 ## 1. Independent cryptographic vectors and algorithm wire compatibility
 
@@ -76,7 +80,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 ## 7. Migration, inspection, utilities, and shared fixtures
 
 - [ ] Complete remaining migration, inspection, and utility preconditions/failure behavior not represented by the current malformed/truncated/version-dispatch tests. Rust builders are covered separately; JavaScript Blob metadata and object snapshot behavior should be documented as API-shape differences where no Rust equivalent exists.
-- [x] Historical SignRoom detached PDF and `.mjksig` verification/migration fixture port: complete in `tests/historical_signroom_migration.rs`; source fixtures are byte-identical between the original TypeScript 2.0.1 baseline and the 2.0.2 release; the release commit changes only package metadata and full CI passed on PR #18 head `6db3eaf534d466bab467f7bfa6f36d1edbc4c505`.
+- [x] Historical SignRoom detached PDF and `.mjksig` verification/migration fixture port: complete in `tests/historical_signroom_migration.rs`; source fixtures are byte-identical between the original TypeScript 2.0.1 baseline and the 2.0.2 release; the release commit changes only package metadata and the implementation/test tranche passed full CI run [#804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230) on head `8583bd24cb21bf883497405e85d01c40092e1985`; the current branch head subsequently passed all three jobs in run [#805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848).
 - [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection fixtures generated from the pinned TypeScript source.
 - [ ] Verify TypeScript-generated fixtures in Rust and Rust-generated fixtures in TypeScript. Keep independent standards vectors separate from deterministic-seed cross-SDK fixtures.
 - [x] Refresh [TEST_PARITY.md](TEST_PARITY.md) for the accepted ACVP, V2 policy, and existing builder/TSA/CLI coverage slices so status claims stay tied to concrete tests or explicit exclusions.
