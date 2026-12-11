@@ -147,8 +147,7 @@ fn rust_verifies_typescript_v1_signature_json_cbor_and_serialized_fixtures() {
 
     let cbor = fs::read(directory.join("typescript-v1-signature.cbor")).unwrap();
     let from_cbor = MajikSignatureV1::from_cbor(&cbor).expect("Rust parses TypeScript V1 signature CBOR");
-    let serialized =
-        fs::read_to_string(directory.join("typescript-v1-signature-serialized.txt")).unwrap();
+    let serialized = fs::read_to_string(directory.join("typescript-v1-signature-serialized.txt")).unwrap();
     let from_serialized =
         MajikSignatureV1::deserialize(&serialized).expect("Rust parses TypeScript V1 Base64 serialization");
 
@@ -161,11 +160,9 @@ fn rust_verifies_typescript_v1_signature_json_cbor_and_serialized_fixtures() {
         MajikSignatureV1::public_keys_from_majik_key(&key).expect("extract TypeScript V1 public keys");
     key.lock();
 
-    for (encoding, signature) in [
-        ("JSON", &from_json),
-        ("CBOR", &from_cbor),
-        ("serialized Base64", &from_serialized),
-    ] {
+    for (encoding, signature) in
+        [("JSON", &from_json), ("CBOR", &from_cbor), ("serialized Base64", &from_serialized)]
+    {
         let verification = MajikSignatureV1::verify(&content, signature, &public_keys, None)
             .unwrap_or_else(|error| panic!("Rust failed to verify TypeScript V1 {encoding}: {error}"));
         assert!(verification.valid, "TypeScript V1 {encoding}: {:?}", verification.reason);
