@@ -152,9 +152,16 @@ Rustdoc comments are included throughout the public API. Browse the generated [d
 <img width="3840" height="2160" alt="MajikSignature_Store_Promo_v3Artboard-10" src="https://github.com/user-attachments/assets/b52e1732-d5a5-41ce-bcc7-a74555899b90" />
 </a>
 
-- [Majik Signature TypeScript SDK](https://github.com/Majikah/majik-signature) — the companion TypeScript SDK. The Rust SDK is designed to maintain parity with it in protocol behavior and core signing and verification capabilities, while providing an idiomatic Rust API.
-- [Majik Key](https://crates.io/crates/majik-key) — key creation and management used by this SDK.
-- [Majikah Solutions](https://majikah.solutions) — the wider Majikah ecosystem.
+### [Majik Signature TypeScript SDK](https://github.com/Majikah/majik-signature)
+
+![npm](https://img.shields.io/npm/v/@majikah/majik-signature) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-signature) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-signature/2.0.1)](https://badge.socket.dev/npm/package/@majikah/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+
+The companion TypeScript SDK. The Rust SDK is designed to maintain parity with it in protocol behavior and core signing and verification capabilities, while providing an idiomatic Rust API.
+
+
+### [Majik Key](https://crates.io/crates/majik-key)
+Key creation and management used by this SDK.
+
 
 ## Contributing
 
