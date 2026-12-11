@@ -270,3 +270,34 @@ fn signing_rejects_invalid_valid_until() {
     );
     assert!(result.is_err());
 }
+
+
+#[test]
+fn v1_typed_hash_accessors_preserve_legacy_base64_sha256_fields() {
+    let key = new_key("ts-core-typed-hashes");
+    let content = b"typed V1 hash accessors decode legacy Base64 SHA-256 values";
+    let allowlist_digest = MajikHash::digest(b"canonical signer allowlist", HashAlgorithmId::Sha256);
+    let version_chain_digest = MajikHash::digest(b"revision chain prefix", HashAlgorithmId::Sha256);
+    let session_context_digest = MajikHash::digest(b"SignRoom session context", HashAlgorithmId::Sha256);
+    let options = SignOptions {
+        allowlist_hash: Some(allowlist_digest.to_base64()),
+        version_chain_hash: Some(version_chain_digest.to_base64()),
+        session_context_hash: Some(session_context_digest.to_base64()),
+        ..SignOptions::default()
+    };
+    let signature = MajikSignature::sign(content, &key, Some(&options)).unwrap();
+
+    let content_digest = signature.content_hash_value().unwrap();
+    assert_eq!(content_digest.alg(), HashAlgorithmId::Sha256);
+    assert!(content_digest.equals(&MajikHash::digest(content, HashAlgorithmId::Sha256)));
+    assert_eq!(content_digest.to_base64(), signature.content_hash());
+
+    assert_eq!(signature.allowlist_hash_value().unwrap(), Some(allowlist_digest));
+    assert_eq!(signature.version_chain_hash_value().unwrap(), Some(version_chain_digest));
+    assert_eq!(signature.session_context_hash_value().unwrap(), Some(session_context_digest));
+
+    let default_signature = MajikSignature::sign(content, &key, None).unwrap();
+    assert!(default_signature.allowlist_hash_value().unwrap().is_none());
+    assert!(default_signature.version_chain_hash_value().unwrap().is_none());
+    assert!(default_signature.session_context_hash_value().unwrap().is_none());
+}
