@@ -3,12 +3,13 @@
 mod common;
 
 use common::new_key;
+use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as V1Envelope;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{
     EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, SignOptionsV2,
 };
-use majik_signature::HashAlgorithmId;
+use majik_signature::{HashAlgorithmId, DEFAULT_SIGNATURE_ALGORITHMS};
 
 fn algorithms() -> Vec<String> {
     vec!["classic:ed25519".into(), "pq:ml-dsa-87".into()]
@@ -775,4 +776,21 @@ fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
     assert!(sealed.seal().is_some());
     assert!(sealed.verify_seal().valid);
     assert_eq!(sealed.get_seal_info(), Some(sealed.verify_seal()));
+}
+
+
+#[test]
+fn v1_envelope_exposes_default_algorithm_profile_and_typed_seal_hash() {
+    let envelope = V1Envelope::empty();
+    assert_eq!(envelope.version(), 1);
+    assert_eq!(envelope.allowed_signing_algorithms(), &DEFAULT_SIGNATURE_ALGORITHMS);
+    assert!(envelope.seal_hash_value().unwrap().is_none());
+
+    let sealed = envelope
+        .with_seal("v1-seal-inspection-issuer", Some("2026-12-11T12:00:00.000Z"))
+        .unwrap();
+    let seal_hash = sealed.seal_hash_value().unwrap().expect("sealed V1 envelope has a typed hash");
+    assert_eq!(seal_hash.alg(), HashAlgorithmId::Sha3_512);
+    assert_eq!(seal_hash.to_hex(), sealed.seal_hash().unwrap());
+    assert!(sealed.verify_seal().valid);
 }
