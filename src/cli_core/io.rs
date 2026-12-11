@@ -399,6 +399,17 @@ mod hardening_tests {
     }
 
     #[test]
+    fn json_key_reader_enforces_the_smaller_metadata_input_budget() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("oversized-key.json");
+        let file = File::create(&path).unwrap();
+        file.set_len(MAX_CLI_JSON_BYTES + 1).unwrap();
+
+        let error = read_json_bytes(&path).unwrap_err();
+        assert!(error.to_string().contains("exceeds the configured limit"));
+    }
+
+    #[test]
     fn staged_output_obeys_overwrite_policy() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("artifact.mjksig");
