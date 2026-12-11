@@ -832,9 +832,9 @@ fn v2_record_json_cbor_compact_and_serialized_forms_roundtrip_fail_closed() {
 #[test]
 fn v2_record_exposes_typescript_equivalent_inspection_and_expiry_helpers() {
     use jiff::Timestamp;
+    use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
     use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
     use majik_signature::protocol::v2::types::SignOptionsV2;
-    use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
     use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
 
     let key = new_key("v2-record-public-inspection");
