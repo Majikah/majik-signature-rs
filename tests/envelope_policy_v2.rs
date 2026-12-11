@@ -721,3 +721,64 @@ fn issuer_policy_rejects_invalid_profiles_for_each_allowlist_signer_rule_pair() 
         "v2-allowlist-open-outsider",
     );
 }
+
+
+#[test]
+fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
+    use majik_signature::core::signature::SignatureHandlerRegistry;
+
+    let open = MajikSignatureEnvelopeV2::empty();
+    let all_algorithms = SignatureHandlerRegistry::list()
+        .iter()
+        .map(|algorithm| algorithm.id.to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(open.version(), 2);
+    assert_eq!(open.policy(), None);
+    assert_eq!(open.allowlist(), None);
+    assert_eq!(open.allowlist_signer_id(), None);
+    assert_eq!(open.allowed_signing_algorithms(), all_algorithms);
+    assert_eq!(open.algorithms(), &[]);
+    assert!(open.seal().is_none());
+    assert!(open.chain_anchors().is_empty());
+    assert!(open.file_versions().is_empty());
+    assert!(open.computed_allowlist_hash().unwrap().is_none());
+    assert!(open.get_seal_info().is_none());
+
+    let issuer = new_key("v2-envelope-inspection-issuer");
+    let participant = new_key("v2-envelope-inspection-participant");
+    let issuer_trust = trusted(&issuer, &algorithms());
+    let participant_trust = trusted(&participant, &algorithms());
+    let policy_algorithms = vec!["classic:ed25519".to_string()];
+    let issuer_id = issuer_trust.signer_id.clone();
+    let policy = EnvelopePolicyOptionsV2 {
+        signers: EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), participant_trust],
+        },
+        algorithms: EnvelopeAlgorithmRuleV2::Allowlist {
+            allowed_algorithms: policy_algorithms.clone(),
+        },
+    };
+    let configured = open.with_policy(policy, &issuer_id).unwrap();
+
+    assert_eq!(configured.policy().unwrap().issuer_signer_id, issuer_id);
+    assert_eq!(configured.allowlist().unwrap().len(), 2);
+    assert_eq!(configured.allowlist_signer_id(), Some(issuer_id.as_str()));
+    assert_eq!(configured.allowed_signing_algorithms(), policy_algorithms);
+    assert!(configured.computed_allowlist_hash().unwrap().is_some());
+    assert_eq!(configured.seal(), None);
+    assert!(configured.get_seal_info().is_none());
+
+    let issuer_record = create_issuer_record(b"envelope inspection metadata", &issuer, &configured);
+    let signed = configured.with_signature(&issuer_record).unwrap();
+    assert_eq!(signed.signatures().len(), 1);
+    assert_eq!(signed.algorithms(), &["classic:ed25519".to_string()]);
+    assert_eq!(signed.allowed_signing_algorithms(), vec!["classic:ed25519"]);
+
+    let sealed = signed
+        .with_seal(&issuer_id, "2026-12-11T12:00:00.000Z", Some(HashAlgorithmId::Sha3_512))
+        .unwrap();
+    assert!(sealed.is_sealed());
+    assert!(sealed.seal().is_some());
+    assert!(sealed.verify_seal().valid);
+    assert_eq!(sealed.get_seal_info(), Some(sealed.verify_seal()));
+}
