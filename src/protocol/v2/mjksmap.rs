@@ -188,6 +188,16 @@ impl MajikSignatureMapV2 {
         self.json.clone()
     }
 
+    /// Return the logical MJKSMAP schema version.
+    pub fn version(&self) -> u8 {
+        self.json.version
+    }
+
+    /// Return the manifest creation timestamp.
+    pub fn created_at(&self) -> &str {
+        &self.json.created_at
+    }
+
     /// Return the ordered entry list.
     pub fn entries(&self) -> &[MjksMapEntryV2] {
         &self.json.entries
@@ -196,6 +206,11 @@ impl MajikSignatureMapV2 {
     /// Return the algorithm-tagged root commitment.
     pub fn hash(&self) -> &MajikHashJSON {
         &self.json.hash
+    }
+
+    /// Return the root commitment as a validated immutable hash value.
+    pub fn hash_value(&self) -> R<MajikHash> {
+        MajikHash::from_json(&self.json.hash)
     }
 
     /// Return the number of entries.
