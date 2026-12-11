@@ -5,7 +5,7 @@
 **Active continuation:** [PR #18](https://github.com/Majikah/majik-signature-rs/pull/18) on `feat/stage-1-parity-follow-up` (Draft).  
 **Compatibility target:** published npm package `@majikah/majik-signature@2.0.2` (tag `v2.0.2`, release commit `f954bfbb1c3861b16fa78d3e15bccf70d005ccbf`); Rust crate 2.0.0. CI installs and packs that exact npm version rather than checking out a floating source branch.
 
-**Validation history:** implementation/test head `8583bd24cb21bf883497405e85d01c40092e1985` passed all three jobs in [CI run #804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230). The subsequent documentation baseline `4579028b99e830e45981171b89acabae8ca24ada` also passed all three jobs in [CI run #805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848). These are recorded validation snapshots, not a claim that later documentation-only commits were part of those runs.
+**Latest full validation:** PR head `72cf60c6eb039315d0edbbbf5fd72db1e18be8c3` passed all four jobs in [CI run #849](https://github.com/Majikah/majik-signature-rs/actions/runs/48722746565): Rust formatting, strict Clippy, the full workspace test suite and docs; Windows path-containment/symlink/contention/interruption regressions; macOS symlink/contention/interruption/path-containment regressions; and both directions of record/envelope/hash and CLI interoperability with the published TypeScript 2.0.2 package. Earlier green snapshots #804 and #805 remain in the history; run #849 validates the current implementation head.
 
 This tracker contains only acceptance work not completed by the merged #17 baseline and the current #18 changes. The checked coverage in [STAGE_1_PARITY.md](STAGE_1_PARITY.md) and the suite-by-suite evidence in [TEST_PARITY.md](TEST_PARITY.md) describe the delivered baseline. Do not move an item off this list until there is a specific public-API test, fixture, interoperability check, or a documented language-specific exclusion.
 
@@ -25,40 +25,57 @@ The Rust port is behavioral, not a literal translation of Vitest syntax. Keep se
 
 ACVP `keyGen` is outside this crate's API boundary: key generation is owned by Majik Key, not Majik Signature. Exact ACVP `sigGen` output vectors are also not a direct public-API parity target because the SDK signing API does not expose the deterministic seed/randomness input used by ACVP test-generation. Seeded TypeScript↔Rust signature interoperability remains covered separately.
 
-## Completed in PR #18 and validated by CI runs #804 and #805
+## Completed in PR #18; latest full validation is CI run #849
 
 - [x] Port the historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.1 baseline PDF and `.mjksig` fixtures (unchanged in the 2.0.2 package release), verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The test passed in [CI run #804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230).
 
 - [x] Reject unsupported V1 and V2 logical envelope schema versions and unsupported V2 policy versions in both JSON and raw CBOR; covered by `logical_envelope_and_policy_versions_reject_unsupported_json_and_cbor` in `tests/protocol_version_wire_boundaries.rs`. The policy issuer fixture uses a canonical Majik Key fingerprint. Passed full PR #18 CI run [#804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230).
+
+### Additional implementation slices in the current continuation
+
+- [x] Add the historical physical-container × logical-schema matrix for MJKSIG and MJKSMAP in `tests/protocol_version_wire_boundaries.rs`: legacy JSON and current CBOR containers carrying supported V1 models, current CBOR carrying V2 envelopes with both V1 and V2 signature payload versions, V1-to-V2 migration, map root-hash verification, and rejection of V2 logical models smuggled into the legacy JSON container encoding.
+- [x] Add V2 record public inspection helpers for schema/payload versions, content and signature metadata, expiry, TSA presence, structural validity, and untrusted embedded-key extraction; cover the exact `validUntil` boundary.
+- [x] Add V2 envelope inspection accessors for policy/allowlist, issuer, effective algorithms, seal metadata, chain anchors, file versions, computed allowlist commitment, and seal information; test open, issuer-constrained, signed, and sealed states.
+- [x] Add MJKSMAP V2 version, creation timestamp, and typed root-hash accessors; cover the metadata/hash-value contract.
+- [x] Add V1 typed SHA-256 accessors for content, allowlist, revision-chain, and SignRoom context digests, plus V1 envelope default algorithm-profile and typed SHA3-512 seal-hash accessors.
+- [x] Add bidirectional pinned-package serialization fixtures for V2 records (JSON, CBOR, compact JSON, canonical Base64 serialization) and envelopes (JSON, CBOR, canonical Base64 serialization); Rust and the TypeScript SDK verify generated record signatures against the separately trusted signer.
+- [x] Add bidirectional SHA-256, SHA-384, SHA-512, SHA3-256, and SHA3-512 fixtures in canonical JSON, lowercase hex, and native-byte CBOR, including CBOR tag-64 byte strings.
+- [x] Add an MP3 legacy-append regression proving appended audio bytes survive extraction, stripping, and canonicalization.
+- [x] Add macOS filesystem regression CI alongside Linux and Windows; the current macOS job exercises symlinks, no-clobber contention, interrupted staging, and nested output containment.
 
 ## 1. Independent cryptographic vectors and algorithm wire compatibility
 
 - [x] Expand independent pure-mode FIPS 204/205 `sigVer` coverage across every registered ML-DSA and SLH-DSA parameter set, including representative standards-defined negative cases and explicit context mismatch rejection. See `tests/fips_acvp.rs` and `tests/fixtures/*_acvp_fips20*.json`.
 - [x] Add V2 JSON and CBOR record-wire rejection vectors for FN-DSA, KEM/hash IDs, and unknown signature IDs.
 - [x] Reject direct cross-generation V1/V2 signature and envelope parsing in both JSON and raw CBOR, and assert that V1-to-V2 signature conversion remains explicit through `from_legacy_json`; see `tests/protocol_version_wire_boundaries.rs`.
-- [ ] Add further historical payload-version and versioned container combinations beyond the direct logical record/envelope parser boundaries. Keep Falcon Round 3 distinct from FN-DSA.
+- [x] Cover the supported historical MJKSIG/MJKSMAP physical-container × logical-schema combinations and migration paths in `tests/protocol_version_wire_boundaries.rs`; keep V1 signature payloads inside V2 envelopes distinct from V2 signature payloads. Any additional archived format generation must be backed by a concrete TypeScript fixture before it is added. Keep Falcon Round 3 distinct from FN-DSA.
 
 Key-generation vectors are owned by Majik Key and are not an API implemented by this crate. ACVP signature-generation output vectors require deterministic randomness control that the Majik Signature public signing API does not expose; keep the existing seeded cross-SDK interoperability suite as the applicable signing compatibility check.
 
 ## 2. Public API, serialization, inspection, and downgrade resistance
 
-- [ ] Finish TypeScript convenience overloads and static helpers only where a meaningful Rust equivalent exists; document language-specific exclusions rather than inventing JavaScript runtime behavior in Rust.
-- [ ] Complete remaining serialized/compact-record helpers, inspection results/limits, and public-facade behavior against the pinned TypeScript 2.0.2 API.
+- [x] Add typed/read-only inspection helpers with meaningful Rust equivalents: V1 signature typed SHA-256 fields and fixed V1 algorithm profile; V1 typed seal hash; V2 signature metadata, validity/expiry and public-key extraction; V2 envelope policy/allowlist/effective-algorithm/seal/revision metadata; and V2 MJKSMAP version/time/typed root hash.
+- [ ] Finish any remaining TypeScript convenience overloads/static helpers that have a meaningful Rust equivalent; document JavaScript-only behavior rather than inventing Rust runtime semantics.
+- [x] Cover V2 record JSON/CBOR/compact/canonical-Base64 serialization and V2 envelope JSON/CBOR/canonical-Base64 serialization, including bidirectional published-package verification.
+- [ ] Complete remaining inspection result/limit parity and any V1/facade serialization helper whose TypeScript counterpart has no matching fixture yet.
 - [x] Extend fail-closed/no-downgrade coverage across the root facade's typed/JSON/compact/stream entrypoints, V1/V2 record and envelope JSON/CBOR parsers, legacy JSON MJKSIG and current-CBOR MJKSIG containers, MJKSMAP schema/container headers, migration, and inspection.
-- [ ] Complete canonical hex, JSON, CBOR, malformed-field/container-combination, and cross-language hash/signature fixture vectors, including reverse verification of Rust-produced records in TypeScript.
+- [x] Add bidirectional cross-language SHA-2/SHA-3 hash fixtures for all five registered digest algorithms in JSON, lowercase canonical hex, and native-byte CBOR; add bidirectional V2 record/envelope JSON, CBOR, compact, and serialized fixtures. The pinned-package verification passed in CI run [#849](https://github.com/Majikah/majik-signature-rs/actions/runs/48722746565).
+- [ ] Expand parameterized V1 record, historical migration, malformed-field, and binary-container fixtures beyond the current direct version matrix and V2 serializer corpus.
 
 ## 3. CLI contracts and filesystem edge cases
 
 - [x] Assert stable JSON result schemas for the exercised command and mode families, including V1/V2 single-file operations, inspection/sealing, embedded folders, map creation/co-signing, detached folders, partial-success results, missing/unexpected map files, and V2 detached metadata/custom output/seal round-trips. Direct tests also cover missing/malformed detached sidecars and malformed V1/V2 TSA token inputs.
 - [ ] Compare any remaining TypeScript/Rust validation diagnostics and operation-failure exit codes not represented by the current exact-message usage tests, the remaining-mode diagnostic matrix, and malformed TSA-token cases.
-- [ ] Expand platform-specific rename, symlink, output, and contention tests where the platform exposes meaningful guarantees. Preserve the documented trust boundary: metadata checks and staging are not a filesystem sandbox and do not eliminate TOCTOU races in attacker-writable directories.
+- [x] Run filesystem regressions on Linux, macOS, and Windows. The macOS job checks Unix symlink paths, no-clobber contention, interrupted staging, and nested output containment; Windows additionally checks Windows symlinks and path containment. All passed in CI run [#849](https://github.com/Majikah/majik-signature-rs/actions/runs/48722746565).
+- [ ] Add further platform-specific rename/replacement race cases only where the OS exposes a distinct guarantee worth asserting. Metadata checks and staging are not a filesystem sandbox and do not eliminate TOCTOU races in attacker-writable directories.
 
 Already-covered CLI slices—including help/version, unknown options on all commands, protocol-selector conflicts, Majik Key backup handling, `--order` normalization, selected JSON schemas, staged output, overwrite/no-clobber, contention, replacement failure, symlink boundaries, interruption, and bidirectional pinned-source CLI interoperability—must not be re-added as TODOs unless a specific uncovered contract is identified.
 
 ## 4. Embedded file handlers and archive boundaries
 
 - [x] Cover cross-format unsupported declared-MIME hints for every signature-detectable built-in format; the text handler is MIME-family routed rather than content-sniffed and is covered by declared-MIME and generic-unsupported-hint assertions.
-- [ ] Add malformed embedded-payload, truncation, trailing-data, canonicalization, and legacy-append cases across the remaining format handlers.
+- [x] Add MP3 legacy-appended audio-byte preservation through extraction, stripping, and canonicalization in `mp3_legacy_audio_append_is_preserved_by_strip_and_canonicalization`.
+- [ ] Add remaining malformed embedded-payload, truncation, trailing-data, canonicalization, and legacy-append cases across the other media/container handlers.
 - [ ] Finish format-specific capability/skip behavior and mutation regressions not represented by the existing text/PDF/JPEG/WAV/MP3/OOXML Word mutation port. Keep MSIX/Appx explicitly detached-only.
 
 ## 5. V2 envelopes, detached sidecars, TSA, and SignRoom
@@ -66,7 +83,8 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 - [x] Cover all six V2 signer-rule × algorithm-rule positive append combinations and reject issuer-profile / algorithm-allowlist violations for open signer rules. Existing cases also reject non-allowlisted identities, mismatched key profiles, unknown policy versions, missing issuers, and tampered policy commitments.
 - [x] Cover negative V2 policy append combinations for every constrained signer/algorithm rule pair: allowlisted identity violations, exact issuer-profile mismatch, algorithm allowlist violations, and malformed/unknown policy schema cases.
 - [x] Cover detached-sidecar missing paths, malformed container bytes, and filesystem read errors (directory path) in CLI verification without emitting a JSON verification result.
-- [ ] Add further historical payload and versioned-container V1/V2 envelope CBOR fixtures beyond the direct cross-generation and unsupported logical schema/policy-version parser rejection checks.
+- [x] Add explicit V1/V2 MJKSIG and MJKSMAP container/schema matrix coverage, including current CBOR with V1 logical payloads, current CBOR with V2 schema and V1/V2 signature payload versions, legacy JSON V1 import, invalid legacy-JSON/V2 combinations, and migration integrity.
+- [ ] Add further archived payload/container fixtures only if the TypeScript 2.0.2 compatibility surface contains additional supported generations not represented by this matrix.
 - [ ] Complete remaining TSA payload semantics and nested-token/migration combinations. Trusted-signer serialization and authority verification are already covered by `v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification`.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption is service-owned and remains outside this stateless SDK.
 
@@ -77,10 +95,13 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 
 ## 7. Migration, inspection, utilities, and shared fixtures
 
-- [ ] Complete remaining migration, inspection, and utility preconditions/failure behavior not represented by the current malformed/truncated/version-dispatch tests. Rust builders are covered separately; JavaScript Blob metadata and object snapshot behavior should be documented as API-shape differences where no Rust equivalent exists.
+- [x] Add V1/V2 typed-hash and metadata inspection accessors, record expiry/validity helpers, and V2 envelope/MJKSMAP inspection helpers with direct public-API tests.
+- [ ] Complete remaining migration/inspection limit and utility failure/precondition cases; JavaScript Blob metadata and object snapshot behavior remain API-shape differences without a direct Rust equivalent.
 - [x] Historical SignRoom detached PDF and `.mjksig` verification/migration fixture port: complete in `tests/historical_signroom_migration.rs`; source fixtures are byte-identical between the original TypeScript 2.0.1 baseline and the 2.0.2 release; the release commit changes only package metadata and the implementation/test tranche passed full CI run [#804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230) on head `8583bd24cb21bf883497405e85d01c40092e1985`; the following documentation baseline passed all three jobs in run [#805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848).
-- [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection fixtures generated from the pinned TypeScript source.
-- [ ] Verify TypeScript-generated fixtures in Rust and Rust-generated fixtures in TypeScript. Keep independent standards vectors separate from deterministic-seed cross-SDK fixtures.
+- [x] Generate and verify TypeScript 2.0.2 ↔ Rust V2 record/envelope JSON, CBOR, compact, Base64 serialization, and five-algorithm hash JSON/hex/CBOR fixtures in both directions; current full workflow [#849](https://github.com/Majikah/majik-signature-rs/actions/runs/48722746565) passed.
+- [ ] Expand parameterized V1 record/container/migration/inspection fixtures and malformed combinations beyond the covered V2 serialization and historical container matrix.
+- [x] Verify the new V2 record/envelope and SHA-2/SHA-3 fixtures in both directions against the exact published TypeScript 2.0.2 npm package; see CI run [#849](https://github.com/Majikah/majik-signature-rs/actions/runs/48722746565).
+- [ ] Continue expanding fixture breadth for V1/migration/container edge combinations. Keep independent standards vectors separate from deterministic-seed cross-SDK fixtures.
 - [x] Refresh [TEST_PARITY.md](TEST_PARITY.md) for the accepted ACVP, V2 policy, and existing builder/TSA/CLI coverage slices so status claims stay tied to concrete tests or explicit exclusions.
 
 ## Required validation for each implementation slice
