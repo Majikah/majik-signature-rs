@@ -147,7 +147,8 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [x] Extend fail-closed/no-downgrade coverage across the root facade's typed/JSON/compact/stream entrypoints, V1/V2 record and envelope JSON/CBOR parsers, legacy JSON and current-CBOR MJKSIG containers, MJKSMAP schema/container headers, migration, and inspection. Additional historical payload/container combinations remain separately tracked.
 - [x] Complete primitive key/signature length and Base64/raw-byte validation, canonical Base64 checks, validation error typing, defensive-copy behavior, zeroizing private-key output, and an Ed25519 verification KAT.
 - [x] Add bidirectional SHA-256/SHA-384/SHA-512/SHA3-256/SHA3-512 hash fixtures in canonical JSON, lowercase hex, and native-byte CBOR; add bidirectional V2 record/envelope JSON, CBOR, compact, and canonical Base64 serialization fixtures.
-- [ ] Expand parameterized V1/migration and additional malformed-field/container fixture combinations beyond the supported historical container matrix and current V2 serializer corpus.
+- [x] Add bidirectional V1 signature JSON/CBOR/canonical-Base64 fixture generation and verification paths against the published TypeScript 2.0.2 SDK. PR run #874 passed Rust workspace tests and `node --check` for both fixture scripts.
+- [ ] Execute the published-package V1 fixture exchange on the next master-push interop run, then expand additional V1 envelope/migration and malformed-field/container combinations beyond the supported historical matrix.
 
 ### 3. CLI behavior and output contract
 
@@ -220,12 +221,12 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [ ] Complete remaining migration error/precondition, inspection result/limit, and utility failure cases; JavaScript Blob metadata/object snapshot behavior remains an API-shape difference without a direct Rust equivalent.
 - [x] Verify V2 CLI artifacts and the new standalone V2 record/envelope/hash encodings in both directions against the exact published `@majikah/majik-signature@2.0.2` package; full PR workflow run [#849](https://github.com/Majikah/majik-signature-rs/actions/runs/48722746565) passed.
 - [x] Add bidirectional V2 signature/envelope JSON, CBOR, compact/Base64 serialization, and five-algorithm SHA-2/SHA-3 JSON/hex/CBOR fixtures against the pinned TypeScript 2.0.2 package.
-- [ ] Expand parameterized V1 and historical migration/container/inspection fixtures and malformed combinations beyond this V2 corpus.
+- [ ] Expand additional V1 envelope, historical migration/container, inspection, and malformed-field fixtures beyond the new standalone V1 record encoding path and current V2 corpus; execute the live TypeScript 2.0.2 ↔ Rust V1 fixture exchange on master.
 - [x] Refresh [TEST_PARITY.md](TEST_PARITY.md) for accepted #18 slices and keep each completed status tied to concrete tests, CI evidence, or an explicit language-specific exclusion; continue updating it as new slices land.
 
 ## Validation status and merge gate
 
-**Latest PR-head validation:** Head `c41690c366326d199c58621778652dc3df6100b5` passed `cargo fmt`, strict workspace Clippy, all workspace tests, and docs in [CI run #861](https://github.com/Majikah/majik-signature-rs/actions/runs/48726598966). Windows, macOS, and published TypeScript 2.0.2 interoperability passed separately on the immediately preceding code head `e82c16f6d6e47376310c66deaffb30238aac4346` in [CI run #858](https://github.com/Majikah/majik-signature-rs/actions/runs/48725912267). The commits between those code heads only changed workflow trigger conditions; platform/interop jobs now run on pushes to `master`, while PRs retain the full Rust workspace check.
+**Latest PR-head validation:** Head `92842c51555be906ef6c10d2dd93f1880657e591` passed `node --check` for both interop scripts, `cargo fmt`, strict workspace Clippy, all workspace tests, and docs in [CI run #874](https://github.com/Majikah/majik-signature-rs/actions/runs/48729070645). Windows/macOS and published TypeScript 2.0.2 interop passed on earlier code head `e82c16f6d6e47376310c66deaffb30238aac4346` in [CI run #858](https://github.com/Majikah/majik-signature-rs/actions/runs/48725912267), before new V1 fixtures. The workflow reserves platform/interop jobs for pushes to `master`; live V1 package fixture execution remains pending.
 
 Required workflow commands:
 
