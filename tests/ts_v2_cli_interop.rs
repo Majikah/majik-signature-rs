@@ -15,6 +15,7 @@ use majik_signature::core::hash::{
     bytes_to_base64, hash_content, HashAlgorithmId, MajikHash, MajikHashCBOR, MajikHashJSON,
 };
 use majik_signature::core::session_context::MajikSessionSigningContext;
+use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSignatureEnvelopeV1;
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
 use majik_signature::protocol::v1::types::{MajikSignatureJSON, TsaDigestScope};
 use majik_signature::protocol::v2::types::{
@@ -166,6 +167,53 @@ fn rust_verifies_typescript_v1_signature_json_cbor_and_serialized_fixtures() {
         let verification = MajikSignatureV1::verify(&content, signature, &public_keys, None)
             .unwrap_or_else(|error| panic!("Rust failed to verify TypeScript V1 {encoding}: {error}"));
         assert!(verification.valid, "TypeScript V1 {encoding}: {:?}", verification.reason);
+    }
+}
+
+#[test]
+fn rust_verifies_typescript_v1_envelope_json_cbor_and_serialized_fixtures() {
+    let Some(directory) = fixture_dir() else {
+        eprintln!("Skipping TypeScript V1 envelope interoperability: MAJIK_TS_INTEROP_DIR is not set.");
+        return;
+    };
+
+    let envelope_json = fs::read_to_string(directory.join("typescript-v1-envelope.json")).unwrap();
+    let from_json = MajikSignatureEnvelopeV1::from_json_str(&envelope_json)
+        .expect("Rust parses TypeScript V1 envelope JSON");
+
+    let cbor = fs::read(directory.join("typescript-v1-envelope.cbor")).unwrap();
+    let from_cbor = MajikSignatureEnvelopeV1::from_cbor(&cbor)
+        .expect("Rust parses TypeScript V1 envelope CBOR");
+    let serialized =
+        fs::read_to_string(directory.join("typescript-v1-envelope-serialized.txt")).unwrap();
+    let from_serialized = MajikSignatureEnvelopeV1::deserialize(&serialized)
+        .expect("Rust parses TypeScript V1 envelope Base64 serialization");
+
+    let expected_json: serde_json::Value = serde_json::from_str(&envelope_json).unwrap();
+    assert_eq!(serde_json::to_value(from_json.to_json()).unwrap(), expected_json);
+    assert_eq!(serde_json::to_value(from_cbor.to_json()).unwrap(), expected_json);
+    assert_eq!(serde_json::to_value(from_serialized.to_json()).unwrap(), expected_json);
+    for envelope in [&from_json, &from_cbor, &from_serialized] {
+        assert!(envelope.is_valid());
+        assert_eq!(envelope.version(), 1);
+        assert_eq!(envelope.signatures().len(), 1);
+    }
+
+    let content = fs::read(directory.join("typescript-v1-content.bin")).unwrap();
+    let mut key = load_typescript_key(&directory);
+    let public_keys = MajikSignatureV1::public_keys_from_majik_key(&key)
+        .expect("extract TypeScript V1 public keys");
+    key.lock();
+    for (encoding, envelope) in [
+        ("JSON", &from_json),
+        ("CBOR", &from_cbor),
+        ("serialized Base64", &from_serialized),
+    ] {
+        let signature = MajikSignatureV1::from_json(&envelope.signatures()[0])
+            .expect("reconstruct V1 record from envelope");
+        let verification = MajikSignatureV1::verify(&content, &signature, &public_keys, None)
+            .unwrap_or_else(|error| panic!("Rust failed to verify V1 envelope {encoding}: {error}"));
+        assert!(verification.valid, "V1 envelope {encoding}: {:?}", verification.reason);
     }
 }
 
