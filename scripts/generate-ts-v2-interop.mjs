@@ -503,6 +503,8 @@ async function main() {
   const { HASH_ALGORITHM_ID, MajikHash } = await import(hashModuleUrl);
   const cborModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/cbor/cbor.js")).href;
   const { encodeCBOR } = await import(cborModuleUrl);
+  const v1SignatureModuleUrl = pathToFileURL(join(tsSdkDir, "dist/protocol/v1/signature.js")).href;
+  const { MajikSignatureRecordV1 } = await import(v1SignatureModuleUrl);
 
   const hashContent = new TextEncoder().encode("Majik Signature cross-language hash value fixture.");
   const hashCases = [
@@ -528,6 +530,25 @@ async function main() {
     name,
     encodeCBOR(MajikHash.digest(hashContent, algorithm).toCBOR()),
   ]);
+
+  // Pin the legacy V1 record wire formats to the same published package and
+  // the same CLI-generated Majik Key used by the V2 fixture set.
+  const v1Content = new TextEncoder().encode("TypeScript 2.0.2 V1 signature serialization fixture.");
+  const v1SigningKey = MajikKey.fromJSON(await readFile(keyPath, "utf8"));
+  await v1SigningKey.unlock(env.MAJIK_KEY_PASSPHRASE);
+  const v1Record = await MajikSignatureRecordV1.sign(v1Content, v1SigningKey, {
+    timestamp: FIXED_TIMESTAMP,
+    contentType: "text/plain",
+  });
+  const v1RecordJson = v1Record.toJSON();
+  const v1RecordCbor = v1Record.toCBOR();
+  const v1RecordSerialized = v1Record.serialize();
+  const v1PublicKeys = MajikSignatureRecordV1.publicKeysFromMajikKey(v1SigningKey);
+  const v1Verification = MajikSignatureRecordV1.verify(v1Content, v1Record, v1PublicKeys);
+  if (!v1Verification.valid) {
+    throw new Error(`The published TypeScript V1 signature fixture did not verify: ${v1Verification.reason ?? "invalid signature"}.`);
+  }
+  v1SigningKey.lock();
 
   const envelopeBytes = new Uint8Array(await readFile(detachedPath));
   const envelope = await MajikSignatureEnvelopeV2.fromMJKSIG(envelopeBytes);
@@ -640,6 +661,10 @@ async function main() {
     writeFile(join(outputDir, "typescript-hash-content.bin"), hashContent),
     writeFile(join(outputDir, "typescript-hashes.json"), JSON.stringify(typescriptHashJson, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-hashes-hex.json"), JSON.stringify(typescriptHashHex, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-v1-content.bin"), v1Content),
+    writeFile(join(outputDir, "typescript-v1-signature.json"), JSON.stringify(v1RecordJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-v1-signature.cbor"), v1RecordCbor),
+    writeFile(join(outputDir, "typescript-v1-signature-serialized.txt"), v1RecordSerialized, "utf8"),
     ...typescriptHashCbor.map(([name, bytes]) =>
       writeFile(join(outputDir, `typescript-hash-${name}.cbor`), bytes),
     ),
@@ -710,6 +735,10 @@ async function main() {
       "typescript-hash-content.bin",
       "typescript-hashes.json",
       "typescript-hashes-hex.json",
+      "typescript-v1-content.bin",
+      "typescript-v1-signature.json",
+      "typescript-v1-signature.cbor",
+      "typescript-v1-signature-serialized.txt",
       "typescript-hash-sha-256.cbor",
       "typescript-hash-sha-384.cbor",
       "typescript-hash-sha-512.cbor",
