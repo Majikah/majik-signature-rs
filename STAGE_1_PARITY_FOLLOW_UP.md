@@ -23,13 +23,11 @@ The Rust port is behavioral, not a literal translation of Vitest syntax. Keep se
 
 ACVP `keyGen` is outside this crate's API boundary: key generation is owned by Majik Key, not Majik Signature. Exact ACVP `sigGen` output vectors are also not a direct public-API parity target because the SDK signing API does not expose the deterministic seed/randomness input used by ACVP test-generation. Seeded TypeScript↔Rust signature interoperability remains covered separately.
 
-## Completed in PR #18 and validated by CI run #796
+## Completed in PR #18 and validated by CI run #804
 
-- [x] Port the pinned historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.2 PDF and `.mjksig` fixture bytes, verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The exact latest-head test run passed in [CI run #796](https://github.com/Majikah/majik-signature-rs/actions/runs/48701373487).
+- [x] Port the historical SignRoom detached-PDF migration test in `tests/historical_signroom_migration.rs`. It imports the original TypeScript 2.0.1 baseline PDF and `.mjksig` fixtures (unchanged in the 2.0.2 package release), verifies every V1 signer, migrates the envelope without resigning, checks that all original algorithm signature bytes are preserved and `payloadVersion` remains 1, then verifies the detached PDF through the V2 file verifier. The test passed in [CI run #804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230).
 
-## Added in current head; awaiting CI validation
-
-- [ ] Validate explicit unsupported V1/V2 logical envelope schema-version rejection in JSON and raw CBOR, plus unsupported V2 policy-version rejection in JSON and raw CBOR, in `tests/protocol_version_wire_boundaries.rs`.
+- [x] Reject unsupported V1 and V2 logical envelope schema versions and unsupported V2 policy versions in both JSON and raw CBOR; covered by `logical_envelope_and_policy_versions_reject_unsupported_json_and_cbor` in `tests/protocol_version_wire_boundaries.rs`. The policy issuer fixture uses a canonical Majik Key fingerprint. Passed full PR #18 CI run [#804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230).
 
 ## 1. Independent cryptographic vectors and algorithm wire compatibility
 
@@ -66,7 +64,7 @@ Already-covered CLI slices—including help/version, unknown options on all comm
 - [x] Cover all six V2 signer-rule × algorithm-rule positive append combinations and reject issuer-profile / algorithm-allowlist violations for open signer rules. Existing cases also reject non-allowlisted identities, mismatched key profiles, unknown policy versions, missing issuers, and tampered policy commitments.
 - [x] Cover negative V2 policy append combinations for every constrained signer/algorithm rule pair: allowlisted identity violations, exact issuer-profile mismatch, algorithm allowlist violations, and malformed/unknown policy schema cases.
 - [x] Cover detached-sidecar missing paths, malformed container bytes, and filesystem read errors (directory path) in CLI verification without emitting a JSON verification result.
-- [ ] Add further historical and versioned-container V1/V2 envelope CBOR fixtures beyond the direct cross-generation and unsupported logical schema/policy-version parser rejection checks.
+- [ ] Add further historical payload and versioned-container V1/V2 envelope CBOR fixtures beyond the direct cross-generation and unsupported logical schema/policy-version parser rejection checks.
 - [ ] Complete remaining TSA payload semantics and nested-token/migration combinations. Trusted-signer serialization and authority verification are already covered by `v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification`.
 - [ ] Expand SignRoom participant replay and TSA-orchestration combinations. Persistent one-time challenge consumption is service-owned and remains outside this stateless SDK.
 
