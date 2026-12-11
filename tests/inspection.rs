@@ -4,8 +4,8 @@ mod common;
 
 use common::new_key;
 use majik_signature::core::constants::{
-    MAX_ENVELOPE_BYTES, MAX_MJKSMAP_BYTES, MJKSIG_HEADER_LEN, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSMAP_HEADER_LEN,
-    MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN,
+    MAX_ENVELOPE_BYTES, MAX_MJKSMAP_BYTES, MJKSIG_HEADER_LEN, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN,
+    MJKSMAP_HEADER_LEN, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN,
 };
 use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId, MajikHash};
 use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSignatureEnvelopeV1;
