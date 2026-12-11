@@ -10,6 +10,11 @@ Sign byte slices or streams, embed signatures into supported file formats, or ke
 
 [![Full API reference](https://img.shields.io/badge/Read_the_API_Reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
 
+<a href="https://majikah.solutions/products/majik-signature">
+<img width="3840" height="2160" alt="MajikSignature_Store_Promo_v3Artboard-1" src="https://github.com/user-attachments/assets/8b5df018-b42a-465c-919a-c72e3663a11f" />
+</a>
+
+
 ---
 
 ## Overview
@@ -140,6 +145,10 @@ The built-in format handlers cover PNG, JPEG, PDF, WAV, MP3, FLAC, MP4, MKV, MSI
 Rustdoc comments are included throughout the public API. Browse the generated [docs.rs API documentation](https://docs.rs/majik-signature) for item-level type, method, and field details.
 
 ## Related projects
+
+<a href="https://majikah.solutions/products/majik-signature/download">
+<img width="3840" height="2160" alt="MajikSignature_Store_Promo_v3Artboard-10" src="https://github.com/user-attachments/assets/b52e1732-d5a5-41ce-bcc7-a74555899b90" />
+</a>
 
 - [Majik Signature TypeScript SDK](https://github.com/Majikah/majik-signature) — the corresponding TypeScript implementation.
 - [Majik Key](https://crates.io/crates/majik-key) — key creation and management used by this SDK.
