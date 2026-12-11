@@ -40,6 +40,10 @@ clap = { version = "4.6.10", features = ["derive"], optional = true }
 rpassword = { version = "7.5.5", optional = true }
 tempfile = { version = "3", optional = true }
 
+[target.'cfg(unix)'.dependencies]
+# Safe wrappers for O_NOFOLLOW / O_NONBLOCK when opening CLI inputs.
+rustix = { version = "1.1.5", features = ["fs"] }
+
 [features]
 default = []
 # Command-line tool `mjksig` (cargo install majik-signature --features cli)
