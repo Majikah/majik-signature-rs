@@ -13,7 +13,8 @@ use majik_signature::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId
 use majik_signature::core::session_context::MajikSessionSigningContext;
 use majik_signature::protocol::v1::types::TsaDigestScope;
 use majik_signature::protocol::v2::types::{
-    ExpectedSignerV2, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SignTsaOptionsV2, TsaIdentityV2,
+    ExpectedSignerV2, MajikSignatureCompactV2JSON, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2,
+    SignTsaOptionsV2, TsaIdentityV2,
 };
 use majik_signature::protocol::v2::{
     EnvelopeInputV2, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2,
@@ -121,11 +122,44 @@ fn rust_verifies_typescript_cli_v2_signature_envelope_and_record() {
 
     let signature_json: majik_signature::protocol::v2::types::MajikSignatureV2JSON =
         read_json(&directory.join("typescript-signature.json"));
-    let signature = MajikSignatureRecordV2::from_json(signature_json)
+    let signature = MajikSignatureRecordV2::from_json(signature_json.clone())
         .expect("Rust must parse the TypeScript V2 signature record");
     let record_verification =
         signature.verify(&content, &expected, None).expect("Rust must execute V2 signature verification");
     assert!(record_verification.valid, "{:?}", record_verification.reason);
+
+    // Verify the exact same TypeScript-generated record through every public
+    // wire/serialization convenience form, not only the JSON model.
+    let signature_cbor = fs::read(directory.join("typescript-signature.cbor")).unwrap();
+    let from_signature_cbor = MajikSignatureRecordV2::from_cbor(&signature_cbor)
+        .expect("Rust must parse TypeScript V2 signature CBOR");
+    assert_eq!(from_signature_cbor.to_json(), signature_json);
+
+    let signature_compact: MajikSignatureCompactV2JSON =
+        read_json(&directory.join("typescript-signature-compact.json"));
+    let from_compact = MajikSignatureRecordV2::from_compact(signature_compact, &expected)
+        .expect("Rust must rehydrate TypeScript compact signature with independently trusted keys");
+    assert_eq!(from_compact.to_json(), signature_json);
+    assert!(
+        from_compact.verify(&content, &expected, None).unwrap().valid,
+        "rehydrated TypeScript compact record must verify"
+    );
+
+    let signature_serialized = fs::read_to_string(directory.join("typescript-signature-serialized.txt")).unwrap();
+    let from_serialized = MajikSignatureRecordV2::deserialize(&signature_serialized)
+        .expect("Rust must parse TypeScript canonical Base64 JSON serialization");
+    assert_eq!(from_serialized.to_json(), signature_json);
+
+    let envelope_cbor = fs::read(directory.join("typescript-envelope.cbor")).unwrap();
+    let from_envelope_cbor = MajikSignatureEnvelopeV2::from_cbor(&envelope_cbor)
+        .expect("Rust must parse TypeScript V2 envelope CBOR");
+    assert_eq!(from_envelope_cbor.to_json(), envelope_json);
+
+    let envelope_serialized =
+        fs::read_to_string(directory.join("typescript-envelope-serialized.txt")).unwrap();
+    let from_envelope_serialized = MajikSignatureEnvelopeV2::deserialize(&envelope_serialized)
+        .expect("Rust must parse TypeScript canonical envelope serialization");
+    assert_eq!(from_envelope_serialized.to_json(), envelope_json);
 
     let file_verification = MajikSignatureEmbedV2::verify_file_detached(
         &content,
