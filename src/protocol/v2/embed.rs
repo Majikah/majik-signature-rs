@@ -33,75 +33,115 @@ type R<T> = MajikSignatureResult<T>;
 /// V2 envelope input. Binary values are complete MJKSIG containers.
 #[derive(Debug, Clone)]
 pub enum EnvelopeInputV2 {
+    /// A validated logical V2 envelope JSON model.
     Json(Box<MultiSigEnvelopeV2JSON>),
+    /// An already parsed V2 envelope value.
     Envelope(Box<MajikSignatureEnvelopeV2>),
+    /// Complete serialized `.mjksig` container bytes.
     Mjksig(Vec<u8>),
 }
 
 /// Options for embedded and detached V2 file signing.
 #[derive(Debug, Clone, Default)]
 pub struct SignFileV2Options {
+    /// Optional signature algorithm list. Omit to use the default Ed25519 + ML-DSA-87 profile.
     pub algorithms: Option<Vec<String>>,
+    /// Hash algorithm for the file-content digest; defaults to SHA-256.
     pub hash_algorithm: Option<HashAlgorithmId>,
+    /// Optional content-type metadata included in the signed record.
     pub content_type: Option<String>,
+    /// Optional signing timestamp override.
     pub timestamp: Option<String>,
+    /// Optional expiry timestamp to bind into the signature.
     pub valid_until: Option<String>,
+    /// Optional SignRoom session-context digest to bind into the signature.
     pub session_context_hash: Option<MajikHash>,
+    /// Existing envelope to extend when adding another signer.
     pub existing_envelope: Option<EnvelopeInputV2>,
+    /// Optional revision entry for a document modified during this signing step.
     pub file_version: Option<FileVersionV2Input>,
+    /// Optional human-readable description for the signing/revision step.
     pub message: Option<String>,
+    /// Optional MIME type used to select the file-format handler.
     pub mime_type: Option<String>,
+    /// Force the generic trailing-block handler instead of format-specific embedding.
     pub force_fallback: bool,
+    /// Optional signer and algorithm policy to establish for the envelope.
     pub policy: Option<EnvelopePolicyOptionsV2>,
+    /// Optional trusted signer descriptors used to establish an allowlist.
     pub expected_signers: Option<Vec<ExpectedSignerV2>>,
 }
 
 /// Trust and format options for V2 file verification.
 #[derive(Debug, Clone, Default)]
 pub struct VerifyFileV2Options {
+    /// Trusted signer public-key sets supplied independently by the caller.
     pub expected_signers: Option<Vec<ExpectedSignerV2>>,
+    /// Allow public keys carried in the envelope as verification inputs. Keep disabled when signer identity must be independently trusted.
     pub allow_embedded_signers: bool,
+    /// Optional verification-time override for deterministic expiry checks.
     pub now: Option<Timestamp>,
+    /// Optional MIME type used to select the file-format handler.
     pub mime_type: Option<String>,
+    /// Force the generic trailing-block handler during extraction.
     pub force_fallback: bool,
 }
 
 /// Source of the public keys used for one file-signature result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerificationKeySourceV2 {
+    /// Public keys were supplied through the caller's verification options.
     Caller,
+    /// Public keys were read from the envelope; this does not independently establish identity.
     Embedded,
 }
 
 /// A V2 signature verification result annotated with file and trust-source metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileSignatureVerificationV2 {
+    /// Cryptographic result for this signer record.
     pub verification: VerificationResultV2,
+    /// Indicates whether verification keys came from the caller or from the embedded record.
     pub key_source: VerificationKeySourceV2,
+    /// Name of the format handler used to read the file.
     pub handler: String,
 }
 
 /// Aggregate file verification and envelope-integrity result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileVerificationV2 {
+    /// Whether all required signature and envelope-integrity checks passed.
     pub valid: bool,
+    /// Per-signer cryptographic verification results and key-source metadata.
     pub results: Vec<FileSignatureVerificationV2>,
+    /// Parsed V2 envelope, when the file contains one.
     pub envelope: Option<MultiSigEnvelopeV2JSON>,
+    /// Name of the format handler used to read the file.
     pub handler: String,
+    /// MIME type resolved for the file.
     pub mime_type: String,
+    /// Integrity result for the envelope signer/algorithm policy.
     pub policy_integrity: PolicyIntegrityV2,
+    /// Integrity result for the file-revision chain.
     pub version_chain_integrity: IntegrityResultV2,
+    /// Integrity result for the envelope seal.
     pub seal_integrity: IntegrityResultV2,
+    /// Explanation for a failed or incomplete file verification.
     pub reason: Option<String>,
 }
 
 /// Result of signing and embedding a V2 envelope in a file.
 #[derive(Debug, Clone)]
 pub struct SignFileV2Result {
+    /// File bytes after the V2 envelope has been embedded.
     pub blob: Vec<u8>,
+    /// Logical envelope written into the file.
     pub envelope: MultiSigEnvelopeV2JSON,
+    /// The new signer record created by this operation.
     pub signature: MajikSignatureRecordV2,
+    /// Name of the format handler used to embed the envelope.
     pub handler: String,
+    /// MIME type resolved for the file.
     pub mime_type: String,
 }
 
@@ -110,10 +150,15 @@ pub struct SignFileV2Result {
 pub struct SignFileDetachedV2Result {
     /// Clean file bytes without an embedded signature envelope.
     pub blob: Vec<u8>,
+    /// Logical envelope returned separately from the clean file bytes.
     pub envelope: MultiSigEnvelopeV2JSON,
+    /// The new signer record created by this operation.
     pub signature: MajikSignatureRecordV2,
+    /// Serialized detached `.mjksig` container for storage or transport.
     pub mjksig: Vec<u8>,
+    /// Name of the format handler used to prepare the file.
     pub handler: String,
+    /// MIME type resolved for the file.
     pub mime_type: String,
 }
 
