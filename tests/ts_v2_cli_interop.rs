@@ -460,6 +460,24 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     fs::write(output.join("rust-generated-v1-signature.cbor"), v1_cbor).unwrap();
     fs::write(output.join("rust-generated-v1-signature-serialized.txt"), v1_serialized).unwrap();
 
+    let v1_envelope = MajikSignatureEnvelopeV1::empty()
+        .with_signature(v1_json)
+        .expect("Rust creates a V1 envelope for reverse TypeScript verification");
+    let v1_envelope_json = v1_envelope.to_json();
+    let v1_envelope_cbor = v1_envelope.to_cbor().expect("Rust encodes V1 envelope CBOR");
+    let v1_envelope_serialized = v1_envelope.serialize();
+    fs::write(
+        output.join("rust-generated-v1-envelope.json"),
+        serde_json::to_vec_pretty(&v1_envelope_json).unwrap(),
+    )
+    .unwrap();
+    fs::write(output.join("rust-generated-v1-envelope.cbor"), v1_envelope_cbor).unwrap();
+    fs::write(
+        output.join("rust-generated-v1-envelope-serialized.txt"),
+        v1_envelope_serialized,
+    )
+    .unwrap();
+
     key.lock();
 
     fs::write(output.join("rust-generated.txt"), content).unwrap();
