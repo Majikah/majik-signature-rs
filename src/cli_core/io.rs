@@ -410,7 +410,7 @@ mod hardening_tests {
 
     #[cfg(windows)]
     #[test]
-    fn windows_nofollow_open_rejects_a_final_component_reparse_point() {
+    fn windows_symlink_nofollow_open_rejects_a_final_component_reparse_point() {
         use std::os::windows::fs::symlink_file;
 
         let directory = tempfile::tempdir().unwrap();
