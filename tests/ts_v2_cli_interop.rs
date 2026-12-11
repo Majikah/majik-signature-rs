@@ -401,6 +401,20 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     )
     .unwrap();
 
+    // Emit a V1 record through the legacy Rust API for reciprocal
+    // TypeScript 2.0.2 JSON/CBOR/Base64 compatibility verification.
+    let v1_content = b"Rust-generated V1 signature serialization fixture.";
+    let v1_record =
+        MajikSignatureV1::sign(v1_content, &key, None).expect("Rust creates a V1 signature record");
+    let v1_json = v1_record.to_json();
+    let v1_cbor = v1_record.to_cbor().expect("Rust encodes V1 signature CBOR");
+    let v1_serialized = v1_record.serialize().expect("Rust serializes V1 signature JSON as Base64");
+    fs::write(output.join("rust-generated-v1-content.txt"), v1_content).unwrap();
+    fs::write(output.join("rust-generated-v1-signature.json"), serde_json::to_vec_pretty(&v1_json).unwrap())
+        .unwrap();
+    fs::write(output.join("rust-generated-v1-signature.cbor"), v1_cbor).unwrap();
+    fs::write(output.join("rust-generated-v1-signature-serialized.txt"), v1_serialized).unwrap();
+
     key.lock();
 
     fs::write(output.join("rust-generated.txt"), content).unwrap();
