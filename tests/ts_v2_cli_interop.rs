@@ -182,10 +182,9 @@ fn rust_verifies_typescript_v1_envelope_json_cbor_and_serialized_fixtures() {
         .expect("Rust parses TypeScript V1 envelope JSON");
 
     let cbor = fs::read(directory.join("typescript-v1-envelope.cbor")).unwrap();
-    let from_cbor = MajikSignatureEnvelopeV1::from_cbor(&cbor)
-        .expect("Rust parses TypeScript V1 envelope CBOR");
-    let serialized =
-        fs::read_to_string(directory.join("typescript-v1-envelope-serialized.txt")).unwrap();
+    let from_cbor =
+        MajikSignatureEnvelopeV1::from_cbor(&cbor).expect("Rust parses TypeScript V1 envelope CBOR");
+    let serialized = fs::read_to_string(directory.join("typescript-v1-envelope-serialized.txt")).unwrap();
     let from_serialized = MajikSignatureEnvelopeV1::deserialize(&serialized)
         .expect("Rust parses TypeScript V1 envelope Base64 serialization");
 
@@ -201,14 +200,12 @@ fn rust_verifies_typescript_v1_envelope_json_cbor_and_serialized_fixtures() {
 
     let content = fs::read(directory.join("typescript-v1-content.bin")).unwrap();
     let mut key = load_typescript_key(&directory);
-    let public_keys = MajikSignatureV1::public_keys_from_majik_key(&key)
-        .expect("extract TypeScript V1 public keys");
+    let public_keys =
+        MajikSignatureV1::public_keys_from_majik_key(&key).expect("extract TypeScript V1 public keys");
     key.lock();
-    for (encoding, envelope) in [
-        ("JSON", &from_json),
-        ("CBOR", &from_cbor),
-        ("serialized Base64", &from_serialized),
-    ] {
+    for (encoding, envelope) in
+        [("JSON", &from_json), ("CBOR", &from_cbor), ("serialized Base64", &from_serialized)]
+    {
         let signature = MajikSignatureV1::from_json(&envelope.signatures()[0])
             .expect("reconstruct V1 record from envelope");
         let verification = MajikSignatureV1::verify(&content, &signature, &public_keys, None)
@@ -472,11 +469,7 @@ fn typescript_cli_accepts_rust_generated_mjksig_using_the_same_typescript_key() 
     )
     .unwrap();
     fs::write(output.join("rust-generated-v1-envelope.cbor"), v1_envelope_cbor).unwrap();
-    fs::write(
-        output.join("rust-generated-v1-envelope-serialized.txt"),
-        v1_envelope_serialized,
-    )
-    .unwrap();
+    fs::write(output.join("rust-generated-v1-envelope-serialized.txt"), v1_envelope_serialized).unwrap();
 
     key.lock();
 
