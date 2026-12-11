@@ -38,10 +38,25 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # This repository intentionally does not track Cargo.lock for the library.
+      # Resolve once here, then use this exact graph for every CI command and
+      # upload it for the release workflow to reuse.
+      - name: Resolve locked dependency graph
+        run: cargo generate-lockfile
+
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --workspace --all-features
-      - run: cargo doc --workspace --no-deps
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --workspace --all-features
+      - run: cargo doc --locked --workspace --no-deps
+
+      - name: Upload the tested Cargo.lock for the publish job
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lockfile
+          path: Cargo.lock
+          if-no-files-found: error
+          retention-days: 1
 
   # Run only after a push to master.
   windows-cli-path-containment:
