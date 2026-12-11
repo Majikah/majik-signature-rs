@@ -783,6 +783,15 @@ impl MajikSignatureRecordV2 {
                 Some("tsa"),
             ));
         }
+        if timestamp.payload_version == 1
+            && (timestamp.payload.digest.scope == Some(TsaDigestScope::Signature)
+                || self.content_hash()?.alg() != HashAlgorithmId::Sha256)
+        {
+            return Err(MajikSignatureError::validation(
+                "A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature",
+                Some("tsa"),
+            ));
+        }
         let mut data = self.data.clone();
         data.tsa = Some(Box::new(timestamp));
         let candidate = Self::from_json(data)?;

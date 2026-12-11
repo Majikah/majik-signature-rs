@@ -7,7 +7,7 @@ use majik_signature::core::constants::{
     MJKSIG_HEADER_LEN, MJKSIG_JSON_VERSION, MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSMAP_HEADER_LEN,
     MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN,
 };
-use majik_signature::core::hash::{base64_to_bytes, bytes_to_base64, hash_content};
+use majik_signature::core::hash::{base64_to_bytes, bytes_to_base64, hash_content, HashAlgorithmId};
 use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as MajikSignatureEnvelopeV1;
 use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureMapV1;
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
@@ -16,6 +16,7 @@ use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+use majik_signature::protocol::v2::types::SignOptionsV2;
 use majik_signature::utils::{
     migrate_envelope_v1_to_v2, migrate_mjksig_v1_to_v2, migrate_mjksmap_v1_to_v2, migrate_signature_v1_to_v2,
     reencode_mjksig_to_cbor, reencode_mjksmap_to_cbor,
@@ -284,4 +285,45 @@ fn migration_preserves_legacy_v1_tsa_canonical_payload_and_verification() {
     // The original V1 token is unchanged by migration.
     assert_eq!(original_token.signature.ed_signature, original_tsa.signature.ed_signature);
     assert_eq!(original_token.signature.ml_dsa_signature, original_tsa.signature.ml_dsa_signature);
+
+    // TypeScript limits migrated V1 TSA tokens when attaching them to a native
+    // V2 signature: signature scope is not portable, and SHA-256 content scope
+    // cannot be rebound to a different content-hash algorithm.
+    let fresh_v2_subject = MajikSignatureRecordV2::sign(content, &subject_key, None).unwrap();
+    let signature_scope_rejection = fresh_v2_subject
+        .with_tsa((*migrated_tsa).clone(), Some(&expected_signer(&tsa_key)))
+        .unwrap_err();
+    assert!(signature_scope_rejection
+        .to_string()
+        .contains("A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature"));
+
+    let mut content_scope_legacy =
+        MajikSignatureV1::sign(content, &subject_key, None).unwrap();
+    let content_request =
+        content_scope_legacy.build_tsa_request_payload_with_scope(Some(TsaDigestScope::Content));
+    let content_token = MajikSignatureV1::sign_tsa(
+        &content_request,
+        &tsa_key,
+        MajikTsaIdentity {
+            id: "tsa.majikah.solutions".into(),
+            signer_fingerprint: tsa_key.fingerprint().to_string(),
+        },
+        Some("2026-12-10T08:30:00.000Z"),
+    ).unwrap();
+    content_scope_legacy.add_tsa(content_token).unwrap();
+    let migrated_content = migrate_signature_v1_to_v2(&content_scope_legacy.to_json()).unwrap();
+    let migrated_content_token = migrated_content.to_json().tsa.unwrap();
+
+    let non_sha_options = SignOptionsV2 {
+        hash_algorithm: Some(HashAlgorithmId::Sha3_256),
+        ..SignOptionsV2::default()
+    };
+    let non_sha_subject =
+        MajikSignatureRecordV2::sign(content, &subject_key, Some(&non_sha_options)).unwrap();
+    let non_sha_rejection = non_sha_subject
+        .with_tsa(*migrated_content_token, Some(&expected_signer(&tsa_key)))
+        .unwrap_err();
+    assert!(non_sha_rejection
+        .to_string()
+        .contains("A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature"));
 }
