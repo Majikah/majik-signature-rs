@@ -8,7 +8,8 @@ use majik_signature::core::embed::canonical::{
     assert_canonical, prepare_detached_bytes, CanonicalResult, DetachedPrepareOptions,
 };
 use majik_signature::core::embed::handlers::{
-    JpegHandler, Mp3Handler, MsixHandler, OfficeHandler, PdfHandler, TextHandler, WavHandler,
+    FlacHandler, JpegHandler, MkvHandler, Mp3Handler, Mp4Handler, MsixHandler, OfficeHandler, PdfHandler,
+    PngHandler, TextHandler, WavHandler,
 };
 use majik_signature::core::embed::types::FormatHandler;
 use majik_signature::core::embed::zipio::{zip_stored, ZipEntries};
@@ -106,6 +107,63 @@ fn assert_embedded_attack_rejected(
         CanonicalResult::Err { .. } => false,
     };
     assert!(!accepted, "{}: mutation must not be accepted as the original signed bytes", label);
+}
+
+
+
+fn minimal_png() -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in [("IHDR", vec![0u8; 13]), ("IDAT", vec![1, 2, 3]), ("IEND", vec![])] {
+        bytes.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        bytes.extend_from_slice(kind.as_bytes());
+        bytes.extend_from_slice(&data);
+        bytes.extend_from_slice(&[0, 0, 0, 0]);
+    }
+    bytes
+}
+
+fn odf_archive(mime: &str) -> Vec<u8> {
+    let mut entries = ZipEntries::new();
+    entries.set("mimetype".into(), mime.as_bytes().to_vec());
+    entries.set("content.xml".into(), b"<office:document-content/>".to_vec());
+    zip_stored(&entries).unwrap()
+}
+
+fn mp4_box(kind: &str, data: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(data.len() + 8).unwrap();
+    let mut bytes = size.to_be_bytes().to_vec();
+    bytes.extend_from_slice(kind.as_bytes());
+    bytes.extend_from_slice(data);
+    bytes
+}
+
+fn minimal_mp4() -> Vec<u8> {
+    let mut bytes = mp4_box("ftyp", b"isom\0\0\0\0");
+    bytes.extend_from_slice(&mp4_box("moov", &mp4_box("free", &[])));
+    bytes
+}
+
+fn minimal_flac() -> Vec<u8> {
+    let mut bytes = b"fLaC".to_vec();
+    bytes.extend_from_slice(&[0x80, 0, 0, 34]);
+    bytes.extend_from_slice(&[0u8; 34]);
+    bytes.extend_from_slice(&[0xff, 0xf8, 1, 2, 3]);
+    bytes
+}
+
+fn minimal_mkv() -> Vec<u8> {
+    vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01]
+}
+
+fn mutate_embedded_envelope(mut signed: Vec<u8>) -> Vec<u8> {
+    let offset = signed
+        .windows(ENVELOPE.len())
+        .position(|window| window == ENVELOPE.as_bytes())
+        .expect("format must store the envelope JSON bytes verbatim");
+    // Change a byte inside the final JSON string value while keeping the
+    // metadata field structurally parseable.
+    signed[offset + ENVELOPE.len() - 3] ^= 1;
+    signed
 }
 
 fn validate_json_envelope(raw: &str) -> MajikSignatureResult<()> {
@@ -319,4 +377,20 @@ fn msix_is_detected_but_embedded_signature_mutation_is_explicitly_unsupported() 
     assert!(error.to_string().contains("detached"));
     assert_eq!(handler.extract(&package).unwrap(), None);
     assert_eq!(handler.strip(&package).unwrap(), package);
+}
+
+
+#[test]
+fn png_odf_mp4_flac_and_matroska_reject_tampered_embedded_envelope_payloads() {
+    let cases: [(&dyn FormatHandler, Vec<u8>, &str); 5] = [
+        (&PngHandler, minimal_png(), "PNG"),
+        (&OfficeHandler, odf_archive("application/vnd.oasis.opendocument.text"), "ODF"),
+        (&Mp4Handler, minimal_mp4(), "MP4"),
+        (&FlacHandler, minimal_flac(), "FLAC"),
+        (&MkvHandler, minimal_mkv(), "Matroska"),
+    ];
+
+    for (handler, source, format) in cases {
+        assert_embedded_attack_rejected(handler, &source, format, mutate_embedded_envelope);
+    }
 }
