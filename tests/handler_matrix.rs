@@ -424,6 +424,48 @@ fn unsupported_mime_hints_do_not_override_builtin_content_detection() {
 }
 
 #[test]
+fn built_in_content_detection_survives_every_other_declared_mime_hint() {
+    let handlers: [&dyn FormatHandler; 10] = [
+        &FlacHandler,
+        &JpegHandler,
+        &MkvHandler,
+        &Mp3Handler,
+        &Mp4Handler,
+        &OfficeHandler,
+        &PdfHandler,
+        &PngHandler,
+        &TextHandler,
+        &WavHandler,
+    ];
+    let content_cases: [(&dyn FormatHandler, Vec<u8>); 9] = [
+        (&PdfHandler, b"%PDF-1.7\n".to_vec()),
+        (&PngHandler, minimal_png()),
+        (&JpegHandler, minimal_jpeg()),
+        (&WavHandler, minimal_wav()),
+        (&Mp3Handler, minimal_mp3()),
+        (&Mp4Handler, minimal_mp4()),
+        (&FlacHandler, minimal_flac()),
+        (&MkvHandler, vec![0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01]),
+        (&OfficeHandler, odf_archive("application/vnd.oasis.opendocument.text")),
+    ];
+
+    for (content_handler, bytes) in &content_cases {
+        for mime_owner in handlers {
+            for mime in mime_owner.supported_mime_types() {
+                if content_handler.supported_mime_types().contains(mime) {
+                    continue;
+                }
+                assert!(
+                    content_handler.can_handle(bytes, Some(mime)),
+                    "{} content must remain detectable when hinted as unrelated MIME {mime}",
+                    content_handler.name()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn every_builtin_handler_roundtrips_through_the_canonical_signed_form() {
     let odf = odf_archive("application/vnd.oasis.opendocument.text");
     let cases: [(&dyn FormatHandler, Vec<u8>); 10] = [
@@ -513,6 +555,27 @@ fn wav_legacy_chunk_append_is_preserved_when_signature_metadata_is_removed() {
     expected[4..8].copy_from_slice(&(old_riff_size + 8).to_le_bytes());
     expected.extend_from_slice(b"JUNK\0\0\0\0");
     assert_eq!(stripped, expected);
+}
+
+#[test]
+fn mp3_legacy_audio_append_is_preserved_by_strip_and_canonicalization() {
+    let handler = Mp3Handler;
+    let original = minimal_mp3();
+    let signed = handler.embed(&original, ENVELOPE).unwrap();
+
+    for trailing in [&[0xaa][..], &[0xaa, 0xbb, 0xcc, 0xdd, 0xee][..]] {
+        let mut appended = signed.clone();
+        appended.extend_from_slice(trailing);
+        assert_eq!(handler.extract(&appended).unwrap().as_deref(), Some(ENVELOPE));
+
+        let mut expected = original.clone();
+        expected.extend_from_slice(trailing);
+        assert_eq!(handler.strip(&appended).unwrap(), expected);
+        assert_eq!(
+            assert_canonical(&handler, &appended, ENVELOPE),
+            CanonicalResult::Ok { original: expected }
+        );
+    }
 }
 
 #[test]

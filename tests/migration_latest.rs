@@ -8,6 +8,7 @@ use majik_signature::protocol::v1::mjksmap::MajikSignatureMap as MajikSignatureM
 use majik_signature::protocol::v1::signature::MajikSignature as MajikSignatureV1;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::mjksmap::MajikSignatureMapV2;
+use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::utils::{
     migrate_to_latest, migrate_to_latest_bytes, migrate_to_latest_json, MigratedMajikArtifact, MigrationInput,
 };
@@ -130,4 +131,92 @@ fn rejects_unknown_malformed_and_non_json_latest_migration_inputs() {
         "edSignature": "bad"
     }))
     .is_err());
+}
+
+#[test]
+fn migrate_to_latest_accepts_typed_v1_and_v2_protocol_instances() {
+    let key = new_key("migrate-latest-typed-instances");
+    let content = b"latest migration accepts typed protocol model instances";
+
+    let v1_signature = MajikSignatureV1::sign(content, &key, None).unwrap();
+    let migrated_v1_signature =
+        migrate_to_latest(MigrationInput::SignatureV1Instance(&v1_signature)).unwrap();
+    assert!(matches!(
+        migrated_v1_signature,
+        MigratedMajikArtifact::Signature { value }
+            if value.to_json().version == 2 && value.to_json().payload_version == 1
+    ));
+
+    let v2_signature = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    let migrated_v2_signature =
+        migrate_to_latest(MigrationInput::SignatureV2Instance(&v2_signature)).unwrap();
+    assert!(matches!(
+        migrated_v2_signature,
+        MigratedMajikArtifact::Signature { value }
+            if value.to_json() == v2_signature.to_json()
+    ));
+
+    let v1_envelope = MajikSignatureEnvelopeV1::empty().with_signature(v1_signature.to_json()).unwrap();
+    let migrated_v1_envelope = migrate_to_latest(MigrationInput::EnvelopeV1Instance(&v1_envelope)).unwrap();
+    assert!(matches!(
+        migrated_v1_envelope,
+        MigratedMajikArtifact::Envelope { value }
+            if value.to_json().version == 2
+                && value.signatures()[0].to_json().payload_version == 1
+    ));
+
+    let v2_envelope = MajikSignatureEnvelopeV2::empty();
+    let migrated_v2_envelope = migrate_to_latest(MigrationInput::EnvelopeV2Instance(&v2_envelope)).unwrap();
+    assert!(matches!(
+        migrated_v2_envelope,
+        MigratedMajikArtifact::Envelope { value }
+            if value.to_json() == v2_envelope.to_json()
+    ));
+
+    let v1_map = MajikSignatureMapV1::empty();
+    let migrated_v1_map = migrate_to_latest(MigrationInput::MjksmapV1Instance(&v1_map)).unwrap();
+    assert!(matches!(
+        migrated_v1_map,
+        MigratedMajikArtifact::Mjksmap { value, bytes: None }
+            if value.to_json().version == 2 && value.verify_hash().unwrap()
+    ));
+
+    let v2_map = MajikSignatureMapV2::empty(Some("2026-12-11T12:00:00.000Z".into())).unwrap();
+    let migrated_v2_map = migrate_to_latest(MigrationInput::MjksmapV2Instance(&v2_map)).unwrap();
+    assert!(matches!(
+        migrated_v2_map,
+        MigratedMajikArtifact::Mjksmap { value, bytes: None }
+            if value.to_json() == v2_map.to_json() && value.verify_hash().unwrap()
+    ));
+}
+
+#[test]
+fn migrates_integral_float_schema_versions_and_rejects_non_object_json_roots() {
+    let key = new_key("migrate-integral-float-schema-version");
+    let signature = MajikSignatureV1::sign(
+        b"JSON.parse treats integer and integral float schema versions alike",
+        &key,
+        None,
+    )
+    .unwrap();
+    let mut legacy_json = serde_json::to_value(signature.to_json()).unwrap();
+    legacy_json["version"] = serde_json::json!(1.0);
+    let migrated = migrate_to_latest_json(&legacy_json).unwrap();
+    assert!(matches!(
+        migrated,
+        MigratedMajikArtifact::Signature { value }
+            if value.to_json().version == 2 && value.to_json().payload_version == 1
+    ));
+
+    for invalid_root in [
+        serde_json::Value::Null,
+        serde_json::json!([]),
+        serde_json::json!(true),
+        serde_json::json!(42),
+        serde_json::json!("not an artifact"),
+    ] {
+        assert!(migrate_to_latest_json(&invalid_root).is_err(), "{invalid_root}");
+    }
+    assert!(migrate_to_latest(MigrationInput::JsonText("null")).is_err());
+    assert!(migrate_to_latest(MigrationInput::JsonText("[]")).is_err());
 }

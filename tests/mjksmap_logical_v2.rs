@@ -10,7 +10,7 @@ use majik_signature::core::constants::{MJKSMAP_CBOR_VERSION, MJKSMAP_MAGIC};
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::{
-    create_majik_signature_map_entry_v2, HashAlgorithmId, MajikSignatureMapV2, MjksMapEntryV2,
+    create_majik_signature_map_entry_v2, HashAlgorithmId, MajikHash, MajikSignatureMapV2, MjksMapEntryV2,
     MjksMapV2Input, SignOptionsV2, MJKSMAP_HEADER_LEN, MJKSMAP_MAGIC_LEN,
 };
 
@@ -36,6 +36,18 @@ fn signed_entry(
 
 fn empty_map() -> MajikSignatureMapV2 {
     MajikSignatureMapV2::empty(Some(CREATED_AT.into())).unwrap()
+}
+
+#[test]
+fn v2_map_exposes_typescript_equivalent_metadata_and_hash_value_accessors() {
+    let map = empty_map();
+    assert_eq!(map.version(), 2);
+    assert_eq!(map.created_at(), CREATED_AT);
+    assert!(map.entries().is_empty());
+    assert_eq!(map.size(), 0);
+    assert_eq!(map.hash().alg, HashAlgorithmId::Sha3_512.as_str());
+    assert!(map.hash_value().unwrap().equals(&MajikHash::from_json(map.hash()).unwrap()));
+    assert!(map.verify_hash().unwrap());
 }
 
 #[test]
@@ -156,7 +168,7 @@ fn v2_map_hash_lookup_returns_all_duplicate_content_candidates() {
         vec!["docs/original.txt", "archive/copy.txt"]
     );
 
-    // TypeScript 2.0.1 V2 resolve remains path-exact. A caller resolving a
+    // TypeScript 2.0.2 V2 resolve remains path-exact. A caller resolving a
     // moved file uses find_by_hash to obtain every possible original-path
     // candidate; duplicates are not silently collapsed to one entry.
     let missing_path = map.resolve("recovered/renamed.txt", content).unwrap();

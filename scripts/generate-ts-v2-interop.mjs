@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * Generate real TypeScript 2.0.1 V2 fixtures for the Rust interoperability tests.
+ * Generate real TypeScript 2.0.2 V1 and V2 fixtures for the Rust interoperability tests.
  *
  * The key is created by the published Majik Key CLI (npx) and remains
  * passphrase-encrypted on disk. Signatures and MJKSMAP files are produced by
- * the TypeScript SDK's actual mjksig CLI, invoked through npx from a locally
- * packed build of the pinned TypeScript source checkout.
+ * the exact published TypeScript SDK 2.0.2 package from the npm registry.
+ * The package is installed separately for its public dist modules and packed
+ * by exact version for reciprocal CLI verification.
  *
  * Usage:
- *   node scripts/generate-ts-v2-interop.mjs --ts-sdk-dir ../majik-signature
- *   node scripts/generate-ts-v2-interop.mjs --ts-sdk-dir ../majik-signature --output-dir ./target/ts-v2-interop
+ *   node scripts/generate-ts-v2-interop.mjs
+ *   node scripts/generate-ts-v2-interop.mjs --output-dir ./target/ts-v2-interop
  *
  * MAJIK_KEY_PASSPHRASE may be supplied by the caller. A test-only passphrase
  * is used when omitted; it must never be used for a real key.
@@ -27,6 +28,8 @@ import { pathToFileURL } from "node:url";
 const TEST_PASSPHRASE = "interop-test-only-passphrase";
 const FIXED_TIMESTAMP = "2026-12-09T04:00:00.000Z";
 const DEFAULT_KEY_CLI_VERSION = "1.3.0";
+const SIGNATURE_SDK_PACKAGE = "@majikah/majik-signature";
+const SIGNATURE_SDK_VERSION = "2.0.2";
 
 function readOption(name) {
   const index = process.argv.indexOf(name);
@@ -81,22 +84,6 @@ function assertCliSuccess(result, label) {
 }
 
 async function main() {
-  const tsSdkDirInput = readOption("--ts-sdk-dir") ?? process.env.MAJIK_SIGNATURE_TS_DIR;
-  if (!tsSdkDirInput) {
-    throw new Error("Provide --ts-sdk-dir or MAJIK_SIGNATURE_TS_DIR for the TypeScript SDK checkout.");
-  }
-
-  const tsSdkDir = resolve(tsSdkDirInput);
-  const packagePath = join(tsSdkDir, "package.json");
-  if (!existsSync(packagePath)) {
-    throw new Error(`TypeScript SDK package.json was not found in ${tsSdkDir}.`);
-  }
-
-  const packageJson = JSON.parse(await readFile(packagePath, "utf8"));
-  if (packageJson.name !== "@majikah/majik-signature" || packageJson.version !== "2.0.1") {
-    throw new Error("The interoperability producer must be @majikah/majik-signature 2.0.1 source.");
-  }
-
   const requestedOutput = readOption("--output-dir") ?? process.env.MAJIK_TS_INTEROP_DIR;
   const outputDir = requestedOutput
     ? resolve(requestedOutput)
@@ -106,6 +93,23 @@ async function main() {
       })();
 
   await mkdir(outputDir, { recursive: true });
+  const packageInstallRoot = join(outputDir, "_npm-sdk");
+  await mkdir(packageInstallRoot, { recursive: true });
+  run(
+    "npm",
+    ["install", "--prefix", packageInstallRoot, "--no-audit", "--no-fund", "--ignore-scripts", `${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}`],
+    { cwd: outputDir, env: process.env, stage: `Install published ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}` },
+  );
+
+  const tsSdkDir = join(packageInstallRoot, "node_modules", "@majikah", "majik-signature");
+  const packagePath = join(tsSdkDir, "package.json");
+  if (!existsSync(packagePath)) {
+    throw new Error(`Published ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION} package was not installed at the expected path.`);
+  }
+  const packageJson = JSON.parse(await readFile(packagePath, "utf8"));
+  if (packageJson.name !== SIGNATURE_SDK_PACKAGE || packageJson.version !== SIGNATURE_SDK_VERSION) {
+    throw new Error(`Expected ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}; received ${packageJson.name}@${packageJson.version}.`);
+  }
   const keyPath = join(outputDir, "majik-key.json");
   const tsaKeyPath = join(outputDir, "majik-tsa-key.json");
   const messagePath = join(outputDir, "typescript-message.txt");
@@ -212,10 +216,8 @@ async function main() {
   const tsaPublicKeys = parseJsonOutput(tsaPublicKeysOutput, "Majik Key TSA keys");
   assertCliSuccess(tsaPublicKeys, "Majik Key TSA keys");
 
-  // Build and pack the exact TypeScript SDK checkout. Version 2.0.1 is the
-  // source version under parity review and must not silently resolve to an
-  // older published npm dist-tag.
-  run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: tsSdkDir, env, stage: "TypeScript SDK npm ci" });
+  // Load cryptographic primitives from the exact installed published npm
+  // package dependency graph; do not build from a mutable source checkout.
   const requireFromTsSdk = createRequire(packagePath);
   const { zipSync, strToU8 } = requireFromTsSdk("fflate");
   const nobleFalconPath = requireFromTsSdk.resolve("@noble/post-quantum/falcon.js");
@@ -249,7 +251,7 @@ async function main() {
   const { ml_dsa44, ml_dsa65, ml_dsa87 } = await import(pathToFileURL(nobleMlDsaPath).href);
   const nobleSlhDsaPath = requireFromTsSdk.resolve("@noble/post-quantum/slh-dsa.js");
   const { slh_dsa_sha2_128s, slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_sha2_192f, slh_dsa_sha2_256s, slh_dsa_sha2_256f, slh_dsa_shake_128s, slh_dsa_shake_128f, slh_dsa_shake_192s, slh_dsa_shake_192f, slh_dsa_shake_256s, slh_dsa_shake_256f } = await import(pathToFileURL(nobleSlhDsaPath).href);
-  const pqMessage = Buffer.from("Majik Signature pinned-source ML-DSA and SLH-DSA compatibility fixture.");
+  const pqMessage = Buffer.from("Majik Signature published npm ML-DSA and SLH-DSA compatibility fixture.");
   const pqCases = [
     ["ml-dsa-44", ml_dsa44, 0x44],
     ["ml-dsa-65", ml_dsa65, 0x65],
@@ -282,11 +284,10 @@ async function main() {
     ]);
   }
 
-  run("npm", ["run", "build"], { cwd: tsSdkDir, env, stage: "TypeScript SDK build" });
   const packedOutput = run(
     "npm",
-    ["pack", "--json", "--pack-destination", outputDir],
-    { cwd: tsSdkDir, env, stage: "TypeScript SDK npm pack" },
+    ["pack", "--json", "--pack-destination", outputDir, `${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}`],
+    { cwd: outputDir, env, stage: `Pack published ${SIGNATURE_SDK_PACKAGE}@${SIGNATURE_SDK_VERSION}` },
   );
   const packed = parseJsonOutput(packedOutput, "npm pack");
   const tarballName = packed?.[0]?.filename;
@@ -308,7 +309,7 @@ async function main() {
     );
   }
 
-  await writeFile(messagePath, "TypeScript 2.0.1 generated this V2 interoperability fixture.\n", "utf8");
+  await writeFile(messagePath, "TypeScript 2.0.2 generated this V2 interoperability fixture.\n", "utf8");
 
   const signOutput = runMjksig([
     "sign",
@@ -342,7 +343,7 @@ async function main() {
 
   await writeFile(
     embeddedMessagePath,
-    "TypeScript 2.0.1 embedded V2 file fixture for Rust interoperability.\\n",
+    "TypeScript 2.0.2 embedded V2 file fixture for Rust interoperability.\\n",
     "utf8",
   );
   const embeddedSignOutput = runMjksig([
@@ -399,7 +400,7 @@ async function main() {
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
     ),
     "word/document.xml": strToU8(
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>TypeScript 2.0.1 Office interop sample.</w:t></w:r></w:p></w:body></w:document>',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>TypeScript 2.0.2 Office interop sample.</w:t></w:r></w:p></w:body></w:document>',
     ),
   }, { level: 0 });
   await writeFile(officeSourcePath, officePackage);
@@ -492,13 +493,71 @@ async function main() {
   const { MajikSignatureEnvelopeV2 } = await import(envelopeModuleUrl);
   const { MajikSignatureMapV2 } = await import(mapModuleUrl);
   const signatureModuleUrl = pathToFileURL(join(tsSdkDir, "dist/majik-signature.js")).href;
-  const keyModuleUrl = pathToFileURL(
-    join(tsSdkDir, "node_modules/@majikah/majik-key/dist/index.js"),
-  ).href;
+  // npm hoists dependencies to the install root; resolve through the
+  // published SDK package rather than assuming a nested node_modules path.
+  const keyModulePath = requireFromTsSdk.resolve("@majikah/majik-key");
+  const keyModuleUrl = pathToFileURL(keyModulePath).href;
   const hashModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/hash/index.js")).href;
   const { MajikSignature } = await import(signatureModuleUrl);
   const { MajikKey, KeyId } = await import(keyModuleUrl);
-  const { HASH_ALGORITHM_ID } = await import(hashModuleUrl);
+  const { HASH_ALGORITHM_ID, MajikHash } = await import(hashModuleUrl);
+  const cborModuleUrl = pathToFileURL(join(tsSdkDir, "dist/core/cbor/cbor.js")).href;
+  const { encodeCBOR } = await import(cborModuleUrl);
+  const v1SignatureModuleUrl = pathToFileURL(join(tsSdkDir, "dist/protocol/v1/signature.js")).href;
+  const { MajikSignatureRecordV1 } = await import(v1SignatureModuleUrl);
+  const v1EnvelopeModuleUrl = pathToFileURL(join(tsSdkDir, "dist/protocol/v1/envelope.js")).href;
+  const { MajikSignatureEnvelope } = await import(v1EnvelopeModuleUrl);
+
+  const hashContent = new TextEncoder().encode("Majik Signature cross-language hash value fixture.");
+  const hashCases = [
+    ["sha-256", HASH_ALGORITHM_ID.SHA_256],
+    ["sha-384", HASH_ALGORITHM_ID.SHA_384],
+    ["sha-512", HASH_ALGORITHM_ID.SHA_512],
+    ["sha3-256", HASH_ALGORITHM_ID.SHA3_256],
+    ["sha3-512", HASH_ALGORITHM_ID.SHA3_512],
+  ];
+  const typescriptHashJson = Object.fromEntries(
+    hashCases.map(([name, algorithm]) => [
+      name,
+      MajikHash.digest(hashContent, algorithm).toJSON(),
+    ]),
+  );
+  const typescriptHashHex = Object.fromEntries(
+    hashCases.map(([name, algorithm]) => [
+      name,
+      MajikHash.digest(hashContent, algorithm).toHex(),
+    ]),
+  );
+  const typescriptHashCbor = hashCases.map(([name, algorithm]) => [
+    name,
+    encodeCBOR(MajikHash.digest(hashContent, algorithm).toCBOR()),
+  ]);
+
+  // Pin the legacy V1 record wire formats to the same published package and
+  // the same CLI-generated Majik Key used by the V2 fixture set.
+  const v1Content = new TextEncoder().encode("TypeScript 2.0.2 V1 signature serialization fixture.");
+  const v1SigningKey = MajikKey.fromJSON(await readFile(keyPath, "utf8"));
+  await v1SigningKey.unlock(env.MAJIK_KEY_PASSPHRASE);
+  const v1Record = await MajikSignatureRecordV1.sign(v1Content, v1SigningKey, {
+    timestamp: FIXED_TIMESTAMP,
+    contentType: "text/plain",
+  });
+  const v1RecordJson = v1Record.toJSON();
+  const v1RecordCbor = v1Record.toCBOR();
+  const v1RecordSerialized = v1Record.serialize();
+  const v1PublicKeys = MajikSignatureRecordV1.publicKeysFromMajikKey(v1SigningKey);
+  const v1Verification = MajikSignatureRecordV1.verify(v1Content, v1Record, v1PublicKeys);
+  if (!v1Verification.valid) {
+    throw new Error(`The published TypeScript V1 signature fixture did not verify: ${v1Verification.reason ?? "invalid signature"}.`);
+  }
+  const v1Envelope = MajikSignatureEnvelope.empty().withSignature(v1Record.toJSON());
+  if (v1Envelope.version !== 1 || v1Envelope.signatures.length !== 1) {
+    throw new Error("The published TypeScript V1 envelope fixture did not retain its single signature.");
+  }
+  const v1EnvelopeJson = v1Envelope.toJSON();
+  const v1EnvelopeCbor = v1Envelope.toCBOR();
+  const v1EnvelopeSerialized = v1Envelope.serialize();
+  v1SigningKey.lock();
 
   const envelopeBytes = new Uint8Array(await readFile(detachedPath));
   const envelope = await MajikSignatureEnvelopeV2.fromMJKSIG(envelopeBytes);
@@ -506,7 +565,13 @@ async function main() {
   if (envelope.version !== 2 || envelopeJson.signatures.length !== 1) {
     throw new Error("TypeScript CLI did not produce the expected V2 detached envelope.");
   }
-  const signatureJson = envelope.signatures[0].toJSON();
+  const signatureRecord = envelope.signatures[0];
+  const signatureJson = signatureRecord.toJSON();
+  const signatureCbor = signatureRecord.toCBOR();
+  const signatureCompactJson = signatureRecord.toCompact();
+  const signatureSerialized = signatureRecord.serialize();
+  const envelopeCbor = envelope.toCBOR();
+  const envelopeSerialized = envelope.serialize();
 
   const mapBytes = new Uint8Array(await readFile(mapPath));
   const manifest = await MajikSignatureMapV2.fromMJKSMAP(mapBytes);
@@ -516,14 +581,14 @@ async function main() {
   }
 
   // Generate a SignRoom session signature and a separate TSA attestation via
-  // the TypeScript SDK 2.0.1 APIs. Both private keys originate from the Majik
+  // the TypeScript SDK 2.0.2 APIs. Both private keys originate from the Majik
   // Key CLI and remain encrypted at rest.
   const sessionSigningKey = MajikKey.fromJSON(await readFile(keyPath, "utf8"));
   const sessionTsaKey = MajikKey.fromJSON(await readFile(tsaKeyPath, "utf8"));
   await sessionSigningKey.unlock(env.MAJIK_KEY_PASSPHRASE);
   await sessionTsaKey.unlock(env.MAJIK_KEY_PASSPHRASE);
 
-  const sessionContent = "TypeScript 2.0.1 SignRoom session fixture with TSA attestation.\\n";
+  const sessionContent = "TypeScript 2.0.2 SignRoom session fixture with TSA attestation.\\n";
   const sessionPolicy = "immutable-typescript-v2-interop-policy";
   const sessionContext = {
     sessionId: "typescript-v2-interop-session",
@@ -599,6 +664,24 @@ async function main() {
   await Promise.all([
     writeFile(join(outputDir, "typescript-envelope.json"), JSON.stringify(envelopeJson, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-signature.json"), JSON.stringify(signatureJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-signature.cbor"), signatureCbor),
+    writeFile(join(outputDir, "typescript-signature-compact.json"), JSON.stringify(signatureCompactJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-signature-serialized.txt"), signatureSerialized, "utf8"),
+    writeFile(join(outputDir, "typescript-hash-content.bin"), hashContent),
+    writeFile(join(outputDir, "typescript-hashes.json"), JSON.stringify(typescriptHashJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-hashes-hex.json"), JSON.stringify(typescriptHashHex, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-v1-content.bin"), v1Content),
+    writeFile(join(outputDir, "typescript-v1-signature.json"), JSON.stringify(v1RecordJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-v1-signature.cbor"), v1RecordCbor),
+    writeFile(join(outputDir, "typescript-v1-signature-serialized.txt"), v1RecordSerialized, "utf8"),
+    writeFile(join(outputDir, "typescript-v1-envelope.json"), JSON.stringify(v1EnvelopeJson, null, 2) + "\n"),
+    writeFile(join(outputDir, "typescript-v1-envelope.cbor"), v1EnvelopeCbor),
+    writeFile(join(outputDir, "typescript-v1-envelope-serialized.txt"), v1EnvelopeSerialized, "utf8"),
+    ...typescriptHashCbor.map(([name, bytes]) =>
+      writeFile(join(outputDir, `typescript-hash-${name}.cbor`), bytes),
+    ),
+    writeFile(join(outputDir, "typescript-envelope.cbor"), envelopeCbor),
+    writeFile(join(outputDir, "typescript-envelope-serialized.txt"), envelopeSerialized, "utf8"),
     writeFile(join(outputDir, "typescript-mjksmap.json"), JSON.stringify(manifestJson, null, 2) + "\n"),
     writeFile(join(outputDir, "expected-signer.json"), JSON.stringify(expectedSigner, null, 2) + "\n"),
     writeFile(join(outputDir, "typescript-cli-sign.json"), JSON.stringify(verified, null, 2) + "\n"),
@@ -615,7 +698,9 @@ async function main() {
       schemaVersion: 2,
       signatureSdk: packageJson.name,
       signatureSdkVersion: packageJson.version,
-      signatureSdkCommit: process.env.MAJIK_SIGNATURE_TS_REF ?? "local-checkout",
+      signatureSdkSource: "npm-registry",
+      signatureSdkCommit: null,
+      packageInstallPath: "_npm-sdk/node_modules/@majikah/majik-signature",
       majikKeyPackage: "@majikah/majik-key",
       majikKeyVersion: DEFAULT_KEY_CLI_VERSION,
       signerId,
@@ -638,7 +723,7 @@ async function main() {
   ]);
 
   // Keep the packed CLI beside the generated fixtures. The reciprocal
-  // verification script consumes the same exact 2.0.1 package tarball after
+  // verification script consumes the same exact 2.0.2 package tarball after
   // Rust emits its .mjksig and .mjksmap artifacts.
 
   process.stdout.write(JSON.stringify({
@@ -653,7 +738,27 @@ async function main() {
       "typescript-embedded-png.png",
       "typescript-embedded-office.docx",
       "typescript-envelope.json",
+      "typescript-envelope.cbor",
+      "typescript-envelope-serialized.txt",
       "typescript-signature.json",
+      "typescript-signature.cbor",
+      "typescript-signature-compact.json",
+      "typescript-signature-serialized.txt",
+      "typescript-hash-content.bin",
+      "typescript-hashes.json",
+      "typescript-hashes-hex.json",
+      "typescript-v1-content.bin",
+      "typescript-v1-signature.json",
+      "typescript-v1-signature.cbor",
+      "typescript-v1-signature-serialized.txt",
+      "typescript-v1-envelope.json",
+      "typescript-v1-envelope.cbor",
+      "typescript-v1-envelope-serialized.txt",
+      "typescript-hash-sha-256.cbor",
+      "typescript-hash-sha-384.cbor",
+      "typescript-hash-sha-512.cbor",
+      "typescript-hash-sha3-256.cbor",
+      "typescript-hash-sha3-512.cbor",
       "typescript-folder.mjksmap",
       "typescript-mjksmap.json",
       "typescript-session.mjksig",

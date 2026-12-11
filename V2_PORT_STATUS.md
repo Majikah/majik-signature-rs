@@ -9,13 +9,13 @@
 
 ## Current status pointer
 
-For the current TypeScript 2.0.1 parity scope, completed PR #17 slices, remaining
+For the current TypeScript 2.0.2 parity scope, completed PR #17 slices, remaining
 acceptance items, and merge gate, use:
 
 - [STAGE_1_PARITY.md](STAGE_1_PARITY.md) — active Stage 1 checklist and merge gate.
 - [TEST_PARITY.md](TEST_PARITY.md) — current TypeScript-suite-to-Rust-test mapping.
 
-At the 10 December 2026 snapshot, PR #17 remains Draft and Stage 1 acceptance is still in progress. The Rust workflow pins the exact merged TypeScript PR #19 commit `0f9a1897bef45db6d11f6d112bfbd61b1af091d6`; #19 is merged and TypeScript PR #18 is closed without merging. Current implementation/test head `ab519b1099ff8425fbccd8fb1b49dae12552fcbf` passed all three required jobs in [Rust CI run #608](https://github.com/Majikah/majik-signature-rs/actions/runs/48491889177), including Rust fmt/Clippy/tests/docs, Windows path containment, and bidirectional TypeScript↔Rust artifact verification. The passing head includes the sealed-envelope append, duplicate-content MJKSMAP, atomic-output failure, and Unix symlink folder-walk tests. The active Stage 1 checklist and test map remain authoritative; several acceptance matrices remain open.
+At the 11 December 2026 PR #18 continuation snapshot, PR #17 is merged and PR #18 remains Draft. The active workflow pins `@majikah/majik-signature@2.0.2` (release commit `f954bfbb1c3861b16fa78d3e15bccf70d005ccbf`). Latest code/test head `be5828f5f0fe4f29fefef97df6dacb33a0f85cca` passed interop-script syntax checks, workspace formatting, strict Clippy, all workspace tests, and docs in [CI run #883](https://github.com/Majikah/majik-signature-rs/actions/runs/48731179962); Windows, macOS, and published-package jobs were skipped on the PR event. The full four-job workflow passed earlier on head `72cf60c6eb039315d0edbbbf5fd72db1e18be8c3` in [run #849](https://github.com/Majikah/majik-signature-rs/actions/runs/48722746565). The V1 signature and envelope JSON/CBOR/canonical-Base64 fixture paths are implemented in both directions and compile, but fixture-dependent tests skip without `MAJIK_TS_INTEROP_DIR`; live package execution remains pending a master-push interop run. The current PR branch includes subsequent documentation-only reconciliation commits; no implementation or fixture code changed after the validated code/test head. This does not declare Stage 1 complete; use `STAGE_1_PARITY_FOLLOW_UP.md` and `TEST_PARITY.md` for active work/evidence.
 
 The sections below are retained as the historical V2 resynchronization record.
 

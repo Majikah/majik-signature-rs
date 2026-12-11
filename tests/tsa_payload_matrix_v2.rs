@@ -190,3 +190,20 @@ fn v2_tsa_token_and_trusted_signer_roundtrip_preserve_authority_verification() {
     let rejected = untrusted_record.verify_tsa(Some(&wrong_trust)).unwrap();
     assert!(!rejected.trusted);
 }
+
+#[test]
+fn v2_tsa_signing_record_cannot_itself_carry_an_attached_tsa_token() {
+    let (subject, token) = fixtures();
+    let mut nested_token = token.clone();
+    let mut tsa_signing_record = (*nested_token.signature).clone();
+    tsa_signing_record.tsa = Some(Box::new(token));
+    nested_token.signature = Box::new(tsa_signing_record);
+
+    let mut record = subject.to_json();
+    record.tsa = Some(Box::new(nested_token));
+    let error = MajikSignatureRecordV2::from_json(record).unwrap_err();
+    assert!(
+        error.to_string().contains("A TSA signing record must not contain a nested TSA token"),
+        "{error}"
+    );
+}

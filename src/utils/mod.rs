@@ -5,8 +5,9 @@ pub mod migration;
 pub mod mjksmap;
 
 pub use inspection::{
-    inspect_majik_artifact, inspect_majik_artifact_json, inspect_majik_artifact_json_str,
-    MajikArtifactEncoding, MajikArtifactInspection, MajikArtifactKind, MajikArtifactValidation,
+    inspect_majik_artifact, inspect_majik_artifact_input, inspect_majik_artifact_json,
+    inspect_majik_artifact_json_str, MajikArtifactEncoding, MajikArtifactInput, MajikArtifactInspection,
+    MajikArtifactKind, MajikArtifactValidation,
 };
 pub use migration::{
     migrate_envelope_v1_to_v2, migrate_mjksig_v1_to_v2, migrate_mjksmap_json_v1_to_v2,

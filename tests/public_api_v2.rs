@@ -714,3 +714,163 @@ fn mjksmap_legacy_container_header_never_downgrades_a_non_v1_logical_schema() {
         assert!(inspection.schema_version.is_none());
     }
 }
+
+#[test]
+fn malformed_logical_v2_cbor_container_never_falls_back_to_v1() {
+    use ciborium::value::Value;
+    use majik_signature::core::cbor::{decode_cbor, encode_cbor};
+    use majik_signature::core::constants::{MJKSIG_CBOR_VERSION, MJKSIG_MAGIC};
+    use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as V1Envelope;
+    use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2 as V2Envelope;
+    use majik_signature::utils::{inspect_majik_artifact, migrate_to_latest_bytes, MajikArtifactValidation};
+
+    let key = new_key("binary-v2-no-downgrade");
+    let signature = MajikSignature::sign(b"malformed V2 binary envelope", &key, None).unwrap();
+    let valid = V2Envelope::empty().with_signature(&signature).unwrap();
+    let mut logical = decode_cbor(&valid.to_cbor().unwrap()).unwrap();
+
+    let Value::Map(fields) = &mut logical else {
+        panic!("V2 envelope CBOR must have a map root");
+    };
+    let signatures = fields
+        .iter_mut()
+        .find_map(|(key, value)| match key {
+            Value::Text(key) if key == "signatures" => Some(value),
+            _ => None,
+        })
+        .expect("V2 envelope CBOR contains signatures");
+    *signatures = Value::Array(vec![Value::Null]);
+
+    let payload = encode_cbor(&logical).unwrap();
+    let mut container = MJKSIG_MAGIC.to_vec();
+    container.push(MJKSIG_CBOR_VERSION);
+    container.push(0);
+    container.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    container.extend_from_slice(&payload);
+
+    assert!(V1Envelope::from_mjksig(&container).is_err());
+    assert!(V2Envelope::from_mjksig(&container).is_err());
+    assert!(migrate_to_latest_bytes(&container).is_err());
+
+    let inspection = inspect_majik_artifact(&container, true);
+    assert_eq!(inspection.validation, MajikArtifactValidation::Invalid);
+    assert!(!inspection.supported);
+    assert!(inspection.schema_version.is_none());
+}
+
+#[test]
+fn v2_record_json_cbor_compact_and_serialized_forms_roundtrip_fail_closed() {
+    use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
+    use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+    use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
+
+    let key = new_key("v2-record-serialization-boundaries");
+    let content = b"V2 record model encodings preserve one canonical signature contract";
+    let record = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    let expected_algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let trusted = MajikSignatureEmbedV2::expected_signer_from_key(&key, &expected_algorithms).unwrap();
+
+    // JSON, raw CBOR, and canonical Base64 serialization must all reconstruct
+    // the same validated logical record.
+    let json = record.to_json();
+    assert_eq!(MajikSignatureRecordV2::from_json(json.clone()).unwrap().to_json(), json);
+
+    let cbor = record.to_cbor().unwrap();
+    let from_cbor = MajikSignatureRecordV2::from_cbor(&cbor).unwrap();
+    assert_eq!(from_cbor.to_json(), json);
+
+    let serialized = record.serialize().unwrap();
+    assert_eq!(record.to_string().unwrap(), serialized);
+    let from_serialized = MajikSignatureRecordV2::deserialize(&serialized).unwrap();
+    assert_eq!(from_serialized.to_json(), json);
+
+    for candidate in [&record, &from_cbor, &from_serialized] {
+        candidate.validate().unwrap();
+        let verification = candidate.verify(content, &trusted, None).unwrap();
+        assert!(verification.valid, "{:?}", verification.reason);
+    }
+
+    // Compact data deliberately excludes public keys. Rehydration is possible
+    // only with a separately resolved, complete trusted key set.
+    let compact = record.to_compact();
+    assert_eq!(compact.v, 2);
+    let from_compact = MajikSignatureRecordV2::from_compact(compact.clone(), &trusted).unwrap();
+    assert_eq!(from_compact.to_json(), json);
+    assert!(from_compact.verify(content, &trusted, None).unwrap().valid);
+
+    let mut unsupported_compact_version = compact.clone();
+    unsupported_compact_version.v = 1;
+    assert!(MajikSignatureRecordV2::from_compact(unsupported_compact_version, &trusted).is_err());
+
+    let mut wrong_compact_signer = compact.clone();
+    wrong_compact_signer.signer_id.push('x');
+    assert!(MajikSignatureRecordV2::from_compact(wrong_compact_signer, &trusted).is_err());
+
+    let mut wrong_compact_algorithms = compact.clone();
+    wrong_compact_algorithms.signatures[0].alg = "pq:fn-dsa-512".into();
+    assert!(MajikSignatureRecordV2::from_compact(wrong_compact_algorithms, &trusted).is_err());
+
+    let mut incomplete_trust = trusted.clone();
+    incomplete_trust.keys.clear();
+    assert!(MajikSignatureRecordV2::from_compact(compact, &incomplete_trust).is_err());
+
+    // Invalid UTF-8/JSON, malformed Base64, and noncanonical Base64 must fail
+    // closed instead of being normalized into a different record.
+    assert!(MajikSignatureRecordV2::deserialize("").is_err());
+    assert!(MajikSignatureRecordV2::deserialize("not-base64!").is_err());
+    assert!(MajikSignatureRecordV2::deserialize("AA==").is_err());
+    let noncanonical = format!("{serialized}=");
+    assert!(MajikSignatureRecordV2::deserialize(&noncanonical).is_err());
+
+    let mut cbor_with_trailing_item = cbor;
+    cbor_with_trailing_item.push(0xf6);
+    assert!(MajikSignatureRecordV2::from_cbor(&cbor_with_trailing_item).is_err());
+}
+
+#[test]
+fn v2_record_exposes_typescript_equivalent_inspection_and_expiry_helpers() {
+    use jiff::Timestamp;
+    use majik_signature::protocol::v2::embed::MajikSignatureEmbedV2;
+    use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
+    use majik_signature::protocol::v2::types::SignOptionsV2;
+    use majik_signature::DEFAULT_SIGNATURE_ALGORITHMS;
+
+    let key = new_key("v2-record-public-inspection");
+    let content = b"V2 convenience accessors retain structural and expiry semantics";
+    let expiry = "2026-12-11T12:00:00.000Z";
+    let options = SignOptionsV2 {
+        valid_until: Some(expiry.into()),
+        content_type: Some("text/plain".into()),
+        timestamp: Some("2026-12-11T11:00:00.000Z".into()),
+        ..SignOptionsV2::default()
+    };
+    let record = MajikSignatureRecordV2::sign(content, &key, Some(&options)).unwrap();
+    let algorithms: Vec<String> =
+        DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|value| (*value).to_string()).collect();
+    let trusted = MajikSignatureEmbedV2::expected_signer_from_key(&key, &algorithms).unwrap();
+
+    assert_eq!(record.version(), 2);
+    assert_eq!(record.payload_version(), 2);
+    assert_eq!(record.signer_id(), trusted.signer_id);
+    assert_eq!(record.keys().len(), 2);
+    assert_eq!(record.content_type(), Some("text/plain"));
+    assert_eq!(record.timestamp(), "2026-12-11T11:00:00.000Z");
+    assert_eq!(record.signatures().len(), 2);
+    assert!(record.content_hash().is_ok());
+    assert_eq!(record.valid_until(), Some(expiry));
+    assert_eq!(record.allowlist_hash().unwrap(), None);
+    assert_eq!(record.version_chain_hash().unwrap(), None);
+    assert_eq!(record.session_context_hash().unwrap(), None);
+    assert_eq!(record.policy_hash().unwrap(), None);
+    assert_eq!(record.tsa(), None);
+    assert!(!record.has_tsa());
+    assert_eq!(record.extract_public_keys(), trusted);
+    assert!(record.is_valid());
+    assert!(!record.is_expired(Some("2026-12-11T11:59:59.999Z".parse::<Timestamp>().unwrap())));
+    assert!(!record.is_expired(Some(expiry.parse::<Timestamp>().unwrap())));
+    assert!(record.is_expired(Some("2026-12-11T12:00:00.001Z".parse::<Timestamp>().unwrap())));
+    let never_expires = MajikSignatureRecordV2::sign(content, &key, None).unwrap();
+    assert_eq!(never_expires.valid_until(), None);
+    assert!(!never_expires.is_expired(None));
+}

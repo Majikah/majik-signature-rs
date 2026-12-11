@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [master]
+
   pull_request:
-    branches: [main, master]
+    branches: [master]
+    types: [opened, synchronize, reopened]
+
   workflow_call:
 
 permissions:
@@ -15,11 +18,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Run on every branch push, PR, and reusable workflow call.
   ci:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
+
+      # Keep the published-package interoperability scripts syntax-checked on
+      # PRs without installing npm dependencies or running the expensive job.
+      - name: Check V1/V2 interoperability script syntax
+        run: |
+          node --check scripts/generate-ts-v2-interop.mjs
+          node --check scripts/verify-rust-v2-interop.mjs
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -32,8 +43,10 @@ jobs:
       - run: cargo test --workspace --all-features
       - run: cargo doc --workspace --no-deps
 
+  # Run only after a push to master.
   windows-cli-path-containment:
     name: Windows CLI path containment regression
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: windows-latest
 
     steps:
@@ -73,27 +86,42 @@ jobs:
       # - name: Compile benchmark runner
       #   run: cargo check --manifest-path benchmark/core/Cargo.toml --release
 
+  macos-cli-filesystem-regressions:
+    name: macOS CLI filesystem regressions
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Exercise Unix symlink handling on macOS
+        run: cargo test --features cli --lib symlink -- --nocapture
+
+      - name: Exercise no-clobber contention and interrupted staging
+        run: |
+          cargo test --features cli --lib concurrent_no_overwrite_writers_have_exactly_one_winner
+          cargo test --features cli --lib abrupt_process_termination_during_staging_preserves_existing_destination
+
+      - name: Reject folder output nested inside the input tree
+        run: cargo test --features cli --test cli folder_output_cannot_be_nested_inside_the_input_tree -- --exact
+
+  # Run on master pushes and on PR #18 to close its published-package fixture gate.
   typescript-v2-interop:
-    name: TypeScript 2.0.1 CLI interoperability
+    name: TypeScript 2.0.2 CLI interoperability
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.number == 18) }}
     runs-on: ubuntu-latest
 
     env:
       MAJIK_KEY_PASSPHRASE: interop-test-only-passphrase
       MAJIK_TS_INTEROP_DIR: .ci/majik-ts-v2-interop
       RUST_TS_INTEROP_OUTPUT_DIR: .ci/majik-rust-v2-interop
-      MAJIK_SIGNATURE_TS_REF: 0f9a1897bef45db6d11f6d112bfbd61b1af091d6
 
     steps:
       - uses: actions/checkout@v4
-
-      # Pin the merged TypeScript 2.0.1 source with fixed-length padded Falcon Round 3
-      # compatibility from Majikah/majik-signature PR #19; do not float main.
-      # The SDK package is packed locally and executed with npx.
-      - uses: actions/checkout@v4
-        with:
-          repository: Majikah/majik-signature
-          ref: 0f9a1897bef45db6d11f6d112bfbd61b1af091d6
-          path: .interop/majik-signature-ts
 
       - uses: actions/setup-node@v4
         with:
@@ -103,11 +131,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Generate TypeScript V2 artifacts with the Majik Key and Majik Signature CLIs
+      - name: Generate TypeScript 2.0.2 artifacts with the Majik Key and Majik Signature CLIs
         run: |
           mkdir -p "$RUST_TS_INTEROP_OUTPUT_DIR"
           node scripts/generate-ts-v2-interop.mjs \
-            --ts-sdk-dir .interop/majik-signature-ts \
             --output-dir "$MAJIK_TS_INTEROP_DIR"
 
       - name: Verify TypeScript V2 artifacts with Rust
@@ -117,5 +144,4 @@ jobs:
         run: |
           node scripts/verify-rust-v2-interop.mjs \
             --interop-dir "$MAJIK_TS_INTEROP_DIR" \
-            --rust-output-dir "$RUST_TS_INTEROP_OUTPUT_DIR" \
-            --ts-sdk-dir .interop/majik-signature-ts
+            --rust-output-dir "$RUST_TS_INTEROP_OUTPUT_DIR"

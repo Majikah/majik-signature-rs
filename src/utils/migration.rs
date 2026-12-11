@@ -8,6 +8,7 @@ use crate::core::constants::{MJKSIG_CBOR_VERSION, MJKSMAP_CBOR_VERSION, MJKSMAP_
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
+use crate::protocol::v1::signature::MajikSignature as MajikSignatureV1;
 use crate::protocol::v1::types::{MajikSignatureJSON, MjksMapJSON, MultiSigEnvelope};
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::mjksmap::{MajikSignatureMapV2, MjksMapV2Input};
@@ -52,6 +53,18 @@ pub enum MigrationInput<'a> {
     MjksmapV1(&'a MjksMapJSON),
     /// A typed V2 MJKSMAP manifest.
     MjksmapV2(MjksMapV2Input),
+    /// A V1 signature object instance, preserving its original signed payload.
+    SignatureV1Instance(&'a MajikSignatureV1),
+    /// A validated V2 signature object instance.
+    SignatureV2Instance(&'a MajikSignatureRecordV2),
+    /// A V1 envelope object instance.
+    EnvelopeV1Instance(&'a MajikSignatureEnvelope),
+    /// A validated V2 envelope object instance.
+    EnvelopeV2Instance(&'a MajikSignatureEnvelopeV2),
+    /// A V1 MJKSMAP object instance.
+    MjksmapV1Instance(&'a MajikSignatureMap),
+    /// A validated V2 MJKSMAP object instance.
+    MjksmapV2Instance(&'a MajikSignatureMapV2),
 }
 
 /// Discriminated latest-schema result, matching the TypeScript `migrateToLatest` output.
@@ -102,54 +115,92 @@ pub fn migrate_to_latest(input: MigrationInput<'_>) -> R<MigratedMajikArtifact> 
             .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
         MigrationInput::MjksmapV2(value) => MajikSignatureMapV2::from_json(value)
             .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
+        MigrationInput::SignatureV1Instance(value) => migrate_signature_v1_to_v2(&value.to_json())
+            .map(|value| MigratedMajikArtifact::Signature { value }),
+        MigrationInput::SignatureV2Instance(value) => {
+            normalize_signature_v2(value.to_json()).map(|value| MigratedMajikArtifact::Signature { value })
+        }
+        MigrationInput::EnvelopeV1Instance(value) => {
+            migrate_envelope_v1_to_v2(&value.to_json()).map(|value| MigratedMajikArtifact::Envelope { value })
+        }
+        MigrationInput::EnvelopeV2Instance(value) => MajikSignatureEnvelopeV2::from_json(value.to_json())
+            .map(|value| MigratedMajikArtifact::Envelope { value }),
+        MigrationInput::MjksmapV1Instance(value) => migrate_mjksmap_json_v1_to_v2(&value.to_json())
+            .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None }),
+        MigrationInput::MjksmapV2Instance(value) => {
+            let json = value.to_json();
+            MajikSignatureMapV2::from_json(MjksMapV2Input {
+                version: json.version,
+                created_at: json.created_at,
+                entries: json.entries,
+                hash: Some(json.hash),
+            })
+            .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None })
+        }
     }
 }
 
 /// Normalize JSON object input using the same signature/envelope/map discrimination
 /// rules as the TypeScript utility.
 pub fn migrate_to_latest_json(input: &serde_json::Value) -> R<MigratedMajikArtifact> {
-    let inspection = inspect_majik_artifact_json(input, true);
+    let version = input.get("version").and_then(serde_json::Value::as_f64);
+    let normalized_input = match version {
+        Some(value) if value == 1.0 || value == 2.0 => {
+            let mut normalized = input.clone();
+            if let Some(object) = normalized.as_object_mut() {
+                object.insert("version".into(), serde_json::Value::from(value as u64));
+            }
+            normalized
+        }
+        _ => input.clone(),
+    };
+    let inspection = inspect_majik_artifact_json(&normalized_input, true);
     if !inspection.supported {
         return Err(MajikSignatureError::serialization(
             inspection.error.unwrap_or_else(|| "Unsupported Majik Signature JSON artifact".into()),
         ));
     }
     match (inspection.kind, inspection.schema_version) {
-        (MajikArtifactKind::Signature, Some(1)) => {
-            let value: MajikSignatureJSON = serde_json::from_value(input.clone()).map_err(|error| {
-                MajikSignatureError::serialization_with_cause("Invalid V1 signature JSON", error)
-            })?;
+        (MajikArtifactKind::Signature, Some(1.0)) => {
+            let value: MajikSignatureJSON =
+                serde_json::from_value(normalized_input.clone()).map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V1 signature JSON", error)
+                })?;
             migrate_signature_v1_to_v2(&value).map(|value| MigratedMajikArtifact::Signature { value })
         }
-        (MajikArtifactKind::Signature, Some(2)) => {
-            let value: MajikSignatureV2JSON = serde_json::from_value(input.clone()).map_err(|error| {
-                MajikSignatureError::serialization_with_cause("Invalid V2 signature JSON", error)
-            })?;
+        (MajikArtifactKind::Signature, Some(2.0)) => {
+            let value: MajikSignatureV2JSON =
+                serde_json::from_value(normalized_input.clone()).map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V2 signature JSON", error)
+                })?;
             normalize_signature_v2(value).map(|value| MigratedMajikArtifact::Signature { value })
         }
-        (MajikArtifactKind::Envelope, Some(1)) => {
-            let value: MultiSigEnvelope = serde_json::from_value(input.clone()).map_err(|error| {
-                MajikSignatureError::serialization_with_cause("Invalid V1 envelope JSON", error)
-            })?;
+        (MajikArtifactKind::Envelope, Some(1.0)) => {
+            let value: MultiSigEnvelope =
+                serde_json::from_value(normalized_input.clone()).map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V1 envelope JSON", error)
+                })?;
             migrate_envelope_v1_to_v2(&value).map(|value| MigratedMajikArtifact::Envelope { value })
         }
-        (MajikArtifactKind::Envelope, Some(2)) => {
-            let value: MultiSigEnvelopeV2JSON = serde_json::from_value(input.clone()).map_err(|error| {
-                MajikSignatureError::serialization_with_cause("Invalid V2 envelope JSON", error)
-            })?;
+        (MajikArtifactKind::Envelope, Some(2.0)) => {
+            let value: MultiSigEnvelopeV2JSON =
+                serde_json::from_value(normalized_input.clone()).map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V2 envelope JSON", error)
+                })?;
             MajikSignatureEnvelopeV2::from_json(value).map(|value| MigratedMajikArtifact::Envelope { value })
         }
-        (MajikArtifactKind::Mjksmap, Some(1)) => {
-            let value: MjksMapJSON = serde_json::from_value(input.clone()).map_err(|error| {
+        (MajikArtifactKind::Mjksmap, Some(1.0)) => {
+            let value: MjksMapJSON = serde_json::from_value(normalized_input.clone()).map_err(|error| {
                 MajikSignatureError::serialization_with_cause("Invalid V1 MJKSMAP JSON", error)
             })?;
             migrate_mjksmap_json_v1_to_v2(&value)
                 .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None })
         }
-        (MajikArtifactKind::Mjksmap, Some(2)) => {
-            let value: MjksMapV2Input = serde_json::from_value(input.clone()).map_err(|error| {
-                MajikSignatureError::serialization_with_cause("Invalid V2 MJKSMAP JSON", error)
-            })?;
+        (MajikArtifactKind::Mjksmap, Some(2.0)) => {
+            let value: MjksMapV2Input =
+                serde_json::from_value(normalized_input.clone()).map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V2 MJKSMAP JSON", error)
+                })?;
             MajikSignatureMapV2::from_json(value)
                 .map(|value| MigratedMajikArtifact::Mjksmap { value, bytes: None })
         }
@@ -173,12 +224,12 @@ pub fn migrate_to_latest_bytes(input: &[u8]) -> R<MigratedMajikArtifact> {
             let bytes = value.to_mjksig_bytes()?;
             Ok(MigratedMajikArtifact::Mjksig { value, bytes })
         }
-        (MajikArtifactKind::Mjksmap, Some(1)) => {
+        (MajikArtifactKind::Mjksmap, Some(1.0)) => {
             let bytes = migrate_mjksmap_v1_to_v2(input)?;
             let value = MajikSignatureMapV2::from_mjksmap(&bytes)?;
             Ok(MigratedMajikArtifact::Mjksmap { value, bytes: Some(bytes) })
         }
-        (MajikArtifactKind::Mjksmap, Some(2)) => {
+        (MajikArtifactKind::Mjksmap, Some(2.0)) => {
             let value = MajikSignatureMapV2::from_mjksmap(input)?;
             let bytes = value.to_mjksmap_bytes()?;
             Ok(MigratedMajikArtifact::Mjksmap { value, bytes: Some(bytes) })

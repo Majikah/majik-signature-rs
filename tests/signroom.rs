@@ -365,6 +365,19 @@ fn session_file_api_verifies_individual_challenges_and_visual_stamp_revisions() 
         result.signer_id.as_deref() == Some(participant.fingerprint())
             && result.reason.as_deref().unwrap_or_default().contains("No authoritative session context")
     }));
+
+    verify_options.expected_session_contexts.insert(
+        participant.fingerprint().to_string(),
+        context("another-session", "challenge-file-participant-mixed"),
+    );
+    let mixed_session = MajikSignature::verify_session_file(
+        &participant_signed.blob,
+        participant_signed.mjksig.as_slice(),
+        &verify_options,
+    )
+    .unwrap();
+    assert!(!mixed_session.valid);
+    assert!(mixed_session.reason.unwrap().contains("same SignRoom session"));
 }
 
 #[test]

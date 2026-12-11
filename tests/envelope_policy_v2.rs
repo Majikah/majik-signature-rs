@@ -3,12 +3,13 @@
 mod common;
 
 use common::new_key;
+use majik_signature::protocol::v1::envelope::MajikSignatureEnvelope as V1Envelope;
 use majik_signature::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{
     EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, SignOptionsV2,
 };
-use majik_signature::HashAlgorithmId;
+use majik_signature::{HashAlgorithmId, DEFAULT_SIGNATURE_ALGORITHMS};
 
 fn algorithms() -> Vec<String> {
     vec!["classic:ed25519".into(), "pq:ml-dsa-87".into()]
@@ -42,8 +43,15 @@ fn create_issuer_record(
     issuer: &majik_key::MajikKey,
     envelope: &MajikSignatureEnvelopeV2,
 ) -> MajikSignatureRecordV2 {
-    let issuer_algorithms = algorithms();
     let policy = envelope.to_json().policy.unwrap();
+    // The issuer itself must establish the signed policy using an algorithm
+    // profile permitted by that policy. For an explicit allowlist, select one
+    // valid issuer profile from that list rather than constructing an invalid
+    // policy/issuer pair before the participant-negative assertion runs.
+    let issuer_algorithms = match &policy.algorithms {
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => allowed_algorithms.clone(),
+        EnvelopeAlgorithmRuleV2::Issuer | EnvelopeAlgorithmRuleV2::Open => algorithms(),
+    };
     let policy_hash =
         MajikSignatureEnvelopeV2::hash_policy(&policy, &issuer_algorithms, Some(HashAlgorithmId::Sha3_256))
             .unwrap();
@@ -93,6 +101,73 @@ fn assert_v1_policy_append_allowed(
     // The issuer always signs the full profile. This value is checked to keep
     // the scenario matrix coupled to the profile the policy commitment covers.
     assert_eq!(issuer_algorithms, algorithms());
+}
+
+fn assert_v2_policy_append_allowed(
+    issuer: &majik_key::MajikKey,
+    signer_rule: EnvelopeSignerRuleV2,
+    algorithm_rule: EnvelopeAlgorithmRuleV2,
+    participant: &majik_key::MajikKey,
+    participant_algorithms: &[String],
+    label: &str,
+) {
+    let envelope = MajikSignatureEnvelopeV2::empty()
+        .with_policy(
+            EnvelopePolicyOptionsV2 { signers: signer_rule, algorithms: algorithm_rule },
+            issuer.fingerprint(),
+        )
+        .unwrap();
+    let issuer_record = create_issuer_record(label.as_bytes(), issuer, &envelope);
+    let signed = envelope.with_signature(&issuer_record).unwrap();
+    let participant_record = MajikSignatureRecordV2::sign(
+        label.as_bytes(),
+        participant,
+        Some(&SignOptionsV2 {
+            algorithms: Some(participant_algorithms.to_vec()),
+            timestamp: Some("2026-12-10T00:01:00.000Z".into()),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+    let completed = signed.with_signature(&participant_record).unwrap_or_else(|error| {
+        panic!("V2 policy combination must authorize its permitted append ({label}): {error}")
+    });
+    assert_eq!(completed.signatures().len(), 2, "{label}");
+    assert!(completed.verify_policy_integrity().valid, "{label}");
+}
+
+fn assert_v2_policy_append_rejected(
+    issuer: &majik_key::MajikKey,
+    signer_rule: EnvelopeSignerRuleV2,
+    algorithm_rule: EnvelopeAlgorithmRuleV2,
+    participant: &majik_key::MajikKey,
+    participant_algorithms: &[String],
+    expected_error: &str,
+    label: &str,
+) {
+    let envelope = MajikSignatureEnvelopeV2::empty()
+        .with_policy(
+            EnvelopePolicyOptionsV2 { signers: signer_rule, algorithms: algorithm_rule },
+            issuer.fingerprint(),
+        )
+        .unwrap();
+    let issuer_record = create_issuer_record(label.as_bytes(), issuer, &envelope);
+    let signed = envelope.with_signature(&issuer_record).unwrap();
+    let participant_record = MajikSignatureRecordV2::sign(
+        label.as_bytes(),
+        participant,
+        Some(&SignOptionsV2 {
+            algorithms: Some(participant_algorithms.to_vec()),
+            timestamp: Some("2026-12-10T00:01:00.000Z".into()),
+            ..SignOptionsV2::default()
+        }),
+    )
+    .unwrap();
+    let error = signed.with_signature(&participant_record).unwrap_err();
+    assert!(
+        error.to_string().contains(expected_error),
+        "unexpected V2 policy rejection for {label}: {error}"
+    );
 }
 
 #[test]
@@ -487,4 +562,232 @@ fn v1_policy_append_authorization_covers_every_signer_and_algorithm_rule_pair() 
         &subset,
         "open-open",
     );
+}
+
+#[test]
+fn issuer_policy_append_authorization_covers_every_signer_and_algorithm_rule_pair() {
+    let issuer = new_key("policy-v2-matrix-issuer");
+    let allowlisted_full = new_key("policy-v2-matrix-allowlisted-full");
+    let allowlisted_subset = new_key("policy-v2-matrix-allowlisted-subset");
+    let open_full = new_key("policy-v2-matrix-open-full");
+    let open_subset = new_key("policy-v2-matrix-open-subset");
+    let issuer_algorithms = algorithms();
+    let subset = vec!["pq:ml-dsa-87".to_string()];
+
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let full_trust = trusted(&allowlisted_full, &issuer_algorithms);
+    let subset_trust = trusted(&allowlisted_subset, &subset);
+
+    // allowlist × issuer: the permitted participant uses the exact issuer profile.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), full_trust] },
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &allowlisted_full,
+        &issuer_algorithms,
+        "v2-allowlist-issuer",
+    );
+
+    // allowlist × allowlist: participant identity and algorithm profile are both bounded.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), subset_trust.clone()] },
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: issuer_algorithms.clone() },
+        &allowlisted_subset,
+        &subset,
+        "v2-allowlist-allowlist",
+    );
+
+    // allowlist × open: identity is restricted but the algorithm policy is open.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), subset_trust] },
+        EnvelopeAlgorithmRuleV2::Open,
+        &allowlisted_subset,
+        &subset,
+        "v2-allowlist-open",
+    );
+
+    // open × issuer: identity is unrestricted but the profile must equal the issuer.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &open_full,
+        &issuer_algorithms,
+        "v2-open-issuer",
+    );
+
+    // open × allowlist: identity is unrestricted while algorithms remain bounded.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: issuer_algorithms },
+        &open_subset,
+        &subset,
+        "v2-open-allowlist",
+    );
+
+    // open × open: neither participant identity nor algorithm profile is constrained.
+    assert_v2_policy_append_allowed(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Open,
+        &open_subset,
+        &subset,
+        "v2-open-open",
+    );
+}
+
+#[test]
+fn issuer_policy_rejects_invalid_profiles_for_each_open_signer_rule_pair() {
+    let issuer = new_key("policy-v2-open-rule-issuer");
+    let issuer_algorithms = algorithms();
+    let subset = vec!["pq:ml-dsa-87".to_string()];
+    let participant_full = new_key("policy-v2-open-rule-full");
+    let participant_subset = new_key("policy-v2-open-rule-subset");
+
+    // Open signer identity does not waive the exact issuer profile rule.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &participant_subset,
+        &subset,
+        "Every succeeding signer must use the exact algorithm set selected by the issuer",
+        "v2-open-issuer-wrong-profile",
+    );
+
+    // Open signer identity does not waive an explicit algorithm allowlist.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Open,
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: subset },
+        &participant_full,
+        &issuer_algorithms,
+        "Signer selected an algorithm outside policy.algorithms.allowedAlgorithms",
+        "v2-open-allowlist-unauthorized-algorithm",
+    );
+}
+
+#[test]
+fn issuer_policy_rejects_invalid_profiles_for_each_allowlist_signer_rule_pair() {
+    let issuer = new_key("policy-v2-allowlist-rule-issuer");
+    let allowlisted_full = new_key("policy-v2-allowlist-rule-full");
+    let allowlisted_subset = new_key("policy-v2-allowlist-rule-subset");
+    let outsider = new_key("policy-v2-allowlist-rule-outsider");
+    let issuer_algorithms = algorithms();
+    let subset = vec!["pq:ml-dsa-87".to_string()];
+
+    let issuer_trust = trusted(&issuer, &issuer_algorithms);
+    let full_trust = trusted(&allowlisted_full, &issuer_algorithms);
+    let subset_trust = trusted(&allowlisted_subset, &subset);
+
+    // allowlist × issuer: a known signer using a different profile is denied.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist { allowed_signers: vec![issuer_trust.clone(), subset_trust] },
+        EnvelopeAlgorithmRuleV2::Issuer,
+        &allowlisted_subset,
+        &subset,
+        "Every succeeding signer must use the exact algorithm set selected by the issuer",
+        "v2-allowlist-issuer-wrong-profile",
+    );
+
+    // allowlist × allowlist: a known signer cannot add an algorithm outside policy.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            // The issuer selects only ML-DSA-87 under this policy, so its
+            // allowlisted public-key profile must match that selected set.
+            allowed_signers: vec![trusted(&issuer, &subset), full_trust],
+        },
+        EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: subset },
+        &allowlisted_full,
+        &issuer_algorithms,
+        "Signer selected an algorithm outside policy.algorithms.allowedAlgorithms",
+        "v2-allowlist-allowlist-outside-profile",
+    );
+
+    // allowlist × open: open algorithm selection does not authorize an unknown signer.
+    assert_v2_policy_append_rejected(
+        &issuer,
+        EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust, trusted(&allowlisted_full, &issuer_algorithms)],
+        },
+        EnvelopeAlgorithmRuleV2::Open,
+        &outsider,
+        &issuer_algorithms,
+        "Signer is not present in envelope.policy.signers.allowedSigners",
+        "v2-allowlist-open-outsider",
+    );
+}
+
+#[test]
+fn v2_envelope_inspection_accessors_track_open_policy_and_seal_states() {
+    use majik_signature::core::signature::SignatureHandlerRegistry;
+
+    let open = MajikSignatureEnvelopeV2::empty();
+    let all_algorithms =
+        SignatureHandlerRegistry::list().iter().map(|algorithm| algorithm.id.to_string()).collect::<Vec<_>>();
+    assert_eq!(open.version(), 2);
+    assert_eq!(open.policy(), None);
+    assert_eq!(open.allowlist(), None);
+    assert_eq!(open.allowlist_signer_id(), None);
+    assert_eq!(open.allowed_signing_algorithms(), all_algorithms);
+    assert!(open.algorithms().is_empty());
+    assert!(open.seal().is_none());
+    assert!(open.chain_anchors().is_empty());
+    assert!(open.file_versions().is_empty());
+    assert!(open.computed_allowlist_hash().unwrap().is_none());
+    assert!(open.get_seal_info().is_none());
+
+    let issuer = new_key("v2-envelope-inspection-issuer");
+    let participant = new_key("v2-envelope-inspection-participant");
+    let policy_algorithms = vec!["classic:ed25519".to_string()];
+    let issuer_trust = trusted(&issuer, &policy_algorithms);
+    let participant_trust = trusted(&participant, &algorithms());
+    let issuer_id = issuer_trust.signer_id.clone();
+    let policy = EnvelopePolicyOptionsV2 {
+        signers: EnvelopeSignerRuleV2::Allowlist {
+            allowed_signers: vec![issuer_trust.clone(), participant_trust],
+        },
+        algorithms: EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms: policy_algorithms.clone() },
+    };
+    let configured = open.with_policy(policy, &issuer_id).unwrap();
+
+    assert_eq!(configured.policy().unwrap().issuer_signer_id, issuer_id);
+    assert_eq!(configured.allowlist().unwrap().len(), 2);
+    assert_eq!(configured.allowlist_signer_id(), Some(issuer_id.as_str()));
+    assert_eq!(configured.allowed_signing_algorithms(), policy_algorithms);
+    assert!(configured.computed_allowlist_hash().unwrap().is_some());
+    assert_eq!(configured.seal(), None);
+    assert!(configured.get_seal_info().is_none());
+
+    let issuer_record = create_issuer_record(b"envelope inspection metadata", &issuer, &configured);
+    let signed = configured.with_signature(&issuer_record).unwrap();
+    assert_eq!(signed.signatures().len(), 1);
+    assert_eq!(signed.algorithms(), &["classic:ed25519".to_string()]);
+    assert_eq!(signed.allowed_signing_algorithms(), vec!["classic:ed25519"]);
+
+    let sealed =
+        signed.with_seal(&issuer_id, "2026-12-11T12:00:00.000Z", Some(HashAlgorithmId::Sha3_512)).unwrap();
+    assert!(sealed.is_sealed());
+    assert!(sealed.seal().is_some());
+    assert!(sealed.verify_seal().valid);
+    assert_eq!(sealed.get_seal_info(), Some(sealed.verify_seal()));
+}
+
+#[test]
+fn v1_envelope_exposes_default_algorithm_profile_and_typed_seal_hash() {
+    let envelope = V1Envelope::empty();
+    assert_eq!(envelope.version(), 1);
+    assert_eq!(envelope.allowed_signing_algorithms(), &DEFAULT_SIGNATURE_ALGORITHMS);
+    assert!(envelope.seal_hash_value().unwrap().is_none());
+
+    let sealed = envelope.with_seal("v1-seal-inspection-issuer", Some("2026-12-11T12:00:00.000Z")).unwrap();
+    let seal_hash = sealed.seal_hash_value().unwrap().expect("sealed V1 envelope has a typed hash");
+    assert_eq!(seal_hash.alg(), HashAlgorithmId::Sha3_512);
+    assert_eq!(seal_hash.to_hex(), sealed.seal_hash().unwrap());
+    assert!(sealed.verify_seal().valid);
 }

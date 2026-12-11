@@ -376,9 +376,25 @@ impl MajikSignatureRecordV2 {
         Self::from_json(json)
     }
 
+    /// Return the V2 schema version.
+    pub fn version(&self) -> u8 {
+        self.data.version
+    }
+
+    /// Return the canonical signing-payload version (1 for migrated V1 evidence).
+    pub fn payload_version(&self) -> u8 {
+        self.data.payload_version
+    }
+
     /// Return the signer fingerprint.
     pub fn signer_id(&self) -> &str {
         &self.data.signer_id
+    }
+
+    /// Return the embedded public-key entries. These are not trusted merely
+    /// because they are present in the record.
+    pub fn keys(&self) -> &[SignerKeyEntry] {
+        &self.data.keys
     }
 
     /// Return the algorithm-tagged content hash.
@@ -386,9 +402,82 @@ impl MajikSignatureRecordV2 {
         MajikHash::from_json(&self.data.content_hash)
     }
 
+    /// Return the optional content/media type included in the signing payload.
+    pub fn content_type(&self) -> Option<&str> {
+        self.data.content_type.as_deref()
+    }
+
+    /// Return the timestamp string included in the canonical signing payload.
+    pub fn timestamp(&self) -> &str {
+        &self.data.timestamp
+    }
+
+    /// Return the algorithm-tagged signatures over this record's canonical payload.
+    pub fn signatures(&self) -> &[SignatureEntry] {
+        &self.data.signatures
+    }
+
+    /// Return the optional legacy/V2 allowlist commitment.
+    pub fn allowlist_hash(&self) -> R<Option<MajikHash>> {
+        self.data.allowlist_hash.as_ref().map(MajikHash::from_json).transpose()
+    }
+
+    /// Return the optional expiry timestamp.
+    pub fn valid_until(&self) -> Option<&str> {
+        self.data.valid_until.as_deref()
+    }
+
+    /// Return the optional revision-chain commitment.
+    pub fn version_chain_hash(&self) -> R<Option<MajikHash>> {
+        self.data.version_chain_hash.as_ref().map(MajikHash::from_json).transpose()
+    }
+
+    /// Return the optional SignRoom session-context commitment.
+    pub fn session_context_hash(&self) -> R<Option<MajikHash>> {
+        self.data.session_context_hash.as_ref().map(MajikHash::from_json).transpose()
+    }
+
+    /// Return the optional V2 envelope-policy commitment.
+    pub fn policy_hash(&self) -> R<Option<MajikHash>> {
+        self.data.policy_hash.as_ref().map(MajikHash::from_json).transpose()
+    }
+
+    /// Return the optional attached TSA token. Presence alone does not establish TSA trust.
+    pub fn tsa(&self) -> Option<&MajikTimestampV2> {
+        self.data.tsa.as_deref()
+    }
+
+    /// Return whether an attached TSA token is present.
+    pub fn has_tsa(&self) -> bool {
+        self.data.tsa.is_some()
+    }
+
+    /// Extract the public-key set for rehydration or verification.
+    ///
+    /// The returned keys remain untrusted input; authenticate the signer
+    /// fingerprint and key material through an independent trust source.
+    pub fn extract_public_keys(&self) -> ExpectedSignerV2 {
+        ExpectedSignerV2 { signer_id: self.data.signer_id.clone(), keys: self.data.keys.clone() }
+    }
+
     /// Return the sorted algorithms represented in this record.
     pub fn algorithms(&self) -> Vec<String> {
         self.data.signatures.iter().map(|entry| entry.alg.clone()).collect()
+    }
+
+    /// Check whether this record has elapsed its optional validity deadline.
+    /// The deadline is considered elapsed only when now is strictly later
+    /// than validUntil, matching the TypeScript SDK's Date comparison.
+    pub fn is_expired(&self, now: Option<Timestamp>) -> bool {
+        match self.data.valid_until.as_deref().and_then(crate::core::time::parse_iso_millis) {
+            Some(expiry) => crate::core::time::resolve_now(now).as_millisecond() > expiry,
+            None => false,
+        }
+    }
+
+    /// Return whether the record passes structural validation without checking signatures.
+    pub fn is_valid(&self) -> bool {
+        self.validate().is_ok()
     }
 
     /// Return the compact V2 representation without embedded public keys.
@@ -691,6 +780,15 @@ impl MajikSignatureRecordV2 {
         if self.data.tsa.is_some() {
             return Err(MajikSignatureError::validation(
                 "A TSA token is already attached to this signature",
+                Some("tsa"),
+            ));
+        }
+        if timestamp.payload_version == 1
+            && (timestamp.payload.digest.scope == Some(TsaDigestScope::Signature)
+                || self.content_hash()?.alg() != HashAlgorithmId::Sha256)
+        {
+            return Err(MajikSignatureError::validation(
+                "A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature",
                 Some("tsa"),
             ));
         }
@@ -1169,7 +1267,17 @@ fn validate_timestamp_v2(timestamp: &MajikTimestampV2, depth: usize) -> R<()> {
             Some("tsa.payload.digest"),
         ));
     }
-    validate_record_shape_at_depth(&timestamp.signature, depth)
+    // TypeScript recursively parses the TSA signing record before rejecting
+    // its nested TSA field. Keep that order so excessive depth is still
+    // reported before the more specific nested-token shape error.
+    validate_record_shape_at_depth(&timestamp.signature, depth)?;
+    if timestamp.signature.tsa.is_some() {
+        return Err(MajikSignatureError::validation(
+            "A TSA signing record must not contain a nested TSA token",
+            Some("tsa.signature.tsa"),
+        ));
+    }
+    Ok(())
 }
 
 fn cbor_map(entries: Vec<(&str, Value)>) -> Value {

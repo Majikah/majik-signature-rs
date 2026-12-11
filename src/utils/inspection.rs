@@ -10,7 +10,7 @@ use crate::core::constants::{
     MJKSIG_MAGIC, MJKSIG_MAGIC_LEN, MJKSIG_SUPPORTED_VERSIONS, MJKSMAP_CBOR_VERSION, MJKSMAP_HEADER_LEN,
     MJKSMAP_JSON_VERSION, MJKSMAP_MAGIC, MJKSMAP_MAGIC_LEN, MJKSMAP_SUPPORTED_VERSIONS,
 };
-use crate::core::errors::MajikSignatureError;
+use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v1::mjksmap::MajikSignatureMap;
 use crate::protocol::v1::signature::MajikSignature as MajikSignatureRecordV1;
@@ -19,6 +19,7 @@ use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::mjksmap::MajikSignatureMapV2;
 use crate::protocol::v2::mjksmap::MjksMapV2Input;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
+use serde::Serialize;
 
 /// Detected artifact category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,13 +60,39 @@ pub enum MajikArtifactValidation {
     Invalid,
 }
 
+/// Input forms accepted by the unified artifact inspector.
+///
+/// This mirrors the TypeScript inspector's model/object/JSON/binary dispatch,
+/// while using Rust-native byte slices instead of JavaScript Blob and
+/// ArrayBuffer values.
+pub enum MajikArtifactInput<'a> {
+    /// A binary MJKSIG or MJKSMAP container.
+    Binary(&'a [u8]),
+    /// A parsed JSON object representation.
+    Json(&'a serde_json::Value),
+    /// UTF-8 JSON text.
+    JsonText(&'a str),
+    /// A validated V1 signature-record instance.
+    SignatureV1(&'a MajikSignatureRecordV1),
+    /// A validated V2 signature-record instance.
+    SignatureV2(&'a MajikSignatureRecordV2),
+    /// A V1 multi-signature envelope instance.
+    EnvelopeV1(&'a MajikSignatureEnvelope),
+    /// A V2 multi-signature envelope instance.
+    EnvelopeV2(&'a MajikSignatureEnvelopeV2),
+    /// A V1 MJKSMAP manifest instance.
+    MjksmapV1(&'a MajikSignatureMap),
+    /// A V2 MJKSMAP manifest instance.
+    MjksmapV2(&'a MajikSignatureMapV2),
+}
+
 /// Structural inspection result. It deliberately says nothing about signer or TSA trust.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MajikArtifactInspection {
     pub kind: MajikArtifactKind,
     pub encoding: MajikArtifactEncoding,
     pub container_version: Option<u8>,
-    pub schema_version: Option<u8>,
+    pub schema_version: Option<f64>,
     pub supported: bool,
     pub validation: MajikArtifactValidation,
     pub size: usize,
@@ -277,7 +304,7 @@ pub fn inspect_majik_artifact(input: &[u8], validate_payload: bool) -> MajikArti
 
     match validation {
         Ok(schema_version) => {
-            result.schema_version = Some(schema_version);
+            result.schema_version = Some(f64::from(schema_version));
             result.validation = MajikArtifactValidation::Valid;
         }
         Err(error) => {
@@ -289,12 +316,14 @@ pub fn inspect_majik_artifact(input: &[u8], validate_payload: bool) -> MajikArti
     result
 }
 
-fn classify_json_model(value: &serde_json::Value) -> (MajikArtifactKind, Option<u8>) {
+fn classify_json_model(value: &serde_json::Value) -> (MajikArtifactKind, Option<f64>) {
     let Some(object) = value.as_object() else {
         return (MajikArtifactKind::Unknown, None);
     };
-    let version =
-        object.get("version").and_then(serde_json::Value::as_u64).and_then(|value| u8::try_from(value).ok());
+    // TypeScript receives every JSON number as an IEEE-754 number. Preserve
+    // unsupported values (including negatives, fractions, and values > u8)
+    // in the inspection result instead of erasing them during classification.
+    let version = object.get("version").and_then(serde_json::Value::as_f64);
     if object.get("createdAt").and_then(serde_json::Value::as_str).is_some()
         && object.get("entries").and_then(serde_json::Value::as_array).is_some()
     {
@@ -313,6 +342,19 @@ fn classify_json_model(value: &serde_json::Value) -> (MajikArtifactKind, Option<
     (MajikArtifactKind::Unknown, version)
 }
 
+/// Convert JavaScript-equivalent integral schema numbers to the integer
+/// representation expected by the Rust wire structs.
+fn normalize_integral_schema_version(input: &serde_json::Value, version: Option<f64>) -> serde_json::Value {
+    let Some(version) = version.filter(|value| *value == 1.0 || *value == 2.0) else {
+        return input.clone();
+    };
+    let mut normalized = input.clone();
+    if let Some(object) = normalized.as_object_mut() {
+        object.insert("version".into(), serde_json::Value::from(version as u64));
+    }
+    normalized
+}
+
 /// Inspect a parsed JSON/object representation of a signature, envelope, or MJKSMAP.
 ///
 /// This complements the binary-only header inspector and preserves the distinction
@@ -323,7 +365,7 @@ pub fn inspect_majik_artifact_json(
 ) -> MajikArtifactInspection {
     let size = serde_json::to_vec(input).map(|bytes| bytes.len()).unwrap_or_default();
     let (kind, schema_version) = classify_json_model(input);
-    let supported = matches!(schema_version, Some(1 | 2)) && kind != MajikArtifactKind::Unknown;
+    let supported = matches!(schema_version, Some(1.0 | 2.0)) && kind != MajikArtifactKind::Unknown;
     let mut result = MajikArtifactInspection {
         kind,
         encoding: MajikArtifactEncoding::Object,
@@ -346,34 +388,49 @@ pub fn inspect_majik_artifact_json(
         return result;
     }
 
+    // JS JSON.parse treats `1` and `1.0` as the same Number. Normalize only
+    // supported integral schema versions for Rust's integer-backed models.
+    let normalized_input = normalize_integral_schema_version(input, schema_version);
     let validation = match (kind, schema_version) {
-        (MajikArtifactKind::Signature, Some(1)) => {
-            serde_json::from_value::<MajikSignatureJSON>(input.clone())
+        (MajikArtifactKind::Signature, Some(1.0)) => {
+            serde_json::from_value::<MajikSignatureJSON>(normalized_input.clone())
                 .map_err(|error| {
                     MajikSignatureError::serialization_with_cause("Invalid V1 signature JSON", error)
                 })
                 .and_then(|json| MajikSignatureRecordV1::from_json(&json).map(|_| ()))
         }
-        (MajikArtifactKind::Signature, Some(2)) => serde_json::from_value::<
+        (MajikArtifactKind::Signature, Some(2.0)) => serde_json::from_value::<
             crate::protocol::v2::types::MajikSignatureV2JSON,
-        >(input.clone())
+        >(normalized_input.clone())
         .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 signature JSON", error))
         .and_then(|json| MajikSignatureRecordV2::from_json(json).map(|_| ())),
-        (MajikArtifactKind::Envelope, Some(1)) => serde_json::from_value::<MultiSigEnvelope>(input.clone())
-            .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V1 envelope JSON", error))
-            .and_then(|json| MajikSignatureEnvelope::from_json(&json).map(|_| ())),
-        (MajikArtifactKind::Envelope, Some(2)) => serde_json::from_value::<
+        (MajikArtifactKind::Envelope, Some(1.0)) => {
+            serde_json::from_value::<MultiSigEnvelope>(normalized_input.clone())
+                .map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V1 envelope JSON", error)
+                })
+                .and_then(|json| MajikSignatureEnvelope::from_json(&json).map(|_| ()))
+        }
+        (MajikArtifactKind::Envelope, Some(2.0)) => serde_json::from_value::<
             crate::protocol::v2::types::MultiSigEnvelopeV2JSON,
-        >(input.clone())
+        >(normalized_input.clone())
         .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 envelope JSON", error))
         .and_then(|json| MajikSignatureEnvelopeV2::from_json(json).map(|_| ())),
-        (MajikArtifactKind::Mjksmap, Some(1)) => serde_json::from_value::<MjksMapJSON>(input.clone())
-            .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V1 MJKSMAP JSON", error))
-            .and_then(|json| MajikSignatureMap::from_json(&json).map(|_| ())),
-        (MajikArtifactKind::Mjksmap, Some(2)) => serde_json::from_value::<MjksMapV2Input>(input.clone())
-            .map_err(|error| MajikSignatureError::serialization_with_cause("Invalid V2 MJKSMAP JSON", error))
-            .and_then(MajikSignatureMapV2::from_json)
-            .map(|_| ()),
+        (MajikArtifactKind::Mjksmap, Some(1.0)) => {
+            serde_json::from_value::<MjksMapJSON>(normalized_input.clone())
+                .map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V1 MJKSMAP JSON", error)
+                })
+                .and_then(|json| MajikSignatureMap::from_json(&json).map(|_| ()))
+        }
+        (MajikArtifactKind::Mjksmap, Some(2.0)) => {
+            serde_json::from_value::<MjksMapV2Input>(normalized_input.clone())
+                .map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Invalid V2 MJKSMAP JSON", error)
+                })
+                .and_then(MajikSignatureMapV2::from_json)
+                .map(|_| ())
+        }
         _ => Err(MajikSignatureError::serialization("Unsupported Majik Signature JSON model")),
     };
 
@@ -431,6 +488,100 @@ pub fn inspect_majik_artifact_json_str(input: &str, validate_payload: bool) -> M
     result
 }
 
+/// Inspect any Rust-native input supported by the TypeScript artifact inspector.
+///
+/// Typed V1/V2 models are validated through their public model validators when
+/// requested. JSON and binary forms delegate to the corresponding specialized
+/// inspectors. This reports structure only; it never establishes signer trust.
+pub fn inspect_majik_artifact_input(
+    input: MajikArtifactInput<'_>,
+    validate_payload: bool,
+) -> MajikArtifactInspection {
+    match input {
+        MajikArtifactInput::Binary(bytes) => inspect_majik_artifact(bytes, validate_payload),
+        MajikArtifactInput::Json(value) => inspect_majik_artifact_json(value, validate_payload),
+        MajikArtifactInput::JsonText(text) => inspect_majik_artifact_json_str(text, validate_payload),
+        MajikArtifactInput::SignatureV1(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Signature, 1, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::SignatureV2(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Signature, 2, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::EnvelopeV1(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Envelope, 1, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::EnvelopeV2(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Envelope, 2, &json, validate_payload, || {
+                MajikSignatureEnvelopeV2::from_json(json.clone()).map(|_| ())
+            })
+        }
+        MajikArtifactInput::MjksmapV1(value) => {
+            let json = value.to_json();
+            inspect_typed_instance(MajikArtifactKind::Mjksmap, 1, &json, validate_payload, || {
+                value.validate()
+            })
+        }
+        MajikArtifactInput::MjksmapV2(value) => {
+            let json = value.to_json();
+            let input = MjksMapV2Input {
+                version: json.version,
+                created_at: json.created_at.clone(),
+                entries: json.entries.clone(),
+                hash: Some(json.hash.clone()),
+            };
+            inspect_typed_instance(MajikArtifactKind::Mjksmap, 2, &json, validate_payload, || {
+                MajikSignatureMapV2::from_json(input).map(|_| ())
+            })
+        }
+    }
+}
+
+fn inspect_typed_instance<T, F>(
+    kind: MajikArtifactKind,
+    schema_version: u8,
+    model: &T,
+    validate_payload: bool,
+    validate: F,
+) -> MajikArtifactInspection
+where
+    T: Serialize,
+    F: FnOnce() -> MajikSignatureResult<()>,
+{
+    let size = serde_json::to_vec(model).map(|bytes| bytes.len()).unwrap_or_default();
+    let mut result = MajikArtifactInspection {
+        kind,
+        encoding: MajikArtifactEncoding::Object,
+        container_version: None,
+        schema_version: Some(f64::from(schema_version)),
+        supported: true,
+        validation: MajikArtifactValidation::NotRequested,
+        size,
+        error: None,
+    };
+    if !validate_payload {
+        return result;
+    }
+    match validate() {
+        Ok(()) => result.validation = MajikArtifactValidation::Valid,
+        Err(error) => {
+            result.supported = false;
+            result.validation = MajikArtifactValidation::Invalid;
+            result.error = Some(error.to_string());
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,10 +591,10 @@ mod tests {
         let signature = MajikSignatureEnvelopeV2::empty().to_mjksig_bytes().unwrap();
         let map = MajikSignatureMapV2::empty(None).unwrap().to_mjksmap_bytes().unwrap();
         let sig_result = inspect_majik_artifact(&signature, true);
-        assert_eq!(sig_result.schema_version, Some(2));
+        assert_eq!(sig_result.schema_version, Some(2.0));
         assert_eq!(sig_result.validation, MajikArtifactValidation::Valid);
         let map_result = inspect_majik_artifact(&map, true);
-        assert_eq!(map_result.schema_version, Some(2));
+        assert_eq!(map_result.schema_version, Some(2.0));
         assert_eq!(map_result.validation, MajikArtifactValidation::Valid);
     }
 
@@ -474,11 +625,11 @@ mod tests {
 
         let sig_result = inspect_majik_artifact(&signature, true);
         assert_eq!(sig_result.validation, MajikArtifactValidation::Valid);
-        assert_eq!(sig_result.schema_version, Some(1));
+        assert_eq!(sig_result.schema_version, Some(1.0));
 
         let map_result = inspect_majik_artifact(&map, true);
         assert_eq!(map_result.validation, MajikArtifactValidation::Valid);
-        assert_eq!(map_result.schema_version, Some(1));
+        assert_eq!(map_result.schema_version, Some(1.0));
     }
 
     #[test]
