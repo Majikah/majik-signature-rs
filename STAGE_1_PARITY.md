@@ -94,7 +94,7 @@ This ports the targeted mutation families; unsupported MIME permutations and the
 
 ### V2 embedded-handler integration
 
-- [x] Add `tests/handler_signature_matrix.rs`: V2 embedded sign, caller-pinned trusted-key verification, and content-tamper rejection across text, PDF, PNG, JPEG, WAV, MP3, MP4, FLAC, Matroska, OOXML (DOCX/XLSX/PPTX), and ODF (ODT/ODS/ODP). This passed in CI run #739.
+- [x] Add `tests/handler_signature_matrix.rs`: V2 embedded sign, caller-pinned trusted-key verification, and content-tamper rejection across text, PDF, PNG, JPEG, WAV, MP3, MP4, FLAC, Matroska, OOXML (DOCX/XLSX/PPTX), and ODF (ODT/ODS/ODP). This passed in the full PR validation in CI run #805.
 
 The remaining unsupported-MIME, malformed-payload, canonicalization, and legacy-append combinations remain listed in the acceptance checklist.
 
@@ -153,7 +153,7 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [x] Assert JSON result fields for map creation, map co-signing, detached-folder continue-on-error, and verification with missing/unexpected MJKSMAP paths.
 - [x] Kill a child process after a partial write reaches the same-directory staging file and assert that the published destination remains byte-for-byte unchanged.
 - [x] Add parser-level unknown-option checks for every CLI command, conflicting V1/V2 selector checks, help/version contracts, real/malformed/PNG Majik Key backup handling, and TypeScript-equivalent comma-separated `--order` trimming/filtering.
-- [x] Extend Windows CI with symlink file input rejection, symlinked file/directory traversal skipping, safe symlink-destination overwrite/no-clobber behavior, concurrent no-overwrite writers, and interrupted staging; run #805 passed these tests on the current branch head.
+- [x] Extend Windows CI with symlink file input rejection, symlinked file/directory traversal skipping, safe symlink-destination overwrite/no-clobber behavior, concurrent no-overwrite writers, and interrupted staging; run #805 passed these tests.
 - [ ] Complete remaining command-specific diagnostic comparisons and exhaustive platform-specific filesystem race coverage. Same-directory staging, sync-before-persist, no-clobber race, replacement failure, and Windows symlink boundaries are now tested.
 - [x] Assert stable JSON result fields for the currently exercised `can-sign`, `sign`, `verify`, `inspect`, and `seal` command paths, including operation-failure exit 1 versus usage-error exit 2 behavior.
 - [ ] Complete JSON result schemas and stable result/error fields for every remaining command, mode, and failure family; map, cosign-map, detached-folder, and map missing/unexpected-path cases are now explicitly covered.
@@ -207,14 +207,13 @@ Do not substitute FN-DSA/FIPS 206 for Falcon Round 3. The Rust adapter uses the 
 - [x] Add JSON-text inspection parity for V1/V2 signatures, including the `Json` encoding result, validation-disabled mode, malformed JSON, and non-object-root handling.
 - [x] Cover V2 buffered/reader builder preconditions, JSON-text inspection modes and malformed/non-object input, and the historical SignRoom detached-PDF migration fixture with preserved V1 signature bytes.
 - [ ] Complete remaining migration, inspection-limit, and utility preconditions/failure cases. JavaScript Blob metadata/object snapshot semantics remain API-shape differences without a direct Rust equivalent.
-- [ ] Finish parameterized V1/V2 signature, envelope, hash, CBOR, binary-container, migration, and inspection vectors.
-- [x] Verify generated V2 CLI artifacts in both directions against the exact published `@majikah/majik-signature@2.0.2` package; current branch CI run [#805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848) passed.
+- [x] Verify generated V2 CLI artifacts in both directions against the exact published `@majikah/majik-signature@2.0.2` package; full PR workflow run [#805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848) passed.
 - [ ] Finish parameterized V1/V2 signature, envelope, hash, canonical hex, CBOR, binary-container, migration, and inspection fixtures beyond the existing CLI interoperability corpus.
 - [x] Refresh [TEST_PARITY.md](TEST_PARITY.md) for accepted #18 slices and keep each completed status tied to concrete tests, CI evidence, or an explicit language-specific exclusion; continue updating it as new slices land.
 
 ## Validation status and merge gate
 
-**Latest full validation:** Current branch head `4579028b99e830e45981171b89acabae8ca24ada` passed all three jobs in [CI run #805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848): `cargo fmt --all -- --check`, strict workspace Clippy, the full workspace test suite, docs, Windows CLI path-containment/symlink/contention/interruption regressions, and both directions of published TypeScript 2.0.2 ↔ Rust V2 CLI interoperability. The preceding implementation/test head `8583bd24cb21bf883497405e85d01c40092e1985` also passed all three jobs in [CI run #804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230). Revalidate after any subsequent implementation or workflow change.
+**Validation history:** Implementation/test head `8583bd24cb21bf883497405e85d01c40092e1985` passed all three jobs in [CI run #804](https://github.com/Majikah/majik-signature-rs/actions/runs/48706652230). The subsequent documentation baseline `4579028b99e830e45981171b89acabae8ca24ada` also passed all three jobs in [CI run #805](https://github.com/Majikah/majik-signature-rs/actions/runs/48707210848), including workspace fmt/Clippy/tests/docs, Windows CLI filesystem regressions, and bidirectional published TypeScript 2.0.2 ↔ Rust CLI interoperability. Consult PR #18 for validation of later revisions.
 
 Required workflow commands:
 
