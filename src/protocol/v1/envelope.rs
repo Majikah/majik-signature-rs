@@ -18,7 +18,8 @@ use crate::core::cbor::{envelope_from_cbor, envelope_to_cbor};
 use crate::core::collate::locale_compare;
 use crate::core::constants::*;
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
-use crate::core::hash::{bytes_to_base64, hash_content};
+use crate::core::hash::{bytes_to_base64, hash_content, HashAlgorithmId, MajikHash};
+use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::core::time::now_iso;
 use crate::protocol::v1::signature::signing_public_keys_b64;
 use crate::protocol::v1::types::*;
@@ -177,6 +178,11 @@ impl MajikSignatureEnvelope {
     pub fn signatures(&self) -> &[MajikSignatureJSON] {
         &self.data.signatures
     }
+
+    /// V1 always requires the registered Ed25519 + ML-DSA-87 hybrid profile.
+    pub fn allowed_signing_algorithms(&self) -> &'static [&'static str] {
+        &DEFAULT_SIGNATURE_ALGORITHMS
+    }
     /// Return the optional signer allowlist; this does not itself verify the issuer signature.
     pub fn allowlist(&self) -> Option<&[ExpectedSigner]> {
         self.data.allowlist.as_deref()
@@ -185,9 +191,18 @@ impl MajikSignatureEnvelope {
     pub fn allowlist_signer_id(&self) -> Option<&str> {
         self.data.allowlist_signer_id.as_deref()
     }
-    /// Return the optional SHA3-512 seal commitment.
+    /// Return the optional SHA3-512 seal commitment as canonical lowercase hex.
     pub fn seal_hash(&self) -> Option<&str> {
         self.data.seal_hash.as_deref()
+    }
+
+    /// Return the optional SHA3-512 seal commitment as an immutable typed hash value.
+    pub fn seal_hash_value(&self) -> R<Option<MajikHash>> {
+        self.data
+            .seal_hash
+            .as_deref()
+            .map(|value| MajikHash::from_hex(value, HashAlgorithmId::Sha3_512))
+            .transpose()
     }
     /// Return the timestamp recorded when the envelope was sealed.
     pub fn seal_timestamp(&self) -> Option<&str> {
