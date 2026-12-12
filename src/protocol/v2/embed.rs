@@ -1275,26 +1275,20 @@ impl MajikSignatureEmbedV2 {
                 Some("fileVersions"),
             ));
         }
-        if !envelope.verify_policy_integrity().valid {
+        if revisions.len() > chain.len() || revisions.len() > crate::core::constants::MAX_FILE_VERSIONS {
             return Err(MajikSignatureError::validation(
-                envelope.verify_policy_integrity().reason.unwrap_or_else(|| "Envelope policy integrity failed".into()),
-                Some("policy"),
+                "Supplied revision set contains more files than the recorded chain or configured limit",
+                Some("revisions"),
             ));
         }
-        let chain_integrity = envelope.verify_version_chain_integrity();
-        if !chain_integrity.valid {
-            return Err(MajikSignatureError::validation(
-                chain_integrity.reason.unwrap_or_else(|| "Envelope version chain integrity failed".into()),
-                Some("fileVersions"),
-            ));
-        }
-        let signature_integrity = envelope.verify_signature_revision_integrity();
-        if !signature_integrity.valid {
-            return Err(MajikSignatureError::validation(
-                signature_integrity.reason.unwrap_or_else(|| "Signature revision commitments are invalid".into()),
-                Some("signatures"),
-            ));
-        }
+
+        let policy_integrity = envelope.verify_policy_integrity();
+        let version_chain_integrity = envelope.verify_version_chain_integrity();
+        let seal_integrity = if envelope.is_sealed() {
+            envelope.verify_seal()
+        } else {
+            integrity_ok()
+        };
 
         let mut trusted = HashMap::new();
         if let Some(signers) = options.expected_signers.as_ref() {
@@ -1325,50 +1319,82 @@ impl MajikSignatureEmbedV2 {
                     status: RevisionCheckStatusV2::Unmatched,
                     signer_id: None,
                     reason: Some(format!("No supplied file matches fileVersions[{index}]")),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
                 });
                 continue;
             };
 
-            if index > 0 {
-                let previous = &chain[index - 1];
-                let expected_previous = MajikSignatureEnvelopeV2::hash_file_version_entry(
-                    previous,
-                    entry.previous_version_hash.as_ref()
-                        .map(|hash| HashAlgorithmId::parse(&hash.alg))
-                        .transpose()?,
-                )?;
-                let supplied_previous = entry.previous_version_hash.as_ref()
-                    .map(MajikHash::from_json)
-                    .transpose()?;
-                if supplied_previous.as_ref().is_none_or(|actual| !actual.equals(&expected_previous)) {
-                    results.push(RevisionCheckResultV2 {
-                        version: entry.version,
-                        status: RevisionCheckStatusV2::ChainBroken,
-                        signer_id: None,
-                        reason: Some(format!("fileVersions[{index}] does not chain onto its predecessor")),
-                    });
-                    continue;
-                }
+            if !version_chain_integrity.valid {
+                results.push(RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::ChainBroken,
+                    signer_id: None,
+                    reason: version_chain_integrity.reason.clone()
+                        .or_else(|| Some("V2 fileVersions chain integrity failed".into())),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
+                });
+                continue;
             }
 
             let mut matching_signature = None;
             for record in envelope.signatures() {
+                if record.timestamp() != entry.timestamp {
+                    continue;
+                }
+                if entry.created_by.as_deref().is_some_and(|creator| creator != record.signer_id()) {
+                    continue;
+                }
+                if !record.content_hash()?.equals(&expected_hash) {
+                    continue;
+                }
                 if crate::protocol::v2::order::find_signature_revision_index(record, envelope)? == Some(index) {
                     matching_signature = Some(record);
                     break;
                 }
             }
+
             let Some(record) = matching_signature else {
                 results.push(RevisionCheckResultV2 {
                     version: entry.version,
                     status: RevisionCheckStatusV2::Unmatched,
                     signer_id: None,
                     reason: Some(format!("No signature matches fileVersions[{index}]")),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
                 });
                 continue;
             };
 
+            if record.payload_version() == 2 && record.version_chain_hash()?.is_none() {
+                results.push(RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::ChainBroken,
+                    signer_id: Some(record.signer_id().to_string()),
+                    reason: Some("V2 revision signature is missing its signed versionChainHash".into()),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
+                });
+                continue;
+            }
+
             let trusted_signer = trusted.get(record.signer_id());
+            if trusted_signer.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers {
+                results.push(RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::SignatureInvalid,
+                    signer_id: Some(record.signer_id().to_string()),
+                    reason: Some(format!(
+                        "No trusted public-key set was supplied for signer {}",
+                        record.signer_id()
+                    )),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
+                });
+                continue;
+            }
+
             let embedded;
             let signer = if let Some(signer) = trusted_signer {
                 signer
@@ -1379,14 +1405,19 @@ impl MajikSignatureEmbedV2 {
                 };
                 &embedded
             };
-            let mut verification = record.verify(bytes, signer, options.now)?;
-            if trusted_signer.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers {
-                verification.valid = false;
-                verification.reason = Some(format!(
-                    "No trusted public-key set was supplied for signer {}",
-                    record.signer_id()
-                ));
+            if signer.signer_id != record.signer_id() {
+                results.push(RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::SignatureInvalid,
+                    signer_id: Some(record.signer_id().to_string()),
+                    reason: Some("Resolved public keys identify a different signer".into()),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
+                });
+                continue;
             }
+
+            let verification = record.verify(bytes, signer, options.now)?;
             results.push(RevisionCheckResultV2 {
                 version: entry.version,
                 status: if verification.valid {
@@ -1396,14 +1427,26 @@ impl MajikSignatureEmbedV2 {
                 },
                 signer_id: Some(record.signer_id().to_string()),
                 reason: verification.reason,
+                content_hash: Some(entry.content_hash.clone()),
+                key_source: Some(if trusted_signer.is_some() { "caller" } else { "embedded" }.into()),
             });
         }
 
+        let all_valid = results.len() == chain.len()
+            && results.iter().all(|result| result.status == RevisionCheckStatusV2::Verified)
+            && policy_integrity.valid
+            && version_chain_integrity.valid
+            && seal_integrity.valid;
+        let is_complete_set = results.iter().all(|result| result.status != RevisionCheckStatusV2::Unmatched);
+
         Ok(RevisionSetVerificationV2 {
-            all_valid: results.len() == chain.len()
-                && results.iter().all(|result| result.status == RevisionCheckStatusV2::Verified),
-            is_complete_set: results.iter().all(|result| result.status != RevisionCheckStatusV2::Unmatched),
+            version: 2,
+            all_valid,
+            is_complete_set,
             results,
+            policy_integrity,
+            version_chain_integrity,
+            seal_integrity,
         })
     }
 
