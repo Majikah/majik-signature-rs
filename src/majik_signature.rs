@@ -12,7 +12,7 @@ use std::io::Read;
 
 use crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES;
 use crate::core::hash::streaming::StreamingHashOptions;
-use crate::core::hash::HashAlgorithmId;
+use crate::core::hash::{HashAlgorithmId, MajikHash};
 
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
@@ -241,6 +241,21 @@ impl MajikSignature {
         MajikSignatureRecordV2::from_json(json)
     }
 
+    /// Sign a precomputed algorithm-tagged digest using the default V2 protocol.
+    pub fn sign_hash(hash: MajikHash, key: &MajikKey, options: Option<&SignOptionsV2>) -> R<MajikSignatureRecordV2> {
+        MajikSignatureRecordV2::sign_hash(hash, key, options)
+    }
+
+    /// Verify a signed digest commitment against independent signer trust.
+    pub fn verify_digest(
+        digest: &MajikHash,
+        signature: &MajikSignatureRecordV2,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+    ) -> R<VerificationResultV2> {
+        MajikSignatureRecordV2::verify_digest(digest, signature, expected_signer, now)
+    }
+
     /// Derive the default V2 trusted-signer key set from a Majik Key.
     ///
     /// The returned key set is a trust input for verification; callers remain
@@ -358,6 +373,80 @@ impl MajikSignature {
         MajikSignatureEmbedV2::verify_file_detached(file, envelope, options)
     }
 
+    /// Verify an embedded V2 file with an independent MajikKey trust source.
+    pub fn verify_file_with_key(
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileVerificationV2> {
+        MajikSignatureEmbedV2::verify_file_with_key(file, key, options)
+    }
+
+    /// Verify a detached V2 envelope with an independent MajikKey trust source.
+    pub fn verify_file_detached_with_key(
+        file: &[u8],
+        envelope: &EnvelopeInputV2,
+        key: &MajikKey,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileVerificationV2> {
+        MajikSignatureEmbedV2::verify_file_detached_with_key(file, envelope, key, options)
+    }
+
+    /// Verify chronological signer order for an embedded V2 file.
+    pub fn verify_file_order(
+        file: &[u8],
+        expected_order: &[ExpectedSignerV2],
+        options: Option<&crate::protocol::v2::embed::VerifyFileOrderV2Options>,
+    ) -> R<crate::protocol::v2::types::SignatureOrderResultV2> {
+        MajikSignatureEmbedV2::verify_file_order(file, expected_order, options)
+    }
+
+    /// Verify chronological signer order for detached V2 evidence.
+    pub fn verify_detached_order(
+        file: &[u8],
+        envelope: &EnvelopeInputV2,
+        expected_order: &[ExpectedSignerV2],
+        options: Option<&crate::protocol::v2::embed::VerifyFileOrderV2Options>,
+    ) -> R<crate::protocol::v2::types::SignatureOrderResultV2> {
+        MajikSignatureEmbedV2::verify_detached_order(file, envelope, expected_order, options)
+    }
+
+    /// Verify the latest embedded revision and historical signer commitments.
+    pub fn verify_file_chain(
+        file: &[u8],
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<crate::protocol::v2::types::FileChainVerificationV2> {
+        MajikSignatureEmbedV2::verify_file_chain(file, options)
+    }
+
+    /// Verify the latest detached revision and historical signer commitments.
+    pub fn verify_detached_chain(
+        file: &[u8],
+        envelope: &EnvelopeInputV2,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<crate::protocol::v2::types::FileChainVerificationV2> {
+        MajikSignatureEmbedV2::verify_detached_chain(file, envelope, options)
+    }
+
+    /// Verify a supplied archive of prior revisions against an embedded V2 chain.
+    pub fn verify_file_revisions(
+        final_file: &[u8],
+        revisions: &[&[u8]],
+        options: Option<&crate::protocol::v2::embed::VerifyFileRevisionsV2Options>,
+    ) -> R<crate::protocol::v2::types::RevisionSetVerificationV2> {
+        MajikSignatureEmbedV2::verify_file_revisions(final_file, revisions, options)
+    }
+
+    /// Verify a supplied archive of prior revisions against a detached V2 chain.
+    pub fn verify_detached_revisions(
+        final_file: &[u8],
+        revisions: &[&[u8]],
+        envelope: &EnvelopeInputV2,
+        options: Option<&crate::protocol::v2::embed::VerifyFileRevisionsV2Options>,
+    ) -> R<crate::protocol::v2::types::RevisionSetVerificationV2> {
+        MajikSignatureEmbedV2::verify_detached_revisions(final_file, revisions, envelope, options)
+    }
+
     /// Sign an in-memory batch into a V2 MJKSMAP or separate MJKSIG sidecars.
     pub fn sign_batch_detached(
         files: &[BatchFileInputV2],
@@ -438,6 +527,113 @@ impl MajikSignature {
             force_fallback,
             hash_algorithm,
         )
+    }
+
+    /// Read an embedded V2 envelope's signer allowlist.
+    pub fn get_allowlist(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<Option<Vec<ExpectedSignerV2>>> {
+        MajikSignatureEmbedV2::get_allowlist(file, mime_type, force_fallback)
+    }
+
+    /// Read all/signed/pending signer state from an embedded V2 envelope.
+    pub fn get_signatories(
+        file: &[u8], mime_type: Option<&str>, force_fallback: bool,
+        filter: Option<crate::protocol::v2::types::SignatoriesFilterV2>,
+    ) -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
+        MajikSignatureEmbedV2::get_signatories(file, mime_type, force_fallback, filter)
+    }
+
+    pub fn get_signed_signatories(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
+        MajikSignatureEmbedV2::get_signed_signatories(file, mime_type, force_fallback)
+    }
+
+    pub fn get_pending_signatories(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
+        MajikSignatureEmbedV2::get_pending_signatories(file, mime_type, force_fallback)
+    }
+
+    pub fn get_all_signatories(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
+        MajikSignatureEmbedV2::get_all_signatories(file, mime_type, force_fallback)
+    }
+
+    pub fn get_issuer(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<Option<crate::protocol::v2::types::SignatoryInfoV2>> {
+        MajikSignatureEmbedV2::get_issuer(file, mime_type, force_fallback)
+    }
+
+    pub fn get_envelope_info(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<Option<crate::protocol::v2::types::EnvelopeInfoV2>> {
+        MajikSignatureEmbedV2::get_envelope_info(file, mime_type, force_fallback)
+    }
+
+    pub fn is_multi_sig(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        MajikSignatureEmbedV2::is_multi_sig(file, mime_type, force_fallback)
+    }
+
+    pub fn can_sign(
+        file: &[u8], signer: &ExpectedSignerV2, mime_type: Option<&str>, force_fallback: bool,
+    ) -> R<crate::protocol::v2::types::CanSignResultV2> {
+        MajikSignatureEmbedV2::can_sign(file, signer, mime_type, force_fallback)
+    }
+
+    pub fn has_signature(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        MajikSignatureEmbedV2::has_signature(file, mime_type, force_fallback)
+    }
+
+    pub fn is_signed(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        MajikSignatureEmbedV2::is_signed(file, mime_type, force_fallback)
+    }
+
+    pub fn verify_seal(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<crate::protocol::v2::types::IntegrityResultV2> {
+        MajikSignatureEmbedV2::verify_seal(file, mime_type, force_fallback)
+    }
+
+    pub fn get_seal_info(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<Option<crate::protocol::v2::types::SealInfoV2>> {
+        MajikSignatureEmbedV2::get_seal_info(file, mime_type, force_fallback)
+    }
+
+    pub fn is_sealed(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        MajikSignatureEmbedV2::is_sealed(file, mime_type, force_fallback)
+    }
+
+    pub fn can_anchor(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
+        -> R<crate::protocol::v2::types::CanSignResultV2> {
+        MajikSignatureEmbedV2::can_anchor(file, mime_type, force_fallback)
+    }
+
+    pub fn register_chain_anchor(
+        file: &[u8], anchor: crate::protocol::v2::types::ChainAnchorV2,
+        mime_type: Option<&str>, force_fallback: bool,
+    ) -> R<(Vec<u8>, String, String)> {
+        MajikSignatureEmbedV2::register_chain_anchor(file, anchor, mime_type, force_fallback)
+    }
+
+    pub fn get_chain_anchors(
+        file: &[u8], mime_type: Option<&str>, force_fallback: bool,
+    ) -> R<Vec<crate::protocol::v2::types::ChainAnchorV2>> {
+        MajikSignatureEmbedV2::get_chain_anchors(file, mime_type, force_fallback)
+    }
+
+    pub fn extract_from(
+        file: &[u8], mime_type: Option<&str>, force_fallback: bool,
+    ) -> R<Vec<MajikSignatureRecordV2>> {
+        MajikSignatureEmbedV2::extract_from(file, mime_type, force_fallback)
+    }
+
+    pub fn strip_from(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<Vec<u8>> {
+        MajikSignatureEmbedV2::strip_from(file, mime_type, force_fallback)
+    }
+
+    pub fn build_chain_anchor_memo(seal_hash: &crate::core::hash::MajikHashJSON) -> R<String> {
+        MajikSignatureEmbedV2::build_chain_anchor_memo(seal_hash)
+    }
+
+    pub fn list_handlers() -> Vec<String> {
+        MajikSignatureEmbedV2::list_handlers()
     }
 
     /// Create a detached V2 file signature bound to an authoritative SignRoom context.
