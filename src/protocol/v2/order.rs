@@ -238,7 +238,7 @@ pub fn verify_signature_order_v2(
             }
             Some(record) => {
                 let supplied = trusted_signer(record.signer_id(), &expected_by_id, additional);
-                if let Some(_) = supplied {
+                if supplied.is_some() {
                     latest_key_source = "caller".into();
                 }
                 if supplied.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers
