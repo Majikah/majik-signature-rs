@@ -1282,6 +1282,13 @@ impl MajikSignatureEmbedV2 {
             ));
         }
 
+        if revision_aware && !latest_revision_signature_found {
+            file_content_valid = false;
+            file_content_reason.get_or_insert_with(|| {
+                "No signature matches the latest file revision".into()
+            });
+        }
+
         let policy_integrity = envelope.verify_policy_integrity();
         let version_chain_integrity = envelope.verify_version_chain_integrity();
         let seal_integrity = if envelope.is_sealed() {
@@ -1495,6 +1502,7 @@ impl MajikSignatureEmbedV2 {
             true
         };
 
+        let mut latest_revision_signature_found = false;
         let mut results = Vec::with_capacity(envelope.signatures().len().max(1));
         if envelope.signatures().is_empty() {
             results.push(FileSignatureVerificationV2 {
@@ -1559,6 +1567,10 @@ impl MajikSignatureEmbedV2 {
                 } else {
                     (record.verify(original, &fallback_signer, options.now)?, false, None)
                 };
+
+                if revision_aware && revision_version == latest_index.map(|i| versions[i].version) {
+                    latest_revision_signature_found = true;
+                }
 
                 if signer.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers {
                     verification.valid = false;
