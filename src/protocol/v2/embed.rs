@@ -756,6 +756,239 @@ impl MajikSignatureEmbedV2 {
         Ok(Some((envelope.to_json(), name, mime_type)))
     }
 
+    fn read_envelope_optional(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<MajikSignatureEnvelopeV2>> {
+        let mime_type = detect_mime_type(file, mime_type);
+        let handler = resolve_handler(file, Some(&mime_type), force_fallback);
+        match handler.get().extract(file)?.filter(|payload| !payload.is_empty()) {
+            Some(payload) => parse_embedded_v2(&payload).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Read the algorithm-indexed signer allowlist without verifying its members.
+    pub fn get_allowlist(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<Vec<ExpectedSignerV2>>> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .and_then(|envelope| envelope.allowlist().map(|entries| entries.to_vec())))
+    }
+
+    /// Read all/signed/pending signer state from an embedded envelope.
+    pub fn get_signatories(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+        filter: Option<SignatoriesFilterV2>,
+    ) -> R<Option<SignatoriesResultV2>> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .and_then(|envelope| envelope.get_signatories(filter)))
+    }
+
+    /// V1-compatible helper returning the signatory-state breakdown.
+    pub fn get_signed_signatories(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<SignatoriesResultV2>> {
+        Self::get_signatories(file, mime_type, force_fallback, Some(SignatoriesFilterV2::Signed))
+    }
+
+    /// Return expected signers that have not yet signed, alongside the complete breakdown.
+    pub fn get_pending_signatories(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<SignatoriesResultV2>> {
+        Self::get_signatories(file, mime_type, force_fallback, Some(SignatoriesFilterV2::Pending))
+    }
+
+    /// Return the complete V2 signatory-state breakdown.
+    pub fn get_all_signatories(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<SignatoriesResultV2>> {
+        Self::get_signatories(file, mime_type, force_fallback, Some(SignatoriesFilterV2::All))
+    }
+
+    /// Resolve the envelope issuer or first signer without asserting trust.
+    pub fn get_issuer(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<SignatoryInfoV2>> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .and_then(|envelope| envelope.resolve_issuer()))
+    }
+
+    /// Return a complete envelope-state and integrity snapshot.
+    pub fn get_envelope_info(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<EnvelopeInfoV2>> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .map(|envelope| envelope.get_envelope_info()))
+    }
+
+    /// Structural multi-signature indicator.
+    pub fn is_multi_sig(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .is_some_and(|envelope| envelope.is_multi_sig()))
+    }
+
+    /// Preflight policy and seal admission for a prospective signer.
+    pub fn can_sign(
+        file: &[u8],
+        signer: &ExpectedSignerV2,
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<CanSignResultV2> {
+        Ok(match Self::read_envelope_optional(file, mime_type, force_fallback)? {
+            Some(envelope) => envelope.can_sign(signer),
+            None => CanSignResultV2 { permitted: true, reason: None },
+        })
+    }
+
+    /// Whether an embedded envelope is present. This is structural, not cryptographic verification.
+    pub fn has_signature(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?.is_some())
+    }
+
+    /// V1-compatible alias for structural envelope presence.
+    pub fn is_signed(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        Self::has_signature(file, mime_type, force_fallback)
+    }
+
+    /// Return stored seal metadata without treating it as a verification result.
+    pub fn get_seal_info(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<crate::protocol::v2::types::SealInfoV2>> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .and_then(|envelope| envelope.get_seal_info()))
+    }
+
+    /// Verify the envelope seal; a missing envelope or seal fails closed.
+    pub fn verify_seal(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<IntegrityResultV2> {
+        Ok(match Self::read_envelope_optional(file, mime_type, force_fallback)? {
+            Some(envelope) if envelope.is_sealed() => envelope.verify_seal(),
+            _ => IntegrityResultV2 {
+                valid: false,
+                reason: Some("No embedded V2 seal was found".into()),
+            },
+        })
+    }
+
+    /// Structural seal-presence indicator.
+    pub fn is_sealed(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<bool> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .is_some_and(|envelope| envelope.is_sealed()))
+    }
+
+    /// Check whether the current sealed envelope can accept chain-anchor metadata.
+    pub fn can_anchor(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<CanSignResultV2> {
+        Ok(match Self::read_envelope_optional(file, mime_type, force_fallback)? {
+            Some(envelope) => envelope.can_anchor(),
+            None => CanSignResultV2 {
+                permitted: false,
+                reason: Some("Cannot anchor a file without an embedded V2 envelope".into()),
+            },
+        })
+    }
+
+    /// Attach an already-confirmed external anchor; this method does not submit a transaction.
+    pub fn register_chain_anchor(
+        file: &[u8],
+        anchor: ChainAnchorV2,
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<(Vec<u8>, String, String)> {
+        let mime_type = detect_mime_type(file, mime_type);
+        let handler = resolve_handler(file, Some(&mime_type), force_fallback);
+        let envelope = read_envelope(handler.get(), file)?;
+        if !envelope.can_anchor().permitted {
+            return Err(MajikSignatureError::validation(
+                envelope.can_anchor().reason.unwrap_or_else(|| "Envelope cannot accept a chain anchor".into()),
+                Some("chainAnchors"),
+            ));
+        }
+        let next = envelope.with_chain_anchor(anchor)?;
+        let original = handler.get().strip(file)?;
+        let embedded = handler.get().embed(&original, &serialize_embedded_v2(&next)?)?;
+        Ok((embedded, handler.get().name().to_string(), mime_type))
+    }
+
+    /// Return stored chain-anchor records without querying external networks.
+    pub fn get_chain_anchors(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Vec<ChainAnchorV2>> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .map(|envelope| envelope.chain_anchors().to_vec())
+            .unwrap_or_default())
+    }
+
+    /// Names of the built-in format handlers.
+    pub fn list_handlers() -> Vec<String> {
+        MajikSignatureEmbedV1::list_handlers()
+    }
+
+    /// Extract all V2 signature records; unsigned files return an empty vector.
+    pub fn extract_from(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Vec<MajikSignatureRecordV2>> {
+        Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
+            .map(|envelope| envelope.signatures().to_vec())
+            .unwrap_or_default())
+    }
+
+    /// Remove embedded signature metadata and return the original file bytes.
+    pub fn strip_from(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Vec<u8>> {
+        let mime_type = detect_mime_type(file, mime_type);
+        let handler = resolve_handler(file, Some(&mime_type), force_fallback);
+        handler.get().strip(file)
+    }
+
+    /// Build the existing Majik Notary v1 memo for a SHA3-512 V2 seal digest.
+    pub fn build_chain_anchor_memo(seal_hash: &crate::core::hash::MajikHashJSON) -> R<String> {
+        if HashAlgorithmId::parse(&seal_hash.alg)? != HashAlgorithmId::Sha3_512 {
+            return Err(MajikSignatureError::validation(
+                "The existing Majik Notary memo format only supports SHA3-512 seal hashes",
+                Some("sealHash"),
+            ));
+        }
+        if seal_hash.hash.len() != 128 || !seal_hash.hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(MajikSignatureError::validation(
+                "Majik Notary v1 requires a 128-character hexadecimal SHA3-512 seal hash",
+                Some("sealHash"),
+            ));
+        }
+        Ok(format!("{}{}", crate::core::constants::MAJIK_NOTARY_MEMO_DOMAIN, seal_hash.hash.to_ascii_lowercase()))
+    }
+
     /// Verify every signature in an embedded file and all envelope-level integrity commitments.
     pub fn verify_file(file: &[u8], options: Option<&VerifyFileV2Options>) -> R<FileVerificationV2> {
         let defaults = VerifyFileV2Options::default();
