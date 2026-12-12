@@ -353,10 +353,7 @@ impl MajikSignatureRecordV2 {
     }
 
     /// Create a signer descriptor from a MajikKey using the default or selected signature algorithms.
-    pub fn expected_signer_from_key(
-        key: &MajikKey,
-        algorithms: Option<&[String]>,
-    ) -> R<ExpectedSignerV2> {
+    pub fn expected_signer_from_key(key: &MajikKey, algorithms: Option<&[String]>) -> R<ExpectedSignerV2> {
         let selected = algorithms.map(|items| items.to_vec()).unwrap_or_else(|| {
             crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
         });
