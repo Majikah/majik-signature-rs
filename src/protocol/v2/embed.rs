@@ -22,11 +22,14 @@ use crate::protocol::v1::embed::MajikSignatureEmbed as MajikSignatureEmbedV1;
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
+use crate::protocol::v2::order::{verify_signature_order_v2, VerifySignatureOrderV2Options};
 use crate::protocol::v2::types::{
     EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, FileChainVerificationV2,
     FileVersionV2, FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2,
-    RevisionCheckResultV2, RevisionCheckStatusV2, RevisionCommitmentResultV2, RevisionSetVerificationV2,
-    SignOptionsV2, SignerKeyEntry, SignatureOrderResultV2, VerificationResultV2,
+    CanSignResultV2, ChainAnchorV2, RevisionCheckResultV2, RevisionCheckStatusV2,
+    RevisionCommitmentResultV2, RevisionSetVerificationV2, SignatoriesFilterV2, SignatoriesResultV2,
+    SignatoryInfoV2, EnvelopeInfoV2, SignOptionsV2, SignerKeyEntry, SignatureOrderResultV2,
+    VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -779,6 +782,353 @@ impl MajikSignatureEmbedV2 {
         let envelope = resolve_envelope(envelope_input)?;
         let original = handler.get().strip(file)?;
         Self::verify_detached_bytes(&original, &envelope, &handler_name, &mime_type, options)
+    }
+
+    /// Verify chronological signing order for an embedded V2 file.
+    pub fn verify_file_order(
+        file: &[u8],
+        expected_order: &[ExpectedSignerV2],
+        options: Option<&VerifyFileOrderV2Options>,
+    ) -> R<SignatureOrderResultV2> {
+        let defaults = VerifyFileOrderV2Options::default();
+        let options = options.unwrap_or(&defaults);
+        let verify_options = &options.verification;
+        let mime_type = detect_mime_type(file, verify_options.mime_type.as_deref());
+        let handler = resolve_handler(file, Some(&mime_type), verify_options.force_fallback);
+        let envelope = read_envelope(handler.get(), file)?;
+        let original = handler.get().strip(file)?;
+        let order_options = VerifySignatureOrderV2Options {
+            strict: options.strict,
+            expected_signers: verify_options.expected_signers.clone(),
+            allow_embedded_signers: verify_options.allow_embedded_signers,
+            trusted_tsa_signers: options.trusted_tsa_signers.clone(),
+            now: verify_options.now,
+        };
+        verify_signature_order_v2(&envelope, &original, expected_order, Some(&order_options))
+    }
+
+    /// Verify chronological signing order for detached V2 evidence.
+    pub fn verify_detached_order(
+        file: &[u8],
+        envelope_input: &EnvelopeInputV2,
+        expected_order: &[ExpectedSignerV2],
+        options: Option<&VerifyFileOrderV2Options>,
+    ) -> R<SignatureOrderResultV2> {
+        let defaults = VerifyFileOrderV2Options::default();
+        let options = options.unwrap_or(&defaults);
+        let verify_options = &options.verification;
+        let mime_type = detect_mime_type(file, verify_options.mime_type.as_deref());
+        let handler = resolve_handler(file, Some(&mime_type), verify_options.force_fallback);
+        let envelope = resolve_envelope(envelope_input)?;
+        let original = Self::strip_revision_bytes(file, verify_options)?;
+        let order_options = VerifySignatureOrderV2Options {
+            strict: options.strict,
+            expected_signers: verify_options.expected_signers.clone(),
+            allow_embedded_signers: verify_options.allow_embedded_signers,
+            trusted_tsa_signers: options.trusted_tsa_signers.clone(),
+            now: verify_options.now,
+        };
+        let _ = handler;
+        verify_signature_order_v2(&envelope, &original, expected_order, Some(&order_options))
+    }
+
+    /// Compatibility alias for detached order verification.
+    pub fn verify_file_detached_order(
+        file: &[u8],
+        envelope_input: &EnvelopeInputV2,
+        expected_order: &[ExpectedSignerV2],
+        options: Option<&VerifyFileOrderV2Options>,
+    ) -> R<SignatureOrderResultV2> {
+        Self::verify_detached_order(file, envelope_input, expected_order, options)
+    }
+
+    /// Compatibility alias for detached order verification.
+    pub fn verify_detached_order_alias(
+        file: &[u8],
+        envelope_input: &EnvelopeInputV2,
+        expected_order: &[ExpectedSignerV2],
+        options: Option<&VerifyFileOrderV2Options>,
+    ) -> R<SignatureOrderResultV2> {
+        Self::verify_detached_order(file, envelope_input, expected_order, options)
+    }
+
+    /// Verify the latest embedded revision fully and earlier revisions by commitment.
+    pub fn verify_file_chain(
+        file: &[u8],
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileChainVerificationV2> {
+        let verification = Self::verify_file(file, options)?;
+        Self::chain_result(verification)
+    }
+
+    /// Verify the latest detached revision fully and earlier revisions by commitment.
+    pub fn verify_detached_chain(
+        file: &[u8],
+        envelope_input: &EnvelopeInputV2,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileChainVerificationV2> {
+        let verification = Self::verify_file_detached(file, envelope_input, options)?;
+        Self::chain_result(verification)
+    }
+
+    /// Compatibility alias for detached revision-chain verification.
+    pub fn verify_file_detached_chain(
+        file: &[u8],
+        envelope_input: &EnvelopeInputV2,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileChainVerificationV2> {
+        Self::verify_detached_chain(file, envelope_input, options)
+    }
+
+    fn chain_result(verification: FileVerificationV2) -> R<FileChainVerificationV2> {
+        if !verification.revision_aware {
+            return Err(MajikSignatureError::validation(
+                "Cannot verify a revision chain because the envelope has no fileVersions",
+                Some("fileVersions"),
+            ));
+        }
+        let latest = verification.results.iter().rev()
+            .find(|result| !result.commitment_only)
+            .map(|result| result.verification.clone())
+            .unwrap_or_else(|| VerificationResultV2 {
+                valid: false,
+                timestamp: now_iso(),
+                reason: Some("No signature matches the latest file revision".into()),
+                ..Default::default()
+            });
+        let history = verification.results.iter()
+            .filter(|result| result.commitment_only)
+            .map(|result| RevisionCommitmentResultV2 {
+                verification: result.verification.clone(),
+                commitment_only: true,
+                revision_version: result.revision_version,
+            })
+            .collect::<Vec<_>>();
+        let chain_valid = verification.valid;
+        Ok(FileChainVerificationV2 {
+            latest,
+            history,
+            chain_valid,
+            policy_integrity: verification.policy_integrity,
+            version_chain_integrity: verification.version_chain_integrity,
+            seal_integrity: verification.seal_integrity,
+        })
+    }
+
+    /// Verify supplied archived revisions against an embedded V2 revision chain.
+    pub fn verify_file_revisions(
+        final_file: &[u8],
+        revisions: &[&[u8]],
+        options: Option<&VerifyFileRevisionsV2Options>,
+    ) -> R<RevisionSetVerificationV2> {
+        let defaults = VerifyFileRevisionsV2Options::default();
+        let options = options.unwrap_or(&defaults);
+        let verify_options = &options.verification;
+        if revisions.len() >= crate::core::constants::MAX_FILE_VERSIONS {
+            return Err(MajikSignatureError::validation(
+                "Supplied revision count exceeds the configured maximum",
+                Some("revisions"),
+            ));
+        }
+        let mime_type = detect_mime_type(final_file, verify_options.mime_type.as_deref());
+        let handler = resolve_handler(final_file, Some(&mime_type), verify_options.force_fallback);
+        let envelope = read_envelope(handler.get(), final_file)?;
+        let final_bytes = handler.get().strip(final_file)?;
+        let mut normalized = Vec::with_capacity(revisions.len() + 1);
+        for revision in revisions {
+            normalized.push(Self::strip_revision_bytes(revision, verify_options)?);
+        }
+        normalized.push(final_bytes);
+        Self::check_revision_set(&envelope, &normalized, verify_options)
+    }
+
+    /// Verify supplied archived revisions against a detached V2 revision chain.
+    pub fn verify_detached_revisions(
+        final_file: &[u8],
+        revisions: &[&[u8]],
+        envelope_input: &EnvelopeInputV2,
+        options: Option<&VerifyFileRevisionsV2Options>,
+    ) -> R<RevisionSetVerificationV2> {
+        let defaults = VerifyFileRevisionsV2Options::default();
+        let options = options.unwrap_or(&defaults);
+        let verify_options = &options.verification;
+        if revisions.len() >= crate::core::constants::MAX_FILE_VERSIONS {
+            return Err(MajikSignatureError::validation(
+                "Supplied revision count exceeds the configured maximum",
+                Some("revisions"),
+            ));
+        }
+        let envelope = resolve_envelope(envelope_input)?;
+        let mut normalized = Vec::with_capacity(revisions.len() + 1);
+        for revision in revisions {
+            normalized.push(Self::strip_revision_bytes(revision, verify_options)?);
+        }
+        normalized.push(Self::strip_revision_bytes(final_file, verify_options)?);
+        Self::check_revision_set(&envelope, &normalized, verify_options)
+    }
+
+    /// Compatibility alias for detached revision-set verification.
+    pub fn verify_file_revisions_detached(
+        final_file: &[u8],
+        revisions: &[&[u8]],
+        envelope_input: &EnvelopeInputV2,
+        options: Option<&VerifyFileRevisionsV2Options>,
+    ) -> R<RevisionSetVerificationV2> {
+        Self::verify_detached_revisions(final_file, revisions, envelope_input, options)
+    }
+
+    fn strip_revision_bytes(file: &[u8], options: &VerifyFileV2Options) -> R<Vec<u8>> {
+        let mime_type = detect_mime_type(file, options.mime_type.as_deref());
+        let handler = resolve_handler(file, Some(&mime_type), options.force_fallback);
+        if let Some(payload) = handler.get().extract(file)?.filter(|payload| !payload.is_empty()) {
+            // Validate any embedded payload before treating it as removable metadata.
+            let _ = parse_embedded_v2(&payload)?;
+        }
+        handler.get().strip(file)
+    }
+
+    fn check_revision_set(
+        envelope: &MajikSignatureEnvelopeV2,
+        revisions: &[Vec<u8>],
+        options: &VerifyFileV2Options,
+    ) -> R<RevisionSetVerificationV2> {
+        let chain = envelope.file_versions();
+        if chain.is_empty() {
+            return Err(MajikSignatureError::validation(
+                "This envelope has no fileVersions chain to verify against",
+                Some("fileVersions"),
+            ));
+        }
+        if !envelope.verify_policy_integrity().valid {
+            return Err(MajikSignatureError::validation(
+                envelope.verify_policy_integrity().reason.unwrap_or_else(|| "Envelope policy integrity failed".into()),
+                Some("policy"),
+            ));
+        }
+        let chain_integrity = envelope.verify_version_chain_integrity();
+        if !chain_integrity.valid {
+            return Err(MajikSignatureError::validation(
+                chain_integrity.reason.unwrap_or_else(|| "Envelope version chain integrity failed".into()),
+                Some("fileVersions"),
+            ));
+        }
+        let signature_integrity = envelope.verify_signature_revision_integrity();
+        if !signature_integrity.valid {
+            return Err(MajikSignatureError::validation(
+                signature_integrity.reason.unwrap_or_else(|| "Signature revision commitments are invalid".into()),
+                Some("signatures"),
+            ));
+        }
+
+        let mut trusted = HashMap::new();
+        if let Some(signers) = options.expected_signers.as_ref() {
+            if signers.len() > 10_000 {
+                return Err(MajikSignatureError::validation(
+                    "expectedSigners exceeds the configured maximum",
+                    Some("expectedSigners"),
+                ));
+            }
+            for signer in signers {
+                if trusted.insert(signer.signer_id.clone(), signer.clone()).is_some() {
+                    return Err(MajikSignatureError::validation(
+                        "Duplicate expected signer fingerprint",
+                        Some("expectedSigners"),
+                    ));
+                }
+            }
+        }
+
+        let mut results = Vec::with_capacity(chain.len());
+        for (index, entry) in chain.iter().enumerate() {
+            let expected_hash = MajikHash::from_json(&entry.content_hash)?;
+            let Some(bytes) = revisions.iter().find(|bytes| {
+                MajikHash::digest(bytes, expected_hash.alg()).equals(&expected_hash)
+            }) else {
+                results.push(RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::Unmatched,
+                    signer_id: None,
+                    reason: Some(format!("No supplied file matches fileVersions[{index}]")),
+                });
+                continue;
+            };
+
+            if index > 0 {
+                let previous = &chain[index - 1];
+                let expected_previous = MajikSignatureEnvelopeV2::hash_file_version_entry(
+                    previous,
+                    entry.previous_version_hash.as_ref()
+                        .map(|hash| HashAlgorithmId::parse(&hash.alg))
+                        .transpose()?,
+                )?;
+                let supplied_previous = entry.previous_version_hash.as_ref()
+                    .map(MajikHash::from_json)
+                    .transpose()?;
+                if supplied_previous.as_ref().is_none_or(|actual| !actual.equals(&expected_previous)) {
+                    results.push(RevisionCheckResultV2 {
+                        version: entry.version,
+                        status: RevisionCheckStatusV2::ChainBroken,
+                        signer_id: None,
+                        reason: Some(format!("fileVersions[{index}] does not chain onto its predecessor")),
+                    });
+                    continue;
+                }
+            }
+
+            let mut matching_signature = None;
+            for record in envelope.signatures() {
+                if crate::protocol::v2::order::find_signature_revision_index(record, envelope)? == Some(index) {
+                    matching_signature = Some(record);
+                    break;
+                }
+            }
+            let Some(record) = matching_signature else {
+                results.push(RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::Unmatched,
+                    signer_id: None,
+                    reason: Some(format!("No signature matches fileVersions[{index}]")),
+                });
+                continue;
+            };
+
+            let trusted_signer = trusted.get(record.signer_id());
+            let embedded;
+            let signer = if let Some(signer) = trusted_signer {
+                signer
+            } else {
+                embedded = ExpectedSignerV2 {
+                    signer_id: record.signer_id().to_string(),
+                    keys: record.keys().to_vec(),
+                };
+                &embedded
+            };
+            let mut verification = record.verify(bytes, signer, options.now)?;
+            if trusted_signer.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers {
+                verification.valid = false;
+                verification.reason = Some(format!(
+                    "No trusted public-key set was supplied for signer {}",
+                    record.signer_id()
+                ));
+            }
+            results.push(RevisionCheckResultV2 {
+                version: entry.version,
+                status: if verification.valid {
+                    RevisionCheckStatusV2::Verified
+                } else {
+                    RevisionCheckStatusV2::SignatureInvalid
+                },
+                signer_id: Some(record.signer_id().to_string()),
+                reason: verification.reason,
+            });
+        }
+
+        Ok(RevisionSetVerificationV2 {
+            all_valid: results.len() == chain.len()
+                && results.iter().all(|result| result.status == RevisionCheckStatusV2::Verified),
+            is_complete_set: results.iter().all(|result| result.status != RevisionCheckStatusV2::Unmatched),
+            results,
+        })
     }
 
     fn verify_detached_bytes(
