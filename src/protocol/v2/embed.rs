@@ -1345,22 +1345,11 @@ impl MajikSignatureEmbedV2 {
                 continue;
             }
 
-            let mut matching_signature = None;
-            for record in envelope.signatures() {
-                if record.timestamp() != entry.timestamp {
-                    continue;
-                }
-                if entry.created_by.as_deref().is_some_and(|creator| creator != record.signer_id()) {
-                    continue;
-                }
-                if !record.content_hash()?.equals(&expected_hash) {
-                    continue;
-                }
-                if crate::protocol::v2::order::find_signature_revision_index(record, envelope)? == Some(index) {
-                    matching_signature = Some(record);
-                    break;
-                }
-            }
+            let matching_signature = envelope.signatures().iter().find(|record| {
+                record.timestamp() == entry.timestamp
+                    && !entry.created_by.as_deref().is_some_and(|creator| creator != record.signer_id())
+                    && record.content_hash().is_ok_and(|digest| digest.equals(&expected_hash))
+            });
 
             let Some(record) = matching_signature else {
                 results.push(RevisionCheckResultV2 {
@@ -1380,6 +1369,17 @@ impl MajikSignatureEmbedV2 {
                     status: RevisionCheckStatusV2::ChainBroken,
                     signer_id: Some(record.signer_id().to_string()),
                     reason: Some("V2 revision signature is missing its signed versionChainHash".into()),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
+                });
+                continue;
+            }
+            if crate::protocol::v2::order::find_signature_revision_index(record, envelope)? != Some(index) {
+                results.push(RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::ChainBroken,
+                    signer_id: Some(record.signer_id().to_string()),
+                    reason: Some("versionChainHash does not match this revision's chain state".into()),
                     content_hash: Some(entry.content_hash.clone()),
                     key_source: None,
                 });
