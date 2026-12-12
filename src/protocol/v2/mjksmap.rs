@@ -361,12 +361,16 @@ impl MajikSignatureMapV2 {
 
     /// Resolve each manifest entry to its rich V2 envelope model.
     pub fn get_all_envelopes(&self) -> R<Vec<MjksMapV2EnvelopeEntry>> {
-        self.json.entries.iter().map(|entry| {
-            Ok(MjksMapV2EnvelopeEntry {
-                path: entry.path.clone(),
-                envelope: MajikSignatureEnvelopeV2::from_json(entry.envelope.clone())?,
+        self.json
+            .entries
+            .iter()
+            .map(|entry| {
+                Ok(MjksMapV2EnvelopeEntry {
+                    path: entry.path.clone(),
+                    envelope: MajikSignatureEnvelopeV2::from_json(entry.envelope.clone())?,
+                })
             })
-        }).collect()
+            .collect()
     }
 
     /// Find one entry by its exact path and verify supplied bytes using its digest algorithm.
@@ -432,7 +436,8 @@ impl MajikSignatureMapV2 {
             created_at: self.json.created_at.clone(),
             entries: self.json.entries.clone(),
             hash: Some(self.json.hash.clone()),
-        }).map(|_| ())
+        })
+        .map(|_| ())
     }
 
     /// Return whether this in-memory manifest passes structural and root-hash validation.
