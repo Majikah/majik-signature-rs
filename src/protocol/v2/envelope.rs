@@ -1713,7 +1713,7 @@ impl MajikSignatureEnvelopeV2 {
                 Some("seal"),
             ));
         }
-        if self.has_allowlist() && !self.check_allowlist(signer).permitted {
+        if self.allowlist().is_some() && !self.check_allowlist(signer).permitted {
             return Err(MajikSignatureError::validation(
                 "Signer identity or exact public-key set is not present in the envelope policy",
                 Some("policy.signers"),
