@@ -216,6 +216,16 @@ The same verification method accepts an **EnvelopeInputV2** built from a JSON en
 | **verify_file_detached(file, envelope, options)** | Verify file bytes against a separately supplied envelope. |
 | **extract_envelope(file, mime_type, force_fallback)** | Extract a V2-compatible envelope without treating extraction as verification. |
 | **seal_file(file, sealed_by, timestamp, mime_type, force_fallback, hash_algorithm)** | Recompute and write the V2 envelope integrity seal. |
+| **verify_file_with_key(file, key, options)** | Verify an embedded file after adding the caller-held Majik Key to the expected signer set. |
+| **verify_file_detached_with_key(file, envelope, key, options)** | Detached equivalent using a caller-held Majik Key. |
+| **verify_file_order(file, expected_order, options)** | Check expected signer order for an embedded envelope. |
+| **verify_detached_order(file, envelope, expected_order, options)** | Check expected signer order for detached evidence. |
+| **verify_file_chain(file, options)** / **verify_detached_chain(file, envelope, options)** | Verify latest bytes and historical signed revision commitments. |
+| **verify_file_revisions(final_file, revisions, options)** / **verify_detached_revisions(final_file, revisions, envelope, options)** | Verify the current file and caller-supplied archived revision bytes. |
+| **get_allowlist**, **get_signatories**, **get_issuer**, **get_envelope_info** | Read signer, policy, and envelope state without asserting signer identity. |
+| **has_signature**, **is_signed**, **is_multi_sig**, **is_sealed** | Structural presence/state helpers; these are not verification results. |
+| **verify_seal**, **get_seal_info**, **can_sign**, **can_anchor** | Verify seal integrity or preflight signer/anchor eligibility. |
+| **register_chain_anchor**, **get_chain_anchors** | Embed or retrieve an already-confirmed anchor record; no transaction is submitted. |
 
 **VerifyFileV2Options** accepts independently trusted **expected_signers**, an optional verification-time override, MIME type information, and the fallback-handler option. **allow_embedded_signers** can permit keys embedded in the envelope to be used as verification inputs; this is not a substitute for identity trust and should remain disabled where independent signer trust is required.
 
@@ -238,6 +248,109 @@ A revision entry is for workflows in which the document bytes change between par
 **MajikSignature::seal_file** updates the envelope integrity seal; it does not itself create a new participant signature. Keep the application-level authorization to seal and the identity of the sealer under your own policy.
 
 External chain anchoring is outside this crate's transaction-submission scope. The SDK exposes anchor metadata and registration helpers; your application or anchoring service must submit and confirm transactions independently.
+
+### Revision-aware file verification
+
+A V2 envelope may contain a **fileVersions** chain when the document bytes change between participants. Each version commits to its content digest and its predecessor. A signature is associated with the revision that was current when that participant signed.
+
+Use the tier-1 chain verifier when you have the current file and envelope, but not necessarily the archived historical files:
+
+| Method | Behavior |
+| --- | --- |
+| **MajikSignature::verify_file_chain(file, options)** | Extract the embedded envelope, verify the latest revision against the supplied file, and verify earlier records against their signed revision commitments. |
+| **MajikSignature::verify_detached_chain(file, envelope, options)** | Same verification model for detached evidence. |
+| **MajikSignature::verify_file_detached_chain(file, envelope, options)** | Compatibility alias for detached chain verification. |
+
+The returned **FileChainVerificationV2** contains the latest full **VerificationResultV2**, historical **RevisionCommitmentResultV2** entries, chain validity, and policy/version-chain/seal integrity results. Historical entries set **commitment_only** to true. This means their signed digest and chain commitment were checked, not that unavailable historical file bytes were independently re-hashed.
+
+When the earlier document bytes are available, use archive-assisted verification:
+
+```rust
+use majik_signature::{
+    MajikSignature, VerifyFileRevisionsV2Options, VerifyFileV2Options,
+};
+
+let trusted_signers = vec![
+    MajikSignature::expected_signer_from_key(&issuer_key)?,
+    MajikSignature::expected_signer_from_key(&reviewer_key)?,
+];
+let verification = VerifyFileV2Options {
+    expected_signers: Some(trusted_signers),
+    allow_embedded_signers: false,
+    ..Default::default()
+};
+
+// The revisions slice contains the archived earlier files.
+// The current/final file is supplied separately and is included automatically.
+let archive = MajikSignature::verify_file_revisions(
+    &current_signed_file,
+    &[first_revision.as_slice()],
+    Some(&VerifyFileRevisionsV2Options { verification }),
+)?;
+
+assert!(archive.is_complete_set);
+assert!(archive.all_valid, "{:?}", archive.results);
+```
+
+For a detached envelope, call **MajikSignature::verify_detached_revisions(final_file, revisions, envelope, options)**. The detached method accepts the same archive slice semantics: provide earlier files in **revisions** and pass the current/final bytes separately.
+
+**RevisionCheckResultV2** reports the version, status (**Verified**, **Unmatched**, **ChainBroken**, or **SignatureInvalid**), matching signer, content digest, reason, and key source (**caller** or **embedded**). **RevisionSetVerificationV2** also reports whether every revision was supplied and whether policy, version-chain, and seal integrity passed. Supplying caller-trusted **expected_signers** with **allow_embedded_signers: false** is recommended for identity-sensitive verification.
+
+### Chronological signing-order verification
+
+Signing-order verification is separate from revision-chain verification. It checks the observed signatures against an expected signer sequence supplied by the application.
+
+```rust
+use majik_signature::{
+    MajikSignature, VerifyFileOrderV2Options, VerifyFileV2Options,
+};
+
+let expected_order = vec![
+    MajikSignature::expected_signer_from_key(&issuer_key)?,
+    MajikSignature::expected_signer_from_key(&reviewer_key)?,
+];
+let options = VerifyFileOrderV2Options {
+    verification: VerifyFileV2Options {
+        expected_signers: Some(expected_order.clone()),
+        allow_embedded_signers: false,
+        ..Default::default()
+    },
+    strict: true,
+    // Pin TSA signers independently when their timestamps should be trusted.
+    trusted_tsa_signers: None,
+};
+
+let result = MajikSignature::verify_file_order(
+    &signed_file,
+    &expected_order,
+    Some(&options),
+)?;
+assert!(result.valid, "{:?}", result.reason);
+assert!(result.order_respected);
+```
+
+Use **verify_detached_order** (or its **verify_file_detached_order** compatibility alias) with an **EnvelopeInputV2** for detached evidence. **VerifyFileOrderV2Options.strict** rejects signatures from signers outside the supplied expected order. The result distinguishes missing, invalid, unexpected, and out-of-order signers, and reports equal-timestamp pairs as soft-tie warnings.
+
+An embedded TSA token is not trusted merely because it is present. **trusted_tsa_signers** must contain the independently trusted TSA public-key descriptor; otherwise that participant's timestamp remains self-reported and is identified in **untrusted_tsa_signers**. This affects the trust information used for chronological comparison and is visible in **uses_unattested_timestamp** and each signer's **timestamp_source**.
+
+### Envelope and file inspection
+
+The root facade exposes non-mutating helpers for inspecting V2 files:
+
+| Method | Purpose |
+| --- | --- |
+| **get_allowlist** | Return the envelope's expected signer descriptors. |
+| **get_signatories** / **get_all_signatories** | Return expected, signed, and pending signatory state. |
+| **get_signed_signatories** / **get_pending_signatories** | Convenience accessors for the same state breakdown. |
+| **get_issuer** | Resolve the policy issuer or first observed signer. |
+| **get_envelope_info** | Return a combined signer, policy, revision, seal, and integrity snapshot. |
+| **can_sign** | Preflight whether a signer satisfies the envelope's signing policy. |
+| **has_signature** / **is_signed** / **is_multi_sig** | Report structural signature or multi-signer state. |
+| **get_seal_info** / **verify_seal** / **is_sealed** | Read stored seal metadata, verify its integrity, or check seal presence. |
+| **can_anchor** / **get_chain_anchors** | Check anchor eligibility and read stored anchor records. |
+| **register_chain_anchor** | Embed an anchor record that has already been obtained/confirmed elsewhere. |
+
+These helpers inspect the stored envelope. They do not make embedded public keys trustworthy, prove a signer identity, or query a blockchain. For identity verification, use the cryptographic verification methods with independently trusted keys. The envelope model also exposes **verify_signature_revision_integrity**, **validate**, and **is_valid** for lower-level integrity and structural checks.
 
 ## SignRoom session binding
 
@@ -291,6 +404,19 @@ The crate provides V1 and V2 MJKSMAP models and helper functions from the **util
 Common operations include creating V1 or V2 manifest entries and manifests, creating entries from readers, resolving files by normalized relative path and content digest, inspecting signature artifacts, migrating V1 signature/envelope/MJKSMAP data to the current logical V2 model, and re-encoding supported legacy containers to CBOR.
 
 The MJKSMAP manifest's integrity digest commits to its canonical manifest payload. Path normalization and collision checks are important to preserve portable lookup semantics. See [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) for wire-level rules.
+
+V2 maps also expose inspection and relocation helpers directly on **MajikSignatureMapV2**:
+
+| Method | Behavior |
+| --- | --- |
+| **get_entry(path)** / **has_entry(path)** | Look up a normalized path or test whether it is present. |
+| **without_entry(path)** | Return a new immutable map without the selected path. |
+| **get_envelope(path)** / **get_all_envelopes()** | Resolve the envelope model for one or all entries. |
+| **find_entry(path, bytes)** | Report whether a path exists and whether the supplied bytes match its stored digest. |
+| **find_entries_by_hash(bytes)** | Find entries matching the supplied bytes by each entry's own hash algorithm. |
+| **resolve_entry(path, bytes)** | Resolve exact path first, then content hash; distinguishes **PathMatch**, **PathTampered**, **Relocated**, and **NotFound**. |
+| **validate()** / **is_valid()** | Revalidate entry structure and the canonical root commitment. |
+| **is_mjksmap(bytes)** | Check the MJKSMAP magic prefix; this is format detection, not full validation. |
 
 ## V2 detached batch signing and verification
 
