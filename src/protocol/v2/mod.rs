@@ -21,7 +21,7 @@ pub use batch::{
 pub use embed::{
     EnvelopeInputV2, FileSignatureVerificationV2, FileVerificationV2, MajikSignatureEmbedV2,
     SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result, VerificationKeySourceV2,
-    VerifyFileV2Options,
+    VerifyFileOrderV2Options, VerifyFileRevisionsV2Options, VerifyFileV2Options,
 };
 pub use envelope::MajikSignatureEnvelopeV2;
 pub use order::{find_signature_revision_index, verify_signature_order_v2, VerifySignatureOrderV2Options};
