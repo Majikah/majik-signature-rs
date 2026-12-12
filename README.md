@@ -126,6 +126,20 @@ The root `MajikSignature` facade is **V2-first**. Unsuffixed signing methods cre
 
 Use `MajikSignature::sign_v1` or the explicit `protocol::v1` API only when a workflow needs legacy V1 behavior. See [API_REFERENCE.md](./API_REFERENCE.md) for the compatibility model and examples.
 
+## V2 revision and multi-party verification
+
+V2 supports more than sequential signatures. The SDK can validate the signer order recorded in an envelope, inspect expected/signed/pending signers, and verify documents that change between signing participants.
+
+- **Signing order:** use `MajikSignature::verify_file_order` for embedded evidence or `verify_detached_order` for a detached envelope. Supply the expected signer order explicitly. Set `strict: true` to reject unexpected signers.
+- **Revision chains:** `verify_file_chain` and `verify_detached_chain` verify the latest document bytes and check earlier signatures against their signed revision commitments. Earlier checks are marked `commitment_only`; they do not claim to re-verify historical bytes that were not supplied.
+- **Archived revisions:** `verify_file_revisions` and `verify_detached_revisions` accept the retained earlier file bytes and verify each file against its matching revision and signer record.
+- **Envelope inspection:** query the allowlist, issuer, signer state, policy/seal integrity, signature count, and chain-anchor metadata without treating structural inspection as cryptographic identity verification.
+- **Manifest lookup:** V2 MJKSMAP helpers support exact-path lookup, content-hash lookup, and relocation detection after a file is moved.
+
+Signing-order checks use a timestamp from a TSA only when its signer is supplied in `trusted_tsa_signers` and the token verifies. Otherwise the result identifies the timestamp as self-reported/unattested. Independently trusted signer public keys should still be supplied through `VerifyFileV2Options.expected_signers`.
+
+See [API_REFERENCE.md](./API_REFERENCE.md) for Rust examples, result semantics, and the complete V2 API surface.
+
 ## Supported file formats
 
 The built-in format handlers cover PNG, JPEG, PDF, WAV, MP3, FLAC, MP4, MKV, MSIX, Office/ODF documents, and text. A generic fallback handler is also available for formats without a dedicated handler; choose it explicitly where required. Format-specific behavior and limitations are described in the API reference and relevant tests.
