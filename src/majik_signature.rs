@@ -401,6 +401,16 @@ impl MajikSignature {
         MajikSignatureEmbedV2::verify_file_order(file, expected_order, options)
     }
 
+    /// Compatibility alias for detached chronological signing-order verification.
+    pub fn verify_file_detached_order(
+        file: &[u8],
+        envelope: &EnvelopeInputV2,
+        expected_order: &[ExpectedSignerV2],
+        options: Option<&crate::protocol::v2::embed::VerifyFileOrderV2Options>,
+    ) -> R<crate::protocol::v2::types::SignatureOrderResultV2> {
+        MajikSignatureEmbedV2::verify_file_detached_order(file, envelope, expected_order, options)
+    }
+
     /// Verify chronological signer order for detached V2 evidence.
     pub fn verify_detached_order(
         file: &[u8],
@@ -426,6 +436,15 @@ impl MajikSignature {
         options: Option<&VerifyFileV2Options>,
     ) -> R<crate::protocol::v2::types::FileChainVerificationV2> {
         MajikSignatureEmbedV2::verify_detached_chain(file, envelope, options)
+    }
+
+    /// Compatibility alias for detached latest-revision chain verification.
+    pub fn verify_file_detached_chain(
+        file: &[u8],
+        envelope: &EnvelopeInputV2,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<crate::protocol::v2::types::FileChainVerificationV2> {
+        MajikSignatureEmbedV2::verify_file_detached_chain(file, envelope, options)
     }
 
     /// Verify a supplied archive of prior revisions against an embedded V2 chain.
