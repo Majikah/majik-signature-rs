@@ -672,3 +672,157 @@ pub struct IntegrityResultV2 {
     /// Explanation for an integrity-check failure or unavailable component.
     pub reason: Option<String>,
 }
+
+/// Expected signer metadata combined with observed V2 signing state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignatoryInfoV2 {
+    /// Stable signer fingerprint.
+    pub signer_id: String,
+    /// Complete algorithm-indexed public-key set.
+    pub keys: Vec<SignerKeyEntry>,
+    /// Whether this signer has a signature record in the envelope.
+    pub has_signed: bool,
+    /// Timestamp of the recorded signature, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_at: Option<String>,
+}
+
+/// Complete expected/signed/pending breakdown for a V2 envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignatoriesResultV2 {
+    pub all: Vec<SignatoryInfoV2>,
+    pub signed: Vec<SignatoryInfoV2>,
+    pub pending: Vec<SignatoryInfoV2>,
+}
+
+/// Selects which signatories are included by a V2 inspection helper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignatoriesFilterV2 {
+    All,
+    Signed,
+    Pending,
+}
+
+/// Structural V2 seal metadata. This is not a cryptographic verification result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SealInfoV2 {
+    pub hash: MajikHashJSON,
+    pub timestamp: String,
+    pub sealed_by: String,
+}
+
+/// One-call V2 envelope summary for signing-state and integrity inspection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnvelopeInfoV2 {
+    pub is_multi_sig: bool,
+    pub has_multiple_signatories: bool,
+    pub is_sealed: bool,
+    pub seal_info: Option<SealInfoV2>,
+    pub issuer: Option<SignatoryInfoV2>,
+    pub signatories: Option<SignatoriesResultV2>,
+    pub allowlist: Option<Vec<ExpectedSignerV2>>,
+    pub signature_count: usize,
+    pub policy_integrity: PolicyIntegrityV2,
+    pub version_chain_integrity: IntegrityResultV2,
+    pub seal_integrity: IntegrityResultV2,
+}
+
+/// Historical V2 signature result when only its signed commitment can be checked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevisionCommitmentResultV2 {
+    pub verification: VerificationResultV2,
+    pub commitment_only: bool,
+    pub revision_version: Option<u64>,
+}
+
+/// Tier-1 verification of the latest V2 file revision and historical commitments.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileChainVerificationV2 {
+    pub latest: VerificationResultV2,
+    pub history: Vec<RevisionCommitmentResultV2>,
+    pub chain_valid: bool,
+    pub policy_integrity: PolicyIntegrityV2,
+    pub version_chain_integrity: IntegrityResultV2,
+    pub seal_integrity: IntegrityResultV2,
+}
+
+/// Outcome of checking one archived V2 revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RevisionCheckStatusV2 {
+    Verified,
+    Unmatched,
+    ChainBroken,
+    SignatureInvalid,
+}
+
+/// Result for one entry in an archive-assisted V2 revision check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevisionCheckResultV2 {
+    pub version: u64,
+    pub status: RevisionCheckStatusV2,
+    pub signer_id: Option<String>,
+    pub reason: Option<String>,
+}
+
+/// Archive-assisted verification result for an entire V2 revision set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevisionSetVerificationV2 {
+    pub all_valid: bool,
+    pub is_complete_set: bool,
+    pub results: Vec<RevisionCheckResultV2>,
+}
+
+/// Timestamp source used when comparing V2 signer order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimestampSourceV2 {
+    Tsa,
+    SelfReported,
+}
+
+/// Per-signer status in a V2 chronological signing-order check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignerOrderStatusV2 {
+    pub signer_id: String,
+    pub expected_position: usize,
+    pub has_signed: bool,
+    pub valid: Option<bool>,
+    pub reason: Option<String>,
+    pub effective_timestamp: Option<String>,
+    pub timestamp_source: Option<TimestampSourceV2>,
+}
+
+/// A chronological-order violation between two expected signers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderViolationV2 {
+    pub earlier_expected_signer: String,
+    pub later_expected_signer: String,
+    pub earlier_timestamp: String,
+    pub later_timestamp: String,
+}
+
+/// V2 signing-order result with explicit trust and envelope-integrity information.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignatureOrderResultV2 {
+    pub valid: bool,
+    pub all_expected_signed: bool,
+    pub all_valid: bool,
+    pub order_respected: bool,
+    pub strict: bool,
+    pub unexpected_signers: Vec<String>,
+    pub pending_signers: Vec<String>,
+    pub invalid_signers: Vec<String>,
+    pub violations: Vec<OrderViolationV2>,
+    pub uses_unattested_timestamp: bool,
+    pub untrusted_tsa_signers: Vec<String>,
+    pub signers: Vec<SignerOrderStatusV2>,
+    pub integrity_valid: bool,
+    pub file_content_valid: bool,
+    pub latest_key_source: String,
+    pub envelope_signatures_valid: bool,
+    pub invalid_envelope_signers: Vec<String>,
+    pub reason: Option<String>,
+}
+
