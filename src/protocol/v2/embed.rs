@@ -918,7 +918,7 @@ impl MajikSignatureEmbedV2 {
         force_fallback: bool,
     ) -> R<Option<crate::protocol::v2::types::SealInfoV2>> {
         Ok(Self::read_envelope_optional(file, mime_type, force_fallback)?
-            .and_then(|envelope| envelope.get_seal_info()))
+            .and_then(|envelope| envelope.get_seal_metadata()))
     }
 
     /// Verify the envelope seal; a missing envelope or seal fails closed.
