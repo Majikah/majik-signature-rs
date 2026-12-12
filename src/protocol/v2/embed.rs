@@ -790,6 +790,12 @@ impl MajikSignatureEmbedV2 {
     ) -> R<FileVerificationV2> {
         let mut trusted = HashMap::new();
         if let Some(signers) = options.expected_signers.as_ref() {
+            if signers.len() > 10_000 {
+                return Err(MajikSignatureError::validation(
+                    "expectedSigners exceeds the configured maximum",
+                    Some("expectedSigners"),
+                ));
+            }
             for signer in signers {
                 if trusted.insert(signer.signer_id.clone(), signer.clone()).is_some() {
                     return Err(MajikSignatureError::validation(
@@ -799,6 +805,26 @@ impl MajikSignatureEmbedV2 {
                 }
             }
         }
+
+        let versions = envelope.file_versions();
+        let revision_aware = !versions.is_empty();
+        let latest_index = versions.len().checked_sub(1);
+        let mut file_content_valid = !envelope.signatures().is_empty();
+        let mut file_content_reason = None;
+        let latest_bytes_match = if let Some(latest) = versions.last() {
+            let expected = MajikHash::from_json(&latest.content_hash)?;
+            let actual = MajikHash::digest(original, expected.alg());
+            let matches = expected.equals(&actual);
+            if !matches {
+                file_content_valid = false;
+                file_content_reason = Some(
+                    "Latest file bytes do not match the final fileVersions content hash".to_string(),
+                );
+            }
+            matches
+        } else {
+            true
+        };
 
         let mut results = Vec::with_capacity(envelope.signatures().len().max(1));
         if envelope.signatures().is_empty() {
@@ -811,6 +837,8 @@ impl MajikSignatureEmbedV2 {
                 },
                 key_source: VerificationKeySourceV2::Embedded,
                 handler: handler_name.to_string(),
+                commitment_only: false,
+                revision_version: None,
             });
         } else {
             for record in envelope.signatures() {
@@ -820,15 +848,49 @@ impl MajikSignatureEmbedV2 {
                 } else {
                     VerificationKeySourceV2::Embedded
                 };
-                let fallback_signer = if let Some(signer) = signer {
-                    signer.clone()
-                } else {
-                    ExpectedSignerV2 {
-                        signer_id: record.signer_id().to_string(),
-                        keys: record.to_json().keys,
+                let fallback_signer = signer.cloned().unwrap_or_else(|| ExpectedSignerV2 {
+                    signer_id: record.signer_id().to_string(),
+                    keys: record.to_json().keys,
+                });
+
+                let (mut verification, commitment_only, revision_version) = if revision_aware {
+                    match crate::protocol::v2::order::find_signature_revision_index(record, envelope)? {
+                        Some(index) => {
+                            let version = &versions[index];
+                            if record.payload_version() == 2 && record.version_chain_hash()?.is_none() {
+                                let mut result = record.verify_commitment(&fallback_signer, options.now)?;
+                                result.valid = false;
+                                result.reason = Some(
+                                    "V2 file signature is missing its revision-chain commitment".into(),
+                                );
+                                (result, index < latest_index.unwrap_or(index), Some(version.version))
+                            } else if Some(index) == latest_index {
+                                (
+                                    record.verify(original, &fallback_signer, options.now)?,
+                                    false,
+                                    Some(version.version),
+                                )
+                            } else {
+                                (
+                                    record.verify_commitment(&fallback_signer, options.now)?,
+                                    true,
+                                    Some(version.version),
+                                )
+                            }
+                        }
+                        None => {
+                            let mut result = record.verify_commitment(&fallback_signer, options.now)?;
+                            result.valid = false;
+                            result.reason = Some(
+                                "No fileVersions entry matches this signature's signed revision".into(),
+                            );
+                            (result, true, None)
+                        }
                     }
+                } else {
+                    (record.verify(original, &fallback_signer, options.now)?, false, None)
                 };
-                let mut verification = record.verify(original, &fallback_signer, options.now)?;
+
                 if signer.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers {
                     verification.valid = false;
                     verification.reason = Some(format!(
@@ -836,42 +898,58 @@ impl MajikSignatureEmbedV2 {
                         record.signer_id()
                     ));
                 }
+                if revision_aware && !latest_bytes_match && revision_version == latest_index.map(|i| versions[i].version) {
+                    verification.valid = false;
+                    verification.reason = file_content_reason.clone();
+                }
+                if revision_version == latest_index.map(|i| versions[i].version) && !verification.valid {
+                    file_content_valid = false;
+                    if file_content_reason.is_none() {
+                        file_content_reason = verification.reason.clone();
+                    }
+                }
+
                 results.push(FileSignatureVerificationV2 {
                     verification,
                     key_source,
                     handler: handler_name.to_string(),
+                    commitment_only,
+                    revision_version,
                 });
             }
         }
 
         let policy_integrity = envelope.verify_policy_integrity();
-        let version_chain_integrity = envelope.verify_version_chain_integrity();
+        let base_version_integrity = envelope.verify_version_chain_integrity();
+        let signature_revision_integrity = envelope.verify_signature_revision_integrity();
+        let version_chain_integrity = if !base_version_integrity.valid {
+            base_version_integrity
+        } else {
+            signature_revision_integrity
+        };
         let seal_integrity = if envelope.is_sealed() { envelope.verify_seal() } else { integrity_ok() };
         let signatures_valid = results.iter().all(|result| result.verification.valid);
         let valid = signatures_valid
+            && file_content_valid
             && policy_integrity.valid
             && version_chain_integrity.valid
             && seal_integrity.valid;
-        let reason =
-            if valid {
-                None
-            } else {
-                results
-                    .iter()
-                    .find_map(|result| {
-                        if !result.verification.valid {
-                            result.verification.reason.clone()
-                        } else {
-                            None
-                        }
-                    })
-                    .or_else(|| policy_integrity.reason.clone())
-                    .or_else(|| version_chain_integrity.reason.clone())
-                    .or_else(|| seal_integrity.reason.clone())
-                    .or_else(|| Some("V2 file verification failed".into()))
-            };
+        let reason = if valid {
+            None
+        } else {
+            results.iter().find_map(|result| {
+                if !result.verification.valid { result.verification.reason.clone() } else { None }
+            })
+            .or(file_content_reason)
+            .or_else(|| policy_integrity.reason.clone())
+            .or_else(|| version_chain_integrity.reason.clone())
+            .or_else(|| seal_integrity.reason.clone())
+            .or_else(|| Some("V2 file verification failed".into()))
+        };
         Ok(FileVerificationV2 {
             valid,
+            revision_aware,
+            file_content_valid,
             results,
             envelope: Some(envelope.to_json()),
             handler: handler_name.to_string(),
