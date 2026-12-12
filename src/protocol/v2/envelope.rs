@@ -1747,13 +1747,26 @@ impl MajikSignatureEnvelopeV2 {
             return Ok(());
         };
 
-        let requested = signer.keys.iter().map(|entry| entry.id.as_str()).collect::<HashSet<_>>();
-        let committed = issuer.algorithms().into_iter().collect::<HashSet<_>>();
-        if requested != committed.iter().map(String::as_str).collect::<HashSet<_>>() {
-            return Err(MajikSignatureError::validation(
-                "Signer must use the exact algorithm set selected by the policy issuer",
-                Some("policy.algorithms"),
-            ));
+        match &policy.algorithms {
+            EnvelopeAlgorithmRuleV2::Issuer => {
+                let requested = signer.keys.iter().map(|entry| entry.id.as_str()).collect::<HashSet<_>>();
+                let committed = issuer.algorithms().into_iter().collect::<HashSet<_>>();
+                if requested != committed.iter().map(String::as_str).collect::<HashSet<_>>() {
+                    return Err(MajikSignatureError::validation(
+                        "Every succeeding signer must use the exact algorithm set selected by the issuer",
+                        Some("policy.algorithms"),
+                    ));
+                }
+            }
+            EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => {
+                if signer.keys.iter().any(|entry| !allowed_algorithms.contains(&entry.id)) {
+                    return Err(MajikSignatureError::validation(
+                        "Signer selected an algorithm outside policy.algorithms.allowedAlgorithms",
+                        Some("policy.algorithms"),
+                    ));
+                }
+            }
+            EnvelopeAlgorithmRuleV2::Open => {}
         }
         Ok(())
     }
