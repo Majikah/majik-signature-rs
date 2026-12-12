@@ -1622,9 +1622,7 @@ impl MajikSignatureEmbedV2 {
 
         if revision_aware && !latest_revision_signature_found {
             file_content_valid = false;
-            file_content_reason.get_or_insert_with(|| {
-                "No signature matches the latest file revision".into()
-            });
+            file_content_reason.get_or_insert_with(|| "No signature matches the latest file revision".into());
         }
 
         let policy_integrity = envelope.verify_policy_integrity();
