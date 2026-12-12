@@ -1118,15 +1118,7 @@ impl MajikSignatureEmbedV2 {
         Self::verify_detached_order(file, envelope_input, expected_order, options)
     }
 
-    /// Compatibility alias for detached order verification.
-    pub fn verify_detached_order_alias(
-        file: &[u8],
-        envelope_input: &EnvelopeInputV2,
-        expected_order: &[ExpectedSignerV2],
-        options: Option<&VerifyFileOrderV2Options>,
-    ) -> R<SignatureOrderResultV2> {
-        Self::verify_detached_order(file, envelope_input, expected_order, options)
-    }
+
 
     /// Verify the latest embedded revision fully and earlier revisions by commitment.
     pub fn verify_file_chain(
