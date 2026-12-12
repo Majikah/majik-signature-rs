@@ -21,14 +21,14 @@ use crate::core::time::now_iso;
 use crate::protocol::v1::embed::MajikSignatureEmbed as MajikSignatureEmbedV1;
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
-use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::order::{verify_signature_order_v2, VerifySignatureOrderV2Options};
+use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, FileChainVerificationV2,
-    FileVersionV2, FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2,
-    CanSignResultV2, ChainAnchorV2, RevisionCheckResultV2, RevisionCheckStatusV2,
-    RevisionCommitmentResultV2, RevisionSetVerificationV2, SignatoriesFilterV2, SignatoriesResultV2,
-    SignatoryInfoV2, EnvelopeInfoV2, SignOptionsV2, SignerKeyEntry, SignatureOrderResultV2,
+    CanSignResultV2, ChainAnchorV2, EnvelopeAlgorithmRuleV2, EnvelopeInfoV2, EnvelopePolicyOptionsV2,
+    EnvelopeSignerRuleV2, ExpectedSignerV2, FileChainVerificationV2, FileVersionV2, FileVersionV2Input,
+    IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2, RevisionCheckResultV2,
+    RevisionCheckStatusV2, RevisionCommitmentResultV2, RevisionSetVerificationV2, SignOptionsV2,
+    SignatoriesFilterV2, SignatoriesResultV2, SignatoryInfoV2, SignatureOrderResultV2, SignerKeyEntry,
     VerificationResultV2,
 };
 
@@ -767,9 +767,10 @@ impl MajikSignatureEmbedV2 {
         let handler = resolve_handler(file, Some(&mime_type), options.force_fallback);
         let envelope = read_envelope(handler.get(), file)?;
         let signer_id = key.fingerprint().to_string();
-        let algorithms = envelope.find_signature(&signer_id)
-            .map(|record| record.algorithms())
-            .unwrap_or_else(|| crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
+        let algorithms =
+            envelope.find_signature(&signer_id).map(|record| record.algorithms()).unwrap_or_else(|| {
+                crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
+            });
         let trusted = Self::expected_signer_from_key(key, &algorithms)?;
         let signers = options.expected_signers.get_or_insert_with(Vec::new);
         if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
@@ -788,9 +789,10 @@ impl MajikSignatureEmbedV2 {
         let mut options = options.cloned().unwrap_or_default();
         let envelope = resolve_envelope(envelope_input)?;
         let signer_id = key.fingerprint().to_string();
-        let algorithms = envelope.find_signature(&signer_id)
-            .map(|record| record.algorithms())
-            .unwrap_or_else(|| crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
+        let algorithms =
+            envelope.find_signature(&signer_id).map(|record| record.algorithms()).unwrap_or_else(|| {
+                crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
+            });
         let trusted = Self::expected_signer_from_key(key, &algorithms)?;
         let signers = options.expected_signers.get_or_insert_with(Vec::new);
         if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
@@ -920,17 +922,10 @@ impl MajikSignatureEmbedV2 {
     }
 
     /// Verify the envelope seal; a missing envelope or seal fails closed.
-    pub fn verify_seal(
-        file: &[u8],
-        mime_type: Option<&str>,
-        force_fallback: bool,
-    ) -> R<IntegrityResultV2> {
+    pub fn verify_seal(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<IntegrityResultV2> {
         Ok(match Self::read_envelope_optional(file, mime_type, force_fallback)? {
             Some(envelope) if envelope.is_sealed() => envelope.verify_seal(),
-            _ => IntegrityResultV2 {
-                valid: false,
-                reason: Some("No embedded V2 seal was found".into()),
-            },
+            _ => IntegrityResultV2 { valid: false, reason: Some("No embedded V2 seal was found".into()) },
         })
     }
 
@@ -941,11 +936,7 @@ impl MajikSignatureEmbedV2 {
     }
 
     /// Check whether the current sealed envelope can accept chain-anchor metadata.
-    pub fn can_anchor(
-        file: &[u8],
-        mime_type: Option<&str>,
-        force_fallback: bool,
-    ) -> R<CanSignResultV2> {
+    pub fn can_anchor(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<CanSignResultV2> {
         Ok(match Self::read_envelope_optional(file, mime_type, force_fallback)? {
             Some(envelope) => envelope.can_anchor(),
             None => CanSignResultV2 {
@@ -967,7 +958,10 @@ impl MajikSignatureEmbedV2 {
         let envelope = read_envelope(handler.get(), file)?;
         if !envelope.can_anchor().permitted {
             return Err(MajikSignatureError::validation(
-                envelope.can_anchor().reason.unwrap_or_else(|| "Envelope cannot accept a chain anchor".into()),
+                envelope
+                    .can_anchor()
+                    .reason
+                    .unwrap_or_else(|| "Envelope cannot accept a chain anchor".into()),
                 Some("chainAnchors"),
             ));
         }
@@ -1005,11 +999,7 @@ impl MajikSignatureEmbedV2 {
     }
 
     /// Remove embedded signature metadata and return the original file bytes.
-    pub fn strip_from(
-        file: &[u8],
-        mime_type: Option<&str>,
-        force_fallback: bool,
-    ) -> R<Vec<u8>> {
+    pub fn strip_from(file: &[u8], mime_type: Option<&str>, force_fallback: bool) -> R<Vec<u8>> {
         let mime_type = detect_mime_type(file, mime_type);
         let handler = resolve_handler(file, Some(&mime_type), force_fallback);
         handler.get().strip(file)
@@ -1029,7 +1019,11 @@ impl MajikSignatureEmbedV2 {
                 Some("sealHash"),
             ));
         }
-        Ok(format!("{}{}", crate::core::constants::MAJIK_NOTARY_MEMO_DOMAIN, seal_hash.hash.to_ascii_lowercase()))
+        Ok(format!(
+            "{}{}",
+            crate::core::constants::MAJIK_NOTARY_MEMO_DOMAIN,
+            seal_hash.hash.to_ascii_lowercase()
+        ))
     }
 
     /// Verify every signature in an embedded file and all envelope-level integrity commitments.
@@ -1118,8 +1112,6 @@ impl MajikSignatureEmbedV2 {
         Self::verify_detached_order(file, envelope_input, expected_order, options)
     }
 
-
-
     /// Verify the latest embedded revision fully and earlier revisions by commitment.
     pub fn verify_file_chain(
         file: &[u8],
@@ -1155,7 +1147,10 @@ impl MajikSignatureEmbedV2 {
                 Some("fileVersions"),
             ));
         }
-        let latest = verification.results.iter().rev()
+        let latest = verification
+            .results
+            .iter()
+            .rev()
             .find(|result| !result.commitment_only)
             .map(|result| result.verification.clone())
             .unwrap_or_else(|| VerificationResultV2 {
@@ -1164,7 +1159,9 @@ impl MajikSignatureEmbedV2 {
                 reason: Some("No signature matches the latest file revision".into()),
                 ..Default::default()
             });
-        let history = verification.results.iter()
+        let history = verification
+            .results
+            .iter()
             .filter(|result| result.commitment_only)
             .map(|result| RevisionCommitmentResultV2 {
                 verification: result.verification.clone(),
@@ -1271,11 +1268,7 @@ impl MajikSignatureEmbedV2 {
 
         let policy_integrity = envelope.verify_policy_integrity();
         let version_chain_integrity = envelope.verify_version_chain_integrity();
-        let seal_integrity = if envelope.is_sealed() {
-            envelope.verify_seal()
-        } else {
-            integrity_ok()
-        };
+        let seal_integrity = if envelope.is_sealed() { envelope.verify_seal() } else { integrity_ok() };
 
         let mut trusted = HashMap::new();
         if let Some(signers) = options.expected_signers.as_ref() {
@@ -1333,7 +1326,9 @@ impl MajikSignatureEmbedV2 {
                             version: entry.version,
                             status: RevisionCheckStatusV2::ChainBroken,
                             signer_id: None,
-                            reason: version_chain_integrity.reason.clone()
+                            reason: version_chain_integrity
+                                .reason
+                                .clone()
                                 .or_else(|| Some("V2 fileVersions chain integrity failed".into())),
                             content_hash: Some(entry.content_hash.clone()),
                             key_source: None,
@@ -1343,7 +1338,10 @@ impl MajikSignatureEmbedV2 {
 
                     let matching_signature = envelope.signatures().iter().find(|record| {
                         record.timestamp() == entry.timestamp
-                            && !entry.created_by.as_deref().is_some_and(|creator| creator != record.signer_id())
+                            && !entry
+                                .created_by
+                                .as_deref()
+                                .is_some_and(|creator| creator != record.signer_id())
                             && record.content_hash().is_ok_and(|value| value.equals(&expected_hash))
                     });
                     let Some(record) = matching_signature else {
@@ -1363,18 +1361,24 @@ impl MajikSignatureEmbedV2 {
                             version: entry.version,
                             status: RevisionCheckStatusV2::ChainBroken,
                             signer_id: Some(record.signer_id().to_string()),
-                            reason: Some("V2 revision signature is missing its signed versionChainHash".into()),
+                            reason: Some(
+                                "V2 revision signature is missing its signed versionChainHash".into(),
+                            ),
                             content_hash: Some(entry.content_hash.clone()),
                             key_source: None,
                         });
                         continue;
                     }
-                    if crate::protocol::v2::order::find_signature_revision_index(record, envelope)? != Some(*index) {
+                    if crate::protocol::v2::order::find_signature_revision_index(record, envelope)?
+                        != Some(*index)
+                    {
                         results_by_version[*index] = Some(RevisionCheckResultV2 {
                             version: entry.version,
                             status: RevisionCheckStatusV2::ChainBroken,
                             signer_id: Some(record.signer_id().to_string()),
-                            reason: Some("versionChainHash does not match this revision's chain state".into()),
+                            reason: Some(
+                                "versionChainHash does not match this revision's chain state".into(),
+                            ),
                             content_hash: Some(entry.content_hash.clone()),
                             key_source: None,
                         });
@@ -1440,16 +1444,20 @@ impl MajikSignatureEmbedV2 {
             // The normalized bytes are dropped before the next archived revision is read.
         }
 
-        let results = chain.iter().enumerate().map(|(index, entry)| {
-            results_by_version[index].take().unwrap_or_else(|| RevisionCheckResultV2 {
-                version: entry.version,
-                status: RevisionCheckStatusV2::Unmatched,
-                signer_id: None,
-                reason: Some(format!("No supplied file matches fileVersions[{index}]")),
-                content_hash: Some(entry.content_hash.clone()),
-                key_source: None,
+        let results = chain
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                results_by_version[index].take().unwrap_or_else(|| RevisionCheckResultV2 {
+                    version: entry.version,
+                    status: RevisionCheckStatusV2::Unmatched,
+                    signer_id: None,
+                    reason: Some(format!("No supplied file matches fileVersions[{index}]")),
+                    content_hash: Some(entry.content_hash.clone()),
+                    key_source: None,
+                })
             })
-        }).collect::<Vec<_>>();
+            .collect::<Vec<_>>();
 
         let all_valid = results.len() == chain.len()
             && results.iter().all(|result| result.status == RevisionCheckStatusV2::Verified)
@@ -1505,9 +1513,8 @@ impl MajikSignatureEmbedV2 {
             let matches = expected.equals(&actual);
             if !matches {
                 file_content_valid = false;
-                file_content_reason = Some(
-                    "Latest file bytes do not match the final fileVersions content hash".to_string(),
-                );
+                file_content_reason =
+                    Some("Latest file bytes do not match the final fileVersions content hash".to_string());
             }
             matches
         } else {
@@ -1549,9 +1556,8 @@ impl MajikSignatureEmbedV2 {
                             if record.payload_version() == 2 && record.version_chain_hash()?.is_none() {
                                 let mut result = record.verify_commitment(&fallback_signer, options.now)?;
                                 result.valid = false;
-                                result.reason = Some(
-                                    "V2 file signature is missing its revision-chain commitment".into(),
-                                );
+                                result.reason =
+                                    Some("V2 file signature is missing its revision-chain commitment".into());
                                 (result, index < latest_index.unwrap_or(index), Some(version.version))
                             } else if Some(index) == latest_index {
                                 (
@@ -1570,9 +1576,8 @@ impl MajikSignatureEmbedV2 {
                         None => {
                             let mut result = record.verify_commitment(&fallback_signer, options.now)?;
                             result.valid = false;
-                            result.reason = Some(
-                                "No fileVersions entry matches this signature's signed revision".into(),
-                            );
+                            result.reason =
+                                Some("No fileVersions entry matches this signature's signed revision".into());
                             (result, true, None)
                         }
                     }
@@ -1591,7 +1596,10 @@ impl MajikSignatureEmbedV2 {
                         record.signer_id()
                     ));
                 }
-                if revision_aware && !latest_bytes_match && revision_version == latest_index.map(|i| versions[i].version) {
+                if revision_aware
+                    && !latest_bytes_match
+                    && revision_version == latest_index.map(|i| versions[i].version)
+                {
                     verification.valid = false;
                     verification.reason = file_content_reason.clone();
                 }
@@ -1615,11 +1623,8 @@ impl MajikSignatureEmbedV2 {
         let policy_integrity = envelope.verify_policy_integrity();
         let base_version_integrity = envelope.verify_version_chain_integrity();
         let signature_revision_integrity = envelope.verify_signature_revision_integrity();
-        let version_chain_integrity = if !base_version_integrity.valid {
-            base_version_integrity
-        } else {
-            signature_revision_integrity
-        };
+        let version_chain_integrity =
+            if !base_version_integrity.valid { base_version_integrity } else { signature_revision_integrity };
         let seal_integrity = if envelope.is_sealed() { envelope.verify_seal() } else { integrity_ok() };
         let signatures_valid = results.iter().all(|result| result.verification.valid);
         let valid = signatures_valid
@@ -1627,18 +1632,25 @@ impl MajikSignatureEmbedV2 {
             && policy_integrity.valid
             && version_chain_integrity.valid
             && seal_integrity.valid;
-        let reason = if valid {
-            None
-        } else {
-            results.iter().find_map(|result| {
-                if !result.verification.valid { result.verification.reason.clone() } else { None }
-            })
-            .or(file_content_reason)
-            .or_else(|| policy_integrity.reason.clone())
-            .or_else(|| version_chain_integrity.reason.clone())
-            .or_else(|| seal_integrity.reason.clone())
-            .or_else(|| Some("V2 file verification failed".into()))
-        };
+        let reason =
+            if valid {
+                None
+            } else {
+                results
+                    .iter()
+                    .find_map(|result| {
+                        if !result.verification.valid {
+                            result.verification.reason.clone()
+                        } else {
+                            None
+                        }
+                    })
+                    .or(file_content_reason)
+                    .or_else(|| policy_integrity.reason.clone())
+                    .or_else(|| version_chain_integrity.reason.clone())
+                    .or_else(|| seal_integrity.reason.clone())
+                    .or_else(|| Some("V2 file verification failed".into()))
+            };
         Ok(FileVerificationV2 {
             valid,
             revision_aware,
