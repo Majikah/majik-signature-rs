@@ -23,9 +23,10 @@ use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, FileVersionV2,
-    FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2, SignOptionsV2,
-    SignerKeyEntry, VerificationResultV2,
+    EnvelopeAlgorithmRuleV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2, ExpectedSignerV2, FileChainVerificationV2,
+    FileVersionV2, FileVersionV2Input, IntegrityResultV2, MultiSigEnvelopeV2JSON, PolicyIntegrityV2,
+    RevisionCheckResultV2, RevisionCheckStatusV2, RevisionCommitmentResultV2, RevisionSetVerificationV2,
+    SignOptionsV2, SignerKeyEntry, SignatureOrderResultV2, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -105,6 +106,10 @@ pub struct FileSignatureVerificationV2 {
     pub key_source: VerificationKeySourceV2,
     /// Name of the format handler used to read the file.
     pub handler: String,
+    /// True when this older record is verified by signed commitment rather than current file bytes.
+    pub commitment_only: bool,
+    /// Revision sequence number associated with this signature, when revision-aware.
+    pub revision_version: Option<u64>,
 }
 
 /// Aggregate file verification and envelope-integrity result.
@@ -112,6 +117,10 @@ pub struct FileSignatureVerificationV2 {
 pub struct FileVerificationV2 {
     /// Whether all required signature and envelope-integrity checks passed.
     pub valid: bool,
+    /// Whether the envelope contains an ordered file-revision chain.
+    pub revision_aware: bool,
+    /// Whether the supplied file bytes match and verify as the latest revision.
+    pub file_content_valid: bool,
     /// Per-signer cryptographic verification results and key-source metadata.
     pub results: Vec<FileSignatureVerificationV2>,
     /// Parsed V2 envelope, when the file contains one.
@@ -128,6 +137,24 @@ pub struct FileVerificationV2 {
     pub seal_integrity: IntegrityResultV2,
     /// Explanation for a failed or incomplete file verification.
     pub reason: Option<String>,
+}
+
+/// Options for V2 chronological signing-order verification.
+#[derive(Debug, Clone, Default)]
+pub struct VerifyFileOrderV2Options {
+    /// Standard V2 file trust, expiry, and format options.
+    pub verification: VerifyFileV2Options,
+    /// Fail if unexpected signer records are present.
+    pub strict: bool,
+    /// TSA public keys independently trusted for signing-order timestamps.
+    pub trusted_tsa_signers: Option<Vec<ExpectedSignerV2>>,
+}
+
+/// Options for archive-assisted V2 revision verification.
+#[derive(Debug, Clone, Default)]
+pub struct VerifyFileRevisionsV2Options {
+    /// Standard V2 file trust, expiry, and format options.
+    pub verification: VerifyFileV2Options,
 }
 
 /// Result of signing and embedding a V2 envelope in a file.
