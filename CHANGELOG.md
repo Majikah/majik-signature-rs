@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 - 2026-12-13
 
-- Add V2-native detached batch signing and verification to the Rust SDK, including buffered MJKSMAP and separate MJKSIG output modes, reader-based bounded-memory signing/verification, one-pass multi-algorithm digesting, trusted signer verification, relocation/tamper statuses, and public crate-root/V2 handler facades.
-- Expand V2 batch regression coverage for empty manifests/batches, normalized duplicate paths, malformed manifests and root commitments, cancellation, byte limits, mixed signer hash algorithms, and corrupted detached MJKSIG sidecars.
-
+- Make the crate-root `MajikSignature` facade V2-first for new signing workflows while retaining explicit V1 compatibility APIs.
+- Add V2-native detached batch signing and verification, including buffered MJKSMAP and separate MJKSIG output modes, reader-based bounded-memory signing/verification, one-pass multi-algorithm digesting, trusted signer verification, and path-tamper/relocation statuses.
+- Add revision-aware embedded and detached file verification. The latest file revision is verified against supplied bytes; historical records are checked against their signed revision commitments and explicitly reported as commitment-only.
+- Add archive-assisted verification for retained historical revisions, with per-revision status, digest, signer identity, caller/embedded key provenance, and policy/version-chain/seal integrity.
+- Add chronological signing-order verification for embedded and detached evidence, strict unexpected-signer detection, soft timestamp-tie reporting, and explicit caller-pinned TSA trust.
+- Add V2 envelope and file inspection APIs for allowlists, issuer/signatory state, signer admission, envelope integrity, seals, and chain anchors.
+- Add V2 MJKSMAP path/hash lookup, envelope lookup, immutable removal, relocation resolution, structural validation, and magic-prefix detection helpers.
+- Expose the new revision, order, inspection, and map helpers through the V2 module, protocol handler, and stable crate-root facade.
+- Align the Rust SDK with `majik-key 1.4.0`; retain Rust 1.88 as the minimum supported compiler version.
+- Expand regression coverage for revision-chain verification, archived revisions, signing order, and MJKSMAP relocation lookup, alongside the V2 batch and streaming test suite.
 
 ## 2.0.2 - 2026-12-11
 
