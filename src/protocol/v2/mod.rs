@@ -6,6 +6,7 @@ pub mod envelope;
 pub mod errors;
 pub mod handler;
 pub mod mjksmap;
+pub mod order;
 pub mod session;
 pub mod signature;
 pub mod types;
@@ -23,6 +24,7 @@ pub use embed::{
     VerifyFileV2Options,
 };
 pub use envelope::MajikSignatureEnvelopeV2;
+pub use order::{find_signature_revision_index, verify_signature_order_v2, VerifySignatureOrderV2Options};
 pub use handler::MajikSignatureV2;
 pub use mjksmap::{
     MajikSignatureMapV2, MjksMapEntryV2, MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input,
