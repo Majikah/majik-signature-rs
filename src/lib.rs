@@ -157,10 +157,6 @@ pub use crate::protocol::v1::validator::MajikSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator as MajikSignatureValidatorV1;
 pub use crate::protocol::v2::validator::MajikSignatureValidator as MajikSignatureValidatorV2;
 pub use crate::protocol::v2::{
-    BatchFileInputV2, BatchSignFailureV2, BatchSignModeV2, BatchSignOptionsV2, BatchSignResultV2,
-    BatchStreamingOptionsV2, BatchStreamingProgressV2, BatchStreamingVerifyOptionsV2, BatchVerifyInputV2,
-    BatchVerifyOptionsV2, BatchVerifySummaryV2, EnvelopeAlgorithmRuleV2, EnvelopeInputV2,
-    EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopePolicyV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
     AllowlistCheckResultV2, BatchFileInputV2, BatchSignFailureV2, BatchSignModeV2, BatchSignOptionsV2,
     BatchSignResultV2, BatchStreamingOptionsV2, BatchStreamingProgressV2, BatchStreamingVerifyOptionsV2,
     BatchVerifyInputV2, BatchVerifyOptionsV2, BatchVerifySummaryV2, CanSignResultV2, ChainAnchorV2,
@@ -179,6 +175,7 @@ pub use crate::protocol::v2::{
     SignerKeyEntry, SignerOrderStatusV2, SoftTieWarningV2, StreamingBatchFileInputV2,
     StreamingBatchVerifyInputV2, TimestampSourceV2, V2HashAlgorithm, VerificationKeySourceV2,
     VerificationResultV2, VerifyFileOrderV2Options, VerifyFileRevisionsV2Options, VerifyFileV2Options,
+    VerifySignatureOrderV2Options, find_signature_revision_index, verify_signature_order_v2,
 };
 
 // ── Streaming content hashing (compatibility namespace) ─────────────────────
