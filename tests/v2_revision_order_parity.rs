@@ -5,9 +5,8 @@ mod common;
 use common::new_key;
 use majik_signature::core::hash::HashAlgorithmId;
 use majik_signature::protocol::v2::{
-    EnvelopeInputV2, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2,
-    MjksMapEntryV2, SignFileV2Options, VerifyFileOrderV2Options, VerifyFileRevisionsV2Options,
-    VerifyFileV2Options,
+    EnvelopeInputV2, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2, MjksMapEntryV2,
+    SignFileV2Options, VerifyFileOrderV2Options, VerifyFileRevisionsV2Options, VerifyFileV2Options,
 };
 
 fn file_options(timestamp: &str) -> SignFileV2Options {
@@ -33,10 +32,8 @@ fn verify_options(signers: Vec<majik_signature::ExpectedSignerV2>) -> VerifyFile
 fn v2_revision_verification_signing_order_and_archive_checks_match_typescript() {
     let issuer = new_key("v2-revision-order-issuer");
     let reviewer = new_key("v2-revision-order-reviewer");
-    let algorithms = majik_signature::DEFAULT_SIGNATURE_ALGORITHMS
-        .iter()
-        .map(|id| (*id).to_string())
-        .collect::<Vec<_>>();
+    let algorithms =
+        majik_signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
     let issuer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&issuer, &algorithms).unwrap();
     let reviewer_trust = MajikSignatureEmbedV2::expected_signer_from_key(&reviewer, &algorithms).unwrap();
 
@@ -64,12 +61,9 @@ fn v2_revision_verification_signing_order_and_archive_checks_match_typescript() 
     let trusted = vec![issuer_trust.clone(), reviewer_trust.clone()];
     let verification_options = verify_options(trusted.clone());
 
-    let verified = MajikSignatureEmbedV2::verify_file_detached(
-        revision_two,
-        &sidecar,
-        Some(&verification_options),
-    )
-    .unwrap();
+    let verified =
+        MajikSignatureEmbedV2::verify_file_detached(revision_two, &sidecar, Some(&verification_options))
+            .unwrap();
     assert!(verified.valid, "{:?}", verified.reason);
     assert!(verified.revision_aware);
     assert!(verified.file_content_valid);
@@ -111,12 +105,9 @@ fn v2_revision_verification_signing_order_and_archive_checks_match_typescript() 
     assert!(!out_of_order.order_respected);
     assert_eq!(out_of_order.violations.len(), 1);
 
-    let chain = MajikSignatureEmbedV2::verify_detached_chain(
-        revision_two,
-        &sidecar,
-        Some(&verification_options),
-    )
-    .unwrap();
+    let chain =
+        MajikSignatureEmbedV2::verify_detached_chain(revision_two, &sidecar, Some(&verification_options))
+            .unwrap();
     assert!(chain.chain_valid);
     assert!(chain.latest.valid);
     assert_eq!(chain.history.len(), 1);
@@ -127,9 +118,7 @@ fn v2_revision_verification_signing_order_and_archive_checks_match_typescript() 
         revision_two,
         &[revision_one.as_slice()],
         &sidecar,
-        Some(&VerifyFileRevisionsV2Options {
-            verification: verification_options,
-        }),
+        Some(&VerifyFileRevisionsV2Options { verification: verification_options }),
     )
     .unwrap();
     assert_eq!(archive.version, 2);
