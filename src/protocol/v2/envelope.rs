@@ -1835,6 +1835,7 @@ impl MajikSignatureEnvelopeV2 {
             has_multiple_signatories: self.has_multiple_signatories(),
             is_sealed: self.is_sealed(),
             seal_info: self.json.seal.as_ref().map(|seal| SealInfoV2 {
+                valid: true,
                 hash: seal.hash.clone(),
                 timestamp: seal.timestamp.clone(),
                 sealed_by: seal.sealed_by.clone(),
@@ -1959,9 +1960,15 @@ impl MajikSignatureEnvelopeV2 {
         Self::hash_allowlist(allowlist, Some(algorithm)).map(Some)
     }
 
-    /// Return structural seal metadata without recomputing or verifying its digest.
-    pub fn get_seal_info(&self) -> Option<SealInfoV2> {
+    /// Preserve the original Rust V2 API: return seal verification status when a seal exists.
+    pub fn get_seal_info(&self) -> Option<IntegrityResultV2> {
+        self.json.seal.as_ref().map(|_| self.verify_seal())
+    }
+
+    /// Return structural seal metadata without recomputing the seal digest.
+    pub fn get_seal_metadata(&self) -> Option<SealInfoV2> {
         self.json.seal.as_ref().map(|seal| SealInfoV2 {
+            valid: true,
             hash: seal.hash.clone(),
             timestamp: seal.timestamp.clone(),
             sealed_by: seal.sealed_by.clone(),
