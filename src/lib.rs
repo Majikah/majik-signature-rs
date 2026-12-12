@@ -157,18 +157,24 @@ pub use crate::protocol::v1::validator::MajikSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator as MajikSignatureValidatorV1;
 pub use crate::protocol::v2::validator::MajikSignatureValidator as MajikSignatureValidatorV2;
 pub use crate::protocol::v2::{
-    BatchFileInputV2, BatchSignFailureV2, BatchSignModeV2, BatchSignOptionsV2, BatchSignResultV2,
-    BatchStreamingOptionsV2, BatchStreamingProgressV2, BatchStreamingVerifyOptionsV2, BatchVerifyInputV2,
-    BatchVerifyOptionsV2, BatchVerifySummaryV2, EnvelopeAlgorithmRuleV2, EnvelopeInputV2,
-    EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopePolicyV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
-    FileSignatureVerificationV2, FileVerificationV2, FileVerifyResultV2, FileVerifyStatusV2,
-    MajikSignatureBatchV2, MajikSignatureCompactV2JSON, MajikSignatureEmbedV2, MajikSignatureEnvelopeV2,
-    MajikSignatureMapV2, MajikSignatureRecordV2, MajikSignatureSessionV2, MajikSignatureV2,
-    MajikSignatureV2JSON, MjksMapEntryV2, MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input,
-    MjksMapV2JSON, PolicyIntegrityV2, SeparateSignatureV2, SessionFileSignResultV2,
-    SessionVerificationResultV2, SignFileDetachedV2Result, SignFileV2Options, SignFileV2Result,
-    SignOptionsV2, SignatureEntry, SignerKeyEntry, StreamingBatchFileInputV2, StreamingBatchVerifyInputV2,
-    V2HashAlgorithm, VerificationKeySourceV2, VerificationResultV2, VerifyFileV2Options,
+    find_signature_revision_index, verify_signature_order_v2, AllowlistCheckResultV2, BatchFileInputV2,
+    BatchSignFailureV2, BatchSignModeV2, BatchSignOptionsV2, BatchSignResultV2, BatchStreamingOptionsV2,
+    BatchStreamingProgressV2, BatchStreamingVerifyOptionsV2, BatchVerifyInputV2, BatchVerifyOptionsV2,
+    BatchVerifySummaryV2, CanSignResultV2, ChainAnchorV2, EnvelopeAlgorithmRuleV2, EnvelopeInfoV2,
+    EnvelopeInputV2, EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopePolicyV2, EnvelopeSignerRuleV2,
+    ExpectedSignerV2, FileChainVerificationV2, FileSignatureVerificationV2, FileVerificationV2,
+    FileVerifyResultV2, FileVerifyStatusV2, MajikSignatureBatchV2, MajikSignatureCompactV2JSON,
+    MajikSignatureEmbedV2, MajikSignatureEnvelopeV2, MajikSignatureMapV2, MajikSignatureRecordV2,
+    MajikSignatureSessionV2, MajikSignatureV2, MajikSignatureV2JSON, MjksMapEntryV2, MjksMapV2EnvelopeEntry,
+    MjksMapV2FindResult, MjksMapV2HashPayload, MjksMapV2Input, MjksMapV2JSON, MjksMapV2ResolveResult,
+    MjksMapV2ResolveStatus, OrderViolationV2, PolicyIntegrityV2, RevisionCheckResultV2,
+    RevisionCheckStatusV2, RevisionCommitmentResultV2, RevisionSetVerificationV2, SealInfoV2,
+    SeparateSignatureV2, SessionFileSignResultV2, SessionVerificationResultV2, SignFileDetachedV2Result,
+    SignFileV2Options, SignFileV2Result, SignOptionsV2, SignatoriesFilterV2, SignatoriesResultV2,
+    SignatoryInfoV2, SignatureEntry, SignatureOrderResultV2, SignerKeyEntry, SignerOrderStatusV2,
+    SoftTieWarningV2, StreamingBatchFileInputV2, StreamingBatchVerifyInputV2, TimestampSourceV2,
+    V2HashAlgorithm, VerificationKeySourceV2, VerificationResultV2, VerifyFileOrderV2Options,
+    VerifyFileRevisionsV2Options, VerifyFileV2Options, VerifySignatureOrderV2Options,
 };
 
 // ── Streaming content hashing (compatibility namespace) ─────────────────────

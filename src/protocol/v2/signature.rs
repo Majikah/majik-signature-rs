@@ -352,6 +352,46 @@ impl MajikSignatureRecordV2 {
         Ok(Self { data: unsigned })
     }
 
+    /// Create a signer descriptor from a MajikKey using the default or selected signature algorithms.
+    pub fn expected_signer_from_key(key: &MajikKey, algorithms: Option<&[String]>) -> R<ExpectedSignerV2> {
+        let selected = algorithms.map(|items| items.to_vec()).unwrap_or_else(|| {
+            crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect()
+        });
+        ExpectedSignerV2::from_majik_key(key, &selected)
+    }
+
+    /// Sign an already-computed algorithm-tagged digest without re-hashing its bytes.
+    pub fn sign_hash(hash: MajikHash, key: &MajikKey, options: Option<&SignOptionsV2>) -> R<Self> {
+        if let Some(options) = options {
+            if options.hash_algorithm.is_some_and(|algorithm| algorithm != hash.alg()) {
+                return Err(MajikSignatureError::validation(
+                    "hashAlgorithm must match the algorithm already used by the supplied digest",
+                    Some("hashAlgorithm"),
+                ));
+            }
+        }
+        Self::sign_digest(hash, key, options)
+    }
+
+    /// Verify the signed digest commitment and its algorithm-tagged digest value.
+    ///
+    /// This does not prove which bytes produced the digest; use the file/content
+    /// verifier when the original content is available.
+    pub fn verify_digest(
+        digest: &MajikHash,
+        signature: &Self,
+        expected_signer: &ExpectedSignerV2,
+        now: Option<Timestamp>,
+    ) -> R<VerificationResultV2> {
+        let mut result = signature.verify_commitment(expected_signer, now)?;
+        let signed_digest = signature.content_hash()?;
+        if !signed_digest.equals(digest) {
+            result.valid = false;
+            result.reason = Some("Provided digest does not match the signature contentHash".into());
+        }
+        Ok(result)
+    }
+
     /// Strictly parse a V2 JSON record. Parsing validates structure, not signer trust.
     pub fn from_json(input: MajikSignatureV2JSON) -> R<Self> {
         validate_record_shape(&input)?;
