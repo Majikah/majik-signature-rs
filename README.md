@@ -149,6 +149,7 @@ The built-in format handlers cover PNG, JPEG, PDF, WAV, MP3, FLAC, MP4, MKV, MSI
 | Document | Covers |
 | --- | --- |
 | [API_REFERENCE.md](./API_REFERENCE.md) | V2 and V1 APIs, examples, streaming, files, SignRoom, TSA, serialization, and security boundaries. |
+| [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | TypeScript/Rust V2 feature coverage, Rust API adaptations, and verification semantics. |
 | [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
 | [SECURITY.md](./SECURITY.md) | Security model, trust requirements, input hardening, and vulnerability reporting. |
 | [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Signature record, envelope, and `.mjksig` container specification. |
