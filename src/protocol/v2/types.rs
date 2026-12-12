@@ -731,8 +731,10 @@ pub struct EnvelopeInfoV2 {
 /// Historical V2 signature result when only its signed commitment can be checked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevisionCommitmentResultV2 {
+    #[serde(flatten)]
     pub verification: VerificationResultV2,
     pub commitment_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision_version: Option<u64>,
 }
 
@@ -762,10 +764,14 @@ pub enum RevisionCheckStatusV2 {
 pub struct RevisionCheckResultV2 {
     pub version: u64,
     pub status: RevisionCheckStatusV2,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signer_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_hash: Option<MajikHashJSON>,
     /// Whether public keys came from caller-supplied trust or the record itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_source: Option<String>,
 }
 
@@ -795,9 +801,13 @@ pub struct SignerOrderStatusV2 {
     pub signer_id: String,
     pub expected_position: usize,
     pub has_signed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valid: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effective_timestamp: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp_source: Option<TimestampSourceV2>,
 }
 
@@ -822,6 +832,7 @@ pub struct SoftTieWarningV2 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CanSignResultV2 {
     pub permitted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 
@@ -829,6 +840,7 @@ pub struct CanSignResultV2 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AllowlistCheckResultV2 {
     pub permitted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<ExpectedSignerV2>,
 }
 
@@ -853,6 +865,7 @@ pub struct SignatureOrderResultV2 {
     pub latest_key_source: String,
     pub envelope_signatures_valid: bool,
     pub invalid_envelope_signers: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 
