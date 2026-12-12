@@ -24,11 +24,11 @@ use crate::core::signature::{SignatureHandlerRegistry, SignatureValidator};
 use crate::protocol::v1::envelope::MajikSignatureEnvelope;
 use crate::protocol::v2::signature::{signature_cbor_value_to_json, MajikSignatureRecordV2};
 use crate::protocol::v2::types::{
-    ChainAnchorV2, EnvelopeAlgorithmRuleV2, EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopeSealV2,
-    EnvelopeSignerRuleV2, ExpectedSignerV2, FileVersionV2, FileVersionV2Input, IntegrityResultV2,
-    AllowlistCheckResultV2, CanSignResultV2, EnvelopeInfoV2, MajikSignatureV2JSON, MultiSigEnvelopeV2JSON,
-    PolicyIntegrityV2, SealInfoV2, SignatoriesFilterV2, SignatoriesResultV2, SignatoryInfoV2,
-    SignerKeyEntry, VerificationResultV2,
+    AllowlistCheckResultV2, CanSignResultV2, ChainAnchorV2, EnvelopeAlgorithmRuleV2, EnvelopeInfoV2,
+    EnvelopePolicyDataV2, EnvelopePolicyOptionsV2, EnvelopeSealV2, EnvelopeSignerRuleV2, ExpectedSignerV2,
+    FileVersionV2, FileVersionV2Input, IntegrityResultV2, MajikSignatureV2JSON, MultiSigEnvelopeV2JSON,
+    PolicyIntegrityV2, SealInfoV2, SignatoriesFilterV2, SignatoriesResultV2, SignatoryInfoV2, SignerKeyEntry,
+    VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -1818,7 +1818,11 @@ impl MajikSignatureEnvelopeV2 {
 
     /// Resolve the policy issuer, or the first observed signer for an open envelope.
     pub fn resolve_issuer(&self) -> Option<SignatoryInfoV2> {
-        let issuer_id = self.json.policy.as_ref().map(|policy| policy.issuer_signer_id.as_str())
+        let issuer_id = self
+            .json
+            .policy
+            .as_ref()
+            .map(|policy| policy.issuer_signer_id.as_str())
             .or_else(|| self.records.first().map(|record| record.signer_id()))?;
         self.get_signatories(None)?.all.into_iter().find(|entry| entry.signer_id == issuer_id)
     }
@@ -1841,7 +1845,9 @@ impl MajikSignatureEnvelopeV2 {
             signature_count: self.records.len(),
             policy_integrity: self.verify_policy_integrity(),
             version_chain_integrity: self.verify_version_chain_integrity(),
-            seal_integrity: if self.is_sealed() { self.verify_seal() } else {
+            seal_integrity: if self.is_sealed() {
+                self.verify_seal()
+            } else {
                 IntegrityResultV2 { valid: true, reason: None }
             },
         }
@@ -1863,10 +1869,7 @@ impl MajikSignatureEnvelopeV2 {
         }
         let seal = self.verify_seal();
         if !seal.valid {
-            return CanSignResultV2 {
-                permitted: false,
-                reason: seal.reason,
-            };
+            return CanSignResultV2 { permitted: false, reason: seal.reason };
         }
         CanSignResultV2 { permitted: true, reason: None }
     }
@@ -1882,9 +1885,13 @@ impl MajikSignatureEnvelopeV2 {
                 Ok(value) => value,
                 Err(error) => return IntegrityResultV2 { valid: false, reason: Some(error.to_string()) },
             };
-            let candidates = versions.iter().enumerate().filter(|(_, version)| {
-                MajikHash::from_json(&version.content_hash).is_ok_and(|value| value.equals(&digest))
-            }).collect::<Vec<_>>();
+            let candidates = versions
+                .iter()
+                .enumerate()
+                .filter(|(_, version)| {
+                    MajikHash::from_json(&version.content_hash).is_ok_and(|value| value.equals(&digest))
+                })
+                .collect::<Vec<_>>();
             if candidates.is_empty() {
                 return IntegrityResultV2 {
                     valid: false,
@@ -1898,7 +1905,8 @@ impl MajikSignatureEnvelopeV2 {
                 }
                 if let Some(chain_hash_json) = signature_json.version_chain_hash.as_ref() {
                     let Ok(algorithm) = HashAlgorithmId::parse(&chain_hash_json.alg) else { return false };
-                    let Ok(expected) = Self::hash_file_version_chain(&versions[..=*index], Some(algorithm)) else {
+                    let Ok(expected) = Self::hash_file_version_chain(&versions[..=*index], Some(algorithm))
+                    else {
                         return false;
                     };
                     let Ok(actual) = MajikHash::from_json(chain_hash_json) else { return false };
@@ -1910,7 +1918,10 @@ impl MajikSignatureEnvelopeV2 {
             if !matched {
                 return IntegrityResultV2 {
                     valid: false,
-                    reason: Some(format!("Signer {} has an invalid or missing revision-chain commitment", record.signer_id())),
+                    reason: Some(format!(
+                        "Signer {} has an invalid or missing revision-chain commitment",
+                        record.signer_id()
+                    )),
                 };
             }
             if record.payload_version() == 2 && signature_json.version_chain_hash.is_none() {
