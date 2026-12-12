@@ -1924,9 +1924,13 @@ impl MajikSignatureEnvelopeV2 {
         Self::hash_allowlist(allowlist, Some(algorithm)).map(Some)
     }
 
-    /// Return seal verification details only when a seal exists.
-    pub fn get_seal_info(&self) -> Option<IntegrityResultV2> {
-        self.json.seal.as_ref().map(|_| self.verify_seal())
+    /// Return structural seal metadata without recomputing or verifying its digest.
+    pub fn get_seal_info(&self) -> Option<SealInfoV2> {
+        self.json.seal.as_ref().map(|seal| SealInfoV2 {
+            hash: seal.hash.clone(),
+            timestamp: seal.timestamp.clone(),
+            sealed_by: seal.sealed_by.clone(),
+        })
     }
 
     /// Whether the envelope currently contains a seal record.
