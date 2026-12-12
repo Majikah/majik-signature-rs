@@ -764,14 +764,21 @@ pub struct RevisionCheckResultV2 {
     pub status: RevisionCheckStatusV2,
     pub signer_id: Option<String>,
     pub reason: Option<String>,
+    pub content_hash: Option<MajikHashJSON>,
+    /// Whether public keys came from caller-supplied trust or the record itself.
+    pub key_source: Option<String>,
 }
 
 /// Archive-assisted verification result for an entire V2 revision set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevisionSetVerificationV2 {
+    pub version: u8,
     pub all_valid: bool,
     pub is_complete_set: bool,
     pub results: Vec<RevisionCheckResultV2>,
+    pub policy_integrity: PolicyIntegrityV2,
+    pub version_chain_integrity: IntegrityResultV2,
+    pub seal_integrity: IntegrityResultV2,
 }
 
 /// Timestamp source used when comparing V2 signer order.
