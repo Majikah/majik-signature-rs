@@ -24,13 +24,12 @@ pub use embed::{
     VerifyFileOrderV2Options, VerifyFileRevisionsV2Options, VerifyFileV2Options,
 };
 pub use envelope::MajikSignatureEnvelopeV2;
-pub use order::{find_signature_revision_index, verify_signature_order_v2, VerifySignatureOrderV2Options};
 pub use handler::MajikSignatureV2;
 pub use mjksmap::{
-    MajikSignatureMapV2, MjksMapEntryV2, MjksMapV2EnvelopeEntry, MjksMapV2FindResult,
-    MjksMapV2HashPayload, MjksMapV2Input, MjksMapV2JSON, MjksMapV2ResolveResult,
-    MjksMapV2ResolveStatus,
+    MajikSignatureMapV2, MjksMapEntryV2, MjksMapV2EnvelopeEntry, MjksMapV2FindResult, MjksMapV2HashPayload,
+    MjksMapV2Input, MjksMapV2JSON, MjksMapV2ResolveResult, MjksMapV2ResolveStatus,
 };
+pub use order::{find_signature_revision_index, verify_signature_order_v2, VerifySignatureOrderV2Options};
 pub use session::{MajikSignatureSessionV2, SessionFileSignResultV2, SessionVerificationResultV2};
 pub use signature::MajikSignatureRecordV2;
 pub use types::*;
