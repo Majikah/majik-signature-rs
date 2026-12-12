@@ -302,7 +302,7 @@ pub fn verify_signature_order_v2(
                     record,
                     "No fileVersions entry matches this signer's signed revision".into(),
                 ),
-                Some(index) if record.payload_version() == 2 && record.version_chain_hash()?.is_none() => {
+                Some(_index) if record.payload_version() == 2 && record.version_chain_hash()?.is_none() => {
                     invalid_verification(
                         record,
                         "V2 file signature is missing its revision-chain commitment".into(),
