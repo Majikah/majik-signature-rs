@@ -242,7 +242,11 @@ impl MajikSignature {
     }
 
     /// Sign a precomputed algorithm-tagged digest using the default V2 protocol.
-    pub fn sign_hash(hash: MajikHash, key: &MajikKey, options: Option<&SignOptionsV2>) -> R<MajikSignatureRecordV2> {
+    pub fn sign_hash(
+        hash: MajikHash,
+        key: &MajikKey,
+        options: Option<&SignOptionsV2>,
+    ) -> R<MajikSignatureRecordV2> {
         MajikSignatureRecordV2::sign_hash(hash, key, options)
     }
 
@@ -549,41 +553,61 @@ impl MajikSignature {
     }
 
     /// Read an embedded V2 envelope's signer allowlist.
-    pub fn get_allowlist(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<Option<Vec<ExpectedSignerV2>>> {
+    pub fn get_allowlist(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<Vec<ExpectedSignerV2>>> {
         MajikSignatureEmbedV2::get_allowlist(file, mime_type, force_fallback)
     }
 
     /// Read all/signed/pending signer state from an embedded V2 envelope.
     pub fn get_signatories(
-        file: &[u8], mime_type: Option<&str>, force_fallback: bool,
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
         filter: Option<crate::protocol::v2::types::SignatoriesFilterV2>,
     ) -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
         MajikSignatureEmbedV2::get_signatories(file, mime_type, force_fallback, filter)
     }
 
-    pub fn get_signed_signatories(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
+    pub fn get_signed_signatories(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
         MajikSignatureEmbedV2::get_signed_signatories(file, mime_type, force_fallback)
     }
 
-    pub fn get_pending_signatories(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
+    pub fn get_pending_signatories(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
         MajikSignatureEmbedV2::get_pending_signatories(file, mime_type, force_fallback)
     }
 
-    pub fn get_all_signatories(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
+    pub fn get_all_signatories(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<crate::protocol::v2::types::SignatoriesResultV2>> {
         MajikSignatureEmbedV2::get_all_signatories(file, mime_type, force_fallback)
     }
 
-    pub fn get_issuer(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<Option<crate::protocol::v2::types::SignatoryInfoV2>> {
+    pub fn get_issuer(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<crate::protocol::v2::types::SignatoryInfoV2>> {
         MajikSignatureEmbedV2::get_issuer(file, mime_type, force_fallback)
     }
 
-    pub fn get_envelope_info(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<Option<crate::protocol::v2::types::EnvelopeInfoV2>> {
+    pub fn get_envelope_info(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<crate::protocol::v2::types::EnvelopeInfoV2>> {
         MajikSignatureEmbedV2::get_envelope_info(file, mime_type, force_fallback)
     }
 
@@ -592,7 +616,10 @@ impl MajikSignature {
     }
 
     pub fn can_sign(
-        file: &[u8], signer: &ExpectedSignerV2, mime_type: Option<&str>, force_fallback: bool,
+        file: &[u8],
+        signer: &ExpectedSignerV2,
+        mime_type: Option<&str>,
+        force_fallback: bool,
     ) -> R<crate::protocol::v2::types::CanSignResultV2> {
         MajikSignatureEmbedV2::can_sign(file, signer, mime_type, force_fallback)
     }
@@ -605,13 +632,19 @@ impl MajikSignature {
         MajikSignatureEmbedV2::is_signed(file, mime_type, force_fallback)
     }
 
-    pub fn verify_seal(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<crate::protocol::v2::types::IntegrityResultV2> {
+    pub fn verify_seal(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<crate::protocol::v2::types::IntegrityResultV2> {
         MajikSignatureEmbedV2::verify_seal(file, mime_type, force_fallback)
     }
 
-    pub fn get_seal_info(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<Option<crate::protocol::v2::types::SealInfoV2>> {
+    pub fn get_seal_info(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<Option<crate::protocol::v2::types::SealInfoV2>> {
         MajikSignatureEmbedV2::get_seal_info(file, mime_type, force_fallback)
     }
 
@@ -619,26 +652,35 @@ impl MajikSignature {
         MajikSignatureEmbedV2::is_sealed(file, mime_type, force_fallback)
     }
 
-    pub fn can_anchor(file: &[u8], mime_type: Option<&str>, force_fallback: bool)
-        -> R<crate::protocol::v2::types::CanSignResultV2> {
+    pub fn can_anchor(
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
+    ) -> R<crate::protocol::v2::types::CanSignResultV2> {
         MajikSignatureEmbedV2::can_anchor(file, mime_type, force_fallback)
     }
 
     pub fn register_chain_anchor(
-        file: &[u8], anchor: crate::protocol::v2::types::ChainAnchorV2,
-        mime_type: Option<&str>, force_fallback: bool,
+        file: &[u8],
+        anchor: crate::protocol::v2::types::ChainAnchorV2,
+        mime_type: Option<&str>,
+        force_fallback: bool,
     ) -> R<(Vec<u8>, String, String)> {
         MajikSignatureEmbedV2::register_chain_anchor(file, anchor, mime_type, force_fallback)
     }
 
     pub fn get_chain_anchors(
-        file: &[u8], mime_type: Option<&str>, force_fallback: bool,
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
     ) -> R<Vec<crate::protocol::v2::types::ChainAnchorV2>> {
         MajikSignatureEmbedV2::get_chain_anchors(file, mime_type, force_fallback)
     }
 
     pub fn extract_from(
-        file: &[u8], mime_type: Option<&str>, force_fallback: bool,
+        file: &[u8],
+        mime_type: Option<&str>,
+        force_fallback: bool,
     ) -> R<Vec<MajikSignatureRecordV2>> {
         MajikSignatureEmbedV2::extract_from(file, mime_type, force_fallback)
     }
