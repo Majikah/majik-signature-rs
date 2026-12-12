@@ -14,8 +14,8 @@ use crate::core::hash::{HashAlgorithmId, MajikHash};
 use crate::protocol::v2::envelope::MajikSignatureEnvelopeV2;
 use crate::protocol::v2::signature::MajikSignatureRecordV2;
 use crate::protocol::v2::types::{
-    ExpectedSignerV2, OrderViolationV2, SignatureOrderResultV2, SignerOrderStatusV2,
-    SoftTieWarningV2, TimestampSourceV2, VerificationResultV2,
+    ExpectedSignerV2, OrderViolationV2, SignatureOrderResultV2, SignerOrderStatusV2, SoftTieWarningV2,
+    TimestampSourceV2, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -36,10 +36,7 @@ pub struct VerifySignatureOrderV2Options {
 }
 
 fn embedded_signer(record: &MajikSignatureRecordV2) -> ExpectedSignerV2 {
-    ExpectedSignerV2 {
-        signer_id: record.signer_id().to_string(),
-        keys: record.keys().to_vec(),
-    }
+    ExpectedSignerV2 { signer_id: record.signer_id().to_string(), keys: record.keys().to_vec() }
 }
 
 fn validate_signer_list(signers: &[ExpectedSignerV2], field: &str, allow_empty: bool) -> R<()> {
@@ -51,8 +48,10 @@ fn validate_signer_list(signers: &[ExpectedSignerV2], field: &str, allow_empty: 
     }
     let mut ids = HashSet::with_capacity(signers.len());
     for (index, signer) in signers.iter().enumerate() {
-        if signer.signer_id.is_empty() || signer.signer_id.len() > 256
-            || signer.keys.is_empty() || signer.keys.len() > 32
+        if signer.signer_id.is_empty()
+            || signer.signer_id.len() > 256
+            || signer.keys.is_empty()
+            || signer.keys.len() > 32
         {
             return Err(MajikSignatureError::validation(
                 format!("{field}[{index}] is not a valid expected-signer descriptor"),
@@ -67,8 +66,10 @@ fn validate_signer_list(signers: &[ExpectedSignerV2], field: &str, allow_empty: 
         }
         let mut algorithms = HashSet::with_capacity(signer.keys.len());
         for key in &signer.keys {
-            if key.id.is_empty() || key.id.len() > 128
-                || key.public_key.is_empty() || key.public_key.len() > 32_768
+            if key.id.is_empty()
+                || key.id.len() > 128
+                || key.public_key.is_empty()
+                || key.public_key.len() > 32_768
                 || !algorithms.insert(key.id.as_str())
             {
                 return Err(MajikSignatureError::validation(
@@ -106,10 +107,8 @@ pub fn find_signature_revision_index(
 
         if let Some(chain_hash_json) = chain_hash {
             let algorithm = HashAlgorithmId::parse(&chain_hash_json.alg)?;
-            let expected = MajikSignatureEnvelopeV2::hash_file_version_chain(
-                &versions[..=index],
-                Some(algorithm),
-            )?;
+            let expected =
+                MajikSignatureEnvelopeV2::hash_file_version_chain(&versions[..=index], Some(algorithm))?;
             if expected.equals(&MajikHash::from_json(chain_hash_json)?) {
                 return Ok(Some(index));
             }
@@ -171,11 +170,8 @@ pub fn verify_signature_order_v2(
     let policy_integrity = envelope.verify_policy_integrity();
     let base_chain_integrity = envelope.verify_version_chain_integrity();
     let signature_chain_integrity = envelope.verify_signature_revision_integrity();
-    let version_chain_integrity = if !base_chain_integrity.valid {
-        base_chain_integrity
-    } else {
-        signature_chain_integrity
-    };
+    let version_chain_integrity =
+        if !base_chain_integrity.valid { base_chain_integrity } else { signature_chain_integrity };
     let seal_integrity = if envelope.is_sealed() {
         envelope.verify_seal()
     } else {
@@ -219,31 +215,40 @@ pub fn verify_signature_order_v2(
         let actual_digest = MajikHash::digest(original_bytes, expected_digest.alg());
         if !expected_digest.equals(&actual_digest) {
             file_content_valid = false;
-            file_content_reason = Some("Latest file bytes do not match the final fileVersions content hash".to_string());
+            file_content_reason =
+                Some("Latest file bytes do not match the final fileVersions content hash".to_string());
         }
 
-        let latest_record = envelope.signatures().iter().rev().find_map(|record| {
-            match find_signature_revision_index(record, envelope) {
+        let latest_record = envelope
+            .signatures()
+            .iter()
+            .rev()
+            .find_map(|record| match find_signature_revision_index(record, envelope) {
                 Ok(Some(index)) if index + 1 == versions.len() => Some(Ok(record)),
                 Ok(_) => None,
                 Err(error) => Some(Err(error)),
-            }
-        }).transpose()?;
+            })
+            .transpose()?;
 
         match latest_record {
             None => {
                 file_content_valid = false;
-                file_content_reason.get_or_insert_with(|| "No signature matches the latest file revision".into());
+                file_content_reason
+                    .get_or_insert_with(|| "No signature matches the latest file revision".into());
             }
             Some(record) => {
                 let supplied = trusted_signer(record.signer_id(), &expected_by_id, additional);
                 if let Some(_) = supplied {
                     latest_key_source = "caller".into();
                 }
-                if supplied.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers {
+                if supplied.is_none() && options.expected_signers.is_some() && !options.allow_embedded_signers
+                {
                     file_content_valid = false;
                     file_content_reason.get_or_insert_with(|| {
-                        format!("No trusted public-key set was supplied for latest signer {}", record.signer_id())
+                        format!(
+                            "No trusted public-key set was supplied for latest signer {}",
+                            record.signer_id()
+                        )
                     });
                 } else {
                     let embedded;
@@ -257,7 +262,9 @@ pub fn verify_signature_order_v2(
                     if !verification.valid {
                         file_content_valid = false;
                         file_content_reason.get_or_insert_with(|| {
-                            verification.reason.unwrap_or_else(|| "Latest file signature verification failed".into())
+                            verification
+                                .reason
+                                .unwrap_or_else(|| "Latest file signature verification failed".into())
                         });
                     }
                 }
@@ -291,11 +298,19 @@ pub fn verify_signature_order_v2(
             record.verify(original_bytes, expected, options.now)?
         } else {
             match find_signature_revision_index(record, envelope)? {
-                None => invalid_verification(record, "No fileVersions entry matches this signer's signed revision".into()),
+                None => invalid_verification(
+                    record,
+                    "No fileVersions entry matches this signer's signed revision".into(),
+                ),
                 Some(index) if record.payload_version() == 2 && record.version_chain_hash()?.is_none() => {
-                    invalid_verification(record, "V2 file signature is missing its revision-chain commitment".into())
+                    invalid_verification(
+                        record,
+                        "V2 file signature is missing its revision-chain commitment".into(),
+                    )
                 }
-                Some(index) if index + 1 == versions.len() => record.verify(original_bytes, expected, options.now)?,
+                Some(index) if index + 1 == versions.len() => {
+                    record.verify(original_bytes, expected, options.now)?
+                }
                 Some(_) => record.verify_commitment(expected, options.now)?,
             }
         };
@@ -315,8 +330,12 @@ pub fn verify_signature_order_v2(
         }
 
         let (effective_timestamp, source) = if let Some(token) = record.tsa() {
-            let trusted_tsa = options.trusted_tsa_signers.as_deref().unwrap_or_default()
-                .iter().find(|signer| signer.signer_id == token.payload.tsa.signer_fingerprint);
+            let trusted_tsa = options
+                .trusted_tsa_signers
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .find(|signer| signer.signer_id == token.payload.tsa.signer_fingerprint);
             if let Some(trusted_tsa) = trusted_tsa {
                 let tsa_result = record.verify_tsa(Some(trusted_tsa))?;
                 if tsa_result.valid && tsa_result.trusted {
@@ -378,7 +397,9 @@ pub fn verify_signature_order_v2(
 
     let seen_expected: HashSet<&str> = expected_order.iter().map(|entry| entry.signer_id.as_str()).collect();
     let unexpected_signers = if options.strict {
-        envelope.signatures().iter()
+        envelope
+            .signatures()
+            .iter()
             .filter(|record| !seen_expected.contains(record.signer_id()))
             .map(|record| record.signer_id().to_string())
             .collect::<Vec<_>>()
@@ -389,8 +410,13 @@ pub fn verify_signature_order_v2(
     let all_valid = invalid_signers.is_empty();
     let order_respected = violations.is_empty();
     let strict_satisfied = !options.strict || unexpected_signers.is_empty();
-    let valid = all_expected_signed && all_valid && order_respected && strict_satisfied
-        && integrity_valid && envelope_signatures_valid && file_content_valid;
+    let valid = all_expected_signed
+        && all_valid
+        && order_respected
+        && strict_satisfied
+        && integrity_valid
+        && envelope_signatures_valid
+        && file_content_valid;
 
     let reason = if !all_expected_signed {
         Some(format!("Missing signature(s) from: {}", pending_signers.join(", ")))
@@ -399,11 +425,23 @@ pub fn verify_signature_order_v2(
     } else if !strict_satisfied {
         Some(format!("Unexpected signer(s) present (strict mode): {}", unexpected_signers.join(", ")))
     } else if !order_respected {
-        Some(format!("Signing order violated: {}", violations.iter().map(|violation| {
-            format!("\"{}\" expected before \"{}\" but signed after", violation.earlier, violation.later)
-        }).collect::<Vec<_>>().join("; ")))
+        Some(format!(
+            "Signing order violated: {}",
+            violations
+                .iter()
+                .map(|violation| {
+                    format!(
+                        "\"{}\" expected before \"{}\" but signed after",
+                        violation.earlier, violation.later
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        ))
     } else if !integrity_valid {
-        policy_integrity.reason.clone()
+        policy_integrity
+            .reason
+            .clone()
             .or_else(|| version_chain_integrity.reason.clone())
             .or_else(|| seal_integrity.reason.clone())
             .or_else(|| Some("V2 envelope integrity verification failed".into()))
@@ -412,7 +450,10 @@ pub fn verify_signature_order_v2(
     } else if !file_content_valid {
         file_content_reason.or_else(|| Some("Latest file content verification failed".into()))
     } else if !soft_tie_warnings.is_empty() {
-        Some(format!("All expected signatures are valid and in order, but {} pair(s) share an identical timestamp", soft_tie_warnings.len()))
+        Some(format!(
+            "All expected signatures are valid and in order, but {} pair(s) share an identical timestamp",
+            soft_tie_warnings.len()
+        ))
     } else {
         None
     };
