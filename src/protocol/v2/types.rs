@@ -803,6 +803,28 @@ pub struct OrderViolationV2 {
     pub later_timestamp: String,
 }
 
+/// Warning when two signer timestamps cannot distinguish chronological order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoftTieWarningV2 {
+    pub a: String,
+    pub b: String,
+    pub timestamp: String,
+}
+
+/// Result of checking whether a signer may append to a V2 envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CanSignResultV2 {
+    pub permitted: bool,
+    pub reason: Option<String>,
+}
+
+/// Result of a V2 policy allowlist membership check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AllowlistCheckResultV2 {
+    pub permitted: bool,
+    pub entry: Option<ExpectedSignerV2>,
+}
+
 /// V2 signing-order result with explicit trust and envelope-integrity information.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignatureOrderResultV2 {
@@ -815,6 +837,7 @@ pub struct SignatureOrderResultV2 {
     pub pending_signers: Vec<String>,
     pub invalid_signers: Vec<String>,
     pub violations: Vec<OrderViolationV2>,
+    pub soft_tie_warnings: Vec<SoftTieWarningV2>,
     pub uses_unattested_timestamp: bool,
     pub untrusted_tsa_signers: Vec<String>,
     pub signers: Vec<SignerOrderStatusV2>,
