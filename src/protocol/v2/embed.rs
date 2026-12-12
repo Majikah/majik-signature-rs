@@ -756,6 +756,49 @@ impl MajikSignatureEmbedV2 {
         Ok(Some((envelope.to_json(), name, mime_type)))
     }
 
+    /// Verify an embedded V2 file using a MajikKey as an independent trust source.
+    pub fn verify_file_with_key(
+        file: &[u8],
+        key: &MajikKey,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileVerificationV2> {
+        let mut options = options.cloned().unwrap_or_default();
+        let mime_type = detect_mime_type(file, options.mime_type.as_deref());
+        let handler = resolve_handler(file, Some(&mime_type), options.force_fallback);
+        let envelope = read_envelope(handler.get(), file)?;
+        let signer_id = key.fingerprint().to_string();
+        let algorithms = envelope.find_signature(&signer_id)
+            .map(|record| record.algorithms())
+            .unwrap_or_else(|| crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
+        let trusted = Self::expected_signer_from_key(key, &algorithms)?;
+        let signers = options.expected_signers.get_or_insert_with(Vec::new);
+        if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
+            signers.push(trusted);
+        }
+        Self::verify_file(file, Some(&options))
+    }
+
+    /// Verify detached V2 file evidence using a MajikKey as an independent trust source.
+    pub fn verify_file_detached_with_key(
+        file: &[u8],
+        envelope_input: &EnvelopeInputV2,
+        key: &MajikKey,
+        options: Option<&VerifyFileV2Options>,
+    ) -> R<FileVerificationV2> {
+        let mut options = options.cloned().unwrap_or_default();
+        let envelope = resolve_envelope(envelope_input)?;
+        let signer_id = key.fingerprint().to_string();
+        let algorithms = envelope.find_signature(&signer_id)
+            .map(|record| record.algorithms())
+            .unwrap_or_else(|| crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect());
+        let trusted = Self::expected_signer_from_key(key, &algorithms)?;
+        let signers = options.expected_signers.get_or_insert_with(Vec::new);
+        if !signers.iter().any(|entry| entry.signer_id == trusted.signer_id) {
+            signers.push(trusted);
+        }
+        Self::verify_file_detached(file, envelope_input, Some(&options))
+    }
+
     fn read_envelope_optional(
         file: &[u8],
         mime_type: Option<&str>,
