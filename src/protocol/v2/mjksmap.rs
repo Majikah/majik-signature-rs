@@ -442,7 +442,7 @@ impl MajikSignatureMapV2 {
 
     /// Return whether bytes contain a well-formed supported MJKSMAP container.
     pub fn is_mjksmap(input: &[u8]) -> bool {
-        Self::from_mjksmap(input).is_ok()
+        input.len() >= MJKSMAP_MAGIC_LEN && input[..MJKSMAP_MAGIC_LEN] == MJKSMAP_MAGIC
     }
 
     /// Migrate a validated logical V1 manifest into V2 without re-signing files.
