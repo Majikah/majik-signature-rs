@@ -1713,36 +1713,47 @@ impl MajikSignatureEnvelopeV2 {
                 Some("seal"),
             ));
         }
+
         if self.allowlist().is_some() && !self.check_allowlist(signer).permitted {
             return Err(MajikSignatureError::validation(
                 "Signer identity or exact public-key set is not present in the envelope policy",
                 Some("policy.signers"),
             ));
         }
-        if let Some(policy) = self.json.policy.as_ref() {
-            if let Some(issuer) = self.records.iter().find(|record| record.signer_id() == policy.issuer_signer_id) {
-                let requested = signer.keys.iter().map(|entry| entry.id.as_str()).collect::<HashSet<_>>();
-                match &policy.algorithms {
-                    EnvelopeAlgorithmRuleV2::Issuer => {
-                        let committed = issuer.algorithms().into_iter().collect::<HashSet<_>>();
-                        if requested != committed.iter().map(String::as_str).collect::<HashSet<_>>() {
-                            return Err(MajikSignatureError::validation(
-                                "Signer must use the exact algorithm set selected by the policy issuer",
-                                Some("policy.algorithms"),
-                            ));
-                        }
-                    }
-                    EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } => {
-                        if signer.keys.iter().any(|entry| !allowed_algorithms.contains(&entry.id)) {
-                            return Err(MajikSignatureError::validation(
-                                "Signer selected an algorithm outside the envelope policy",
-                                Some("policy.algorithms"),
-                            ));
-                        }
-                    }
-                    EnvelopeAlgorithmRuleV2::Open => {}
+
+        let Some(policy) = self.json.policy.as_ref() else {
+            return Ok(());
+        };
+        if policy.version == 0 {
+            return Ok(());
+        }
+
+        let issuer = self.records.iter().find(|record| record.signer_id() == policy.issuer_signer_id);
+        let Some(issuer) = issuer else {
+            if signer.signer_id != policy.issuer_signer_id {
+                return Err(MajikSignatureError::validation(
+                    "Only the policy issuer may create the first envelope signature",
+                    Some("policy.issuerSignerId"),
+                ));
+            }
+            if let EnvelopeAlgorithmRuleV2::Allowlist { allowed_algorithms } = &policy.algorithms {
+                if signer.keys.iter().any(|key| !allowed_algorithms.contains(&key.id)) {
+                    return Err(MajikSignatureError::validation(
+                        "Issuer selected an algorithm outside policy.algorithms.allowedAlgorithms",
+                        Some("policy.algorithms"),
+                    ));
                 }
             }
+            return Ok(());
+        };
+
+        let requested = signer.keys.iter().map(|entry| entry.id.as_str()).collect::<HashSet<_>>();
+        let committed = issuer.algorithms().into_iter().collect::<HashSet<_>>();
+        if requested != committed.iter().map(String::as_str).collect::<HashSet<_>>() {
+            return Err(MajikSignatureError::validation(
+                "Signer must use the exact algorithm set selected by the policy issuer",
+                Some("policy.algorithms"),
+            ));
         }
         Ok(())
     }
