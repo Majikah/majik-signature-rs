@@ -797,8 +797,8 @@ pub struct SignerOrderStatusV2 {
 /// A chronological-order violation between two expected signers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderViolationV2 {
-    pub earlier_expected_signer: String,
-    pub later_expected_signer: String,
+    pub earlier: String,
+    pub later: String,
     pub earlier_timestamp: String,
     pub later_timestamp: String,
 }
