@@ -707,6 +707,7 @@ pub enum SignatoriesFilterV2 {
 /// Structural V2 seal metadata. This is not a cryptographic verification result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SealInfoV2 {
+    pub valid: bool,
     pub hash: MajikHashJSON,
     pub timestamp: String,
     pub sealed_by: String,
