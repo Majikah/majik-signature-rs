@@ -792,6 +792,7 @@ pub struct RevisionSetVerificationV2 {
 #[serde(rename_all = "snake_case")]
 pub enum TimestampSourceV2 {
     Tsa,
+    #[serde(rename = "self-reported")]
     SelfReported,
 }
 
@@ -868,4 +869,3 @@ pub struct SignatureOrderResultV2 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
-
