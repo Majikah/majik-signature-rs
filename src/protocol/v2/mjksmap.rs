@@ -107,6 +107,31 @@ pub struct MjksMapV2FindResult {
     pub hash_matches: Option<bool>,
 }
 
+/// Outcome when resolving a file by its preferred path and then its content digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MjksMapV2ResolveStatus {
+    PathMatch,
+    PathTampered,
+    Relocated,
+    NotFound,
+}
+
+/// Result of V2 MJKSMAP path-first and content-hash resolution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MjksMapV2ResolveResult {
+    pub status: MjksMapV2ResolveStatus,
+    pub entry: Option<MjksMapEntryV2>,
+    pub original_path: Option<String>,
+}
+
+/// V2 envelope resolved from a MJKSMAP entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MjksMapV2EnvelopeEntry {
+    pub path: String,
+    pub envelope: MajikSignatureEnvelopeV2,
+}
+
 /// Validated, immutable logical schema-V2 manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MajikSignatureMapV2 {
@@ -310,6 +335,119 @@ impl MajikSignatureMapV2 {
             entry: Some(entry.clone()),
             hash_matches: Some(expected.equals(&actual)),
         })
+    }
+
+    /// V1-compatible alias for lookup by normalized path.
+    pub fn get_entry(&self, path: &str) -> R<Option<&MjksMapEntryV2>> {
+        self.get_by_path(path)
+    }
+
+    /// Whether a normalized path is represented in this manifest.
+    pub fn has_entry(&self, path: &str) -> R<bool> {
+        Ok(self.get_by_path(path)?.is_some())
+    }
+
+    /// V1-compatible immutable removal alias.
+    pub fn without_entry(&self, path: &str) -> R<Self> {
+        self.without_path(path)
+    }
+
+    /// Resolve the rich V2 envelope model associated with one path.
+    pub fn get_envelope(&self, path: &str) -> R<Option<MajikSignatureEnvelopeV2>> {
+        self.get_by_path(path)?
+            .map(|entry| MajikSignatureEnvelopeV2::from_json(entry.envelope.clone()))
+            .transpose()
+    }
+
+    /// Resolve each manifest entry to its rich V2 envelope model.
+    pub fn get_all_envelopes(&self) -> R<Vec<MjksMapV2EnvelopeEntry>> {
+        self.json
+            .entries
+            .iter()
+            .map(|entry| {
+                Ok(MjksMapV2EnvelopeEntry {
+                    path: entry.path.clone(),
+                    envelope: MajikSignatureEnvelopeV2::from_json(entry.envelope.clone())?,
+                })
+            })
+            .collect()
+    }
+
+    /// Find one entry by its exact path and verify supplied bytes using its digest algorithm.
+    pub fn find_entry(&self, path: &str, content: &[u8]) -> R<MjksMapV2FindResult> {
+        let Some(entry) = self.get_by_path(path)? else {
+            return Ok(MjksMapV2FindResult::default());
+        };
+        let expected = MajikHash::from_json(&entry.content_hash)?;
+        let actual = MajikHash::digest(content, expected.alg());
+        Ok(MjksMapV2FindResult {
+            found: true,
+            entry: Some(entry.clone()),
+            hash_matches: Some(expected.equals(&actual)),
+        })
+    }
+
+    /// Find all entries whose algorithm-tagged content digest matches these bytes.
+    pub fn find_entries_by_hash(&self, content: &[u8]) -> R<Vec<MjksMapEntryV2>> {
+        let mut matches = Vec::new();
+        for entry in &self.json.entries {
+            let expected = MajikHash::from_json(&entry.content_hash)?;
+            let actual = MajikHash::digest(content, expected.alg());
+            if expected.equals(&actual) {
+                matches.push(entry.clone());
+            }
+        }
+        Ok(matches)
+    }
+
+    /// Resolve by exact path first, then locate the same bytes after a rename or move.
+    pub fn resolve_entry(&self, path: &str, content: &[u8]) -> R<MjksMapV2ResolveResult> {
+        let direct = self.find_entry(path, content)?;
+        if let Some(entry) = direct.entry {
+            return Ok(MjksMapV2ResolveResult {
+                status: if direct.hash_matches == Some(true) {
+                    MjksMapV2ResolveStatus::PathMatch
+                } else {
+                    MjksMapV2ResolveStatus::PathTampered
+                },
+                entry: Some(entry),
+                original_path: None,
+            });
+        }
+        let matches = self.find_entries_by_hash(content)?;
+        if let Some(entry) = matches.into_iter().next() {
+            return Ok(MjksMapV2ResolveResult {
+                status: MjksMapV2ResolveStatus::Relocated,
+                original_path: Some(entry.path.clone()),
+                entry: Some(entry),
+            });
+        }
+        Ok(MjksMapV2ResolveResult {
+            status: MjksMapV2ResolveStatus::NotFound,
+            entry: None,
+            original_path: None,
+        })
+    }
+
+    /// Revalidate every entry and the canonical root hash.
+    pub fn validate(&self) -> R<()> {
+        Self::from_json(MjksMapV2Input {
+            version: self.json.version,
+            created_at: self.json.created_at.clone(),
+            entries: self.json.entries.clone(),
+            hash: Some(self.json.hash.clone()),
+        })
+        .map(|_| ())
+    }
+
+    /// Return whether this in-memory manifest passes structural and root-hash validation.
+    pub fn is_valid(&self) -> bool {
+        self.validate().is_ok()
+    }
+
+    /// Return whether bytes contain a well-formed supported MJKSMAP container.
+    pub fn is_mjksmap(input: &[u8]) -> bool {
+        input.len() >= MJKSMAP_MAGIC_LEN && input[..MJKSMAP_MAGIC_LEN] == MJKSMAP_MAGIC
     }
 
     /// Migrate a validated logical V1 manifest into V2 without re-signing files.

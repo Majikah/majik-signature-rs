@@ -1000,6 +1000,7 @@ fn verify_envelope_hashes(
         .filter(|record| options.expected_signer_id.as_deref().is_none_or(|id| id == record.signer_id()))
         .collect();
     let mut results = Vec::new();
+    let mut file_content_valid = !selected.is_empty();
     if selected.is_empty() {
         results.push(FileSignatureVerificationV2 {
             verification: VerificationResultV2 {
@@ -1014,6 +1015,8 @@ fn verify_envelope_hashes(
             },
             key_source: VerificationKeySourceV2::Embedded,
             handler: handler.to_string(),
+            commitment_only: false,
+            revision_version: None,
         });
     } else {
         for record in selected {
@@ -1027,7 +1030,11 @@ fn verify_envelope_hashes(
             let fallback = signer.cloned().unwrap_or_else(|| record.extract_public_keys());
             let content_hash = record.content_hash()?;
             let actual_hash = hashes.get(&content_hash.alg());
-            let mut verification = if actual_hash.is_some_and(|actual| actual.equals(&content_hash)) {
+            let content_matches = actual_hash.is_some_and(|actual| actual.equals(&content_hash));
+            if !content_matches {
+                file_content_valid = false;
+            }
+            let mut verification = if content_matches {
                 record.verify_commitment(&fallback, options.now)?
             } else {
                 VerificationResultV2 {
@@ -1050,6 +1057,8 @@ fn verify_envelope_hashes(
                 verification,
                 key_source,
                 handler: handler.to_string(),
+                commitment_only: false,
+                revision_version: None,
             });
         }
     }
@@ -1078,6 +1087,8 @@ fn verify_envelope_hashes(
     };
     Ok(FileVerificationV2 {
         valid,
+        revision_aware: false,
+        file_content_valid,
         results,
         envelope: Some(envelope.to_json()),
         handler: handler.to_string(),
