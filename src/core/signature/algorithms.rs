@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use super::profiles::SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 use crate::core::constants::{
     ED25519_PUBLIC_KEY_LEN, ED25519_SECRET_KEY_LEN, ED25519_SIGNATURE_LEN, FALCON_1024_PUBLIC_KEY_LEN,
     FALCON_1024_SECRET_KEY_LEN, FALCON_1024_SIGNATURE_LEN, FALCON_512_PUBLIC_KEY_LEN,
@@ -19,7 +20,7 @@ use crate::core::constants::{
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
 /// Default V2 signing profile remains the established Ed25519 + ML-DSA-87 hybrid.
-pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = ["classic:ed25519", "pq:ml-dsa-87"];
+pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 
 /// Key, signature, and standards metadata for one registered signature algorithm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
