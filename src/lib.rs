@@ -150,9 +150,9 @@ pub use crate::core::session_context::{
 };
 pub use crate::core::signature::{
     MajikSignatureHandler, SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator,
-    DEFAULT_SIGNATURE_ALGORITHMS, SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS,
-    SIGNATURE_PROFILE_HYBRID_LIGHT_ALGORITHMS, SIGNATURE_PROFILE_PQ_HYBRID_COMPACT_ALGORITHMS,
-    SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS,
+    DEFAULT_SIGNATURE_ALGORITHMS, SIGNATURE_PROFILE_HYBRID_LIGHT_ALGORITHMS,
+    SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS, SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS,
+    SIGNATURE_PROFILE_PQ_HYBRID_COMPACT_ALGORITHMS,
 };
 pub use crate::core::validator::CoreSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator;
