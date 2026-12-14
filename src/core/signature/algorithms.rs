@@ -17,9 +17,11 @@ use crate::core::constants::{
     SLH_DSA_256S_SECRET_KEY_LEN, SLH_DSA_256S_SIGNATURE_LEN,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
+use super::profiles::SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 
 /// Default V2 signing profile remains the established Ed25519 + ML-DSA-87 hybrid.
-pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = ["classic:ed25519", "pq:ml-dsa-87"];
+pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] =
+    SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 
 /// Key, signature, and standards metadata for one registered signature algorithm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
