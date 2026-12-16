@@ -15,7 +15,7 @@ The crate-root `MajikSignature` facade is V2-first for new signing operations. E
 | Raw content signing and reader-based signing | `MajikSignature::sign`, `sign_stream`; `MajikSignatureRecordV2::sign_reader` / `sign_stream` | V2-native; default hybrid Ed25519 + ML-DSA-87 profile. |
 | Version-aware parsing and verification | Root `from_json_*`, `deserialize`, `from_cbor`, `verify`, and `get_protocol_version`; explicit V1/V2 record types | Dispatches by declared record version; CBOR is decoded once; malformed V2 is never retried as V1. |
 | Version-aware commitment verification | Root `verify_commitment` with `CommitmentVerificationOutput` | V1/V2 dispatch with strict trusted-key version matching; does not validate original content bytes. |
-| Version-aware digest verification | Root `verify_digest` with `SignatureDigestInput` and `DigestVerificationOutput` | V1 Base64 SHA-256 and optional session-context checks; V2 tagged MajikHash; V2 result is marked commitment-only. |
+| Version-aware digest verification | Root `verify_digest_versioned` with `SignatureDigestInput` and `DigestVerificationOutput`; preserve V2-only `verify_digest` | V1 Base64 SHA-256 and optional session-context checks; V2 tagged MajikHash; V2 result is marked commitment-only. |
 | Version-aware MajikKey verification | Root `verify_with_key` | V1 fixed key-pair verification; V2 derives trusted key entries using the algorithms present in the record. |
 | Embedded and detached file signing | `sign_file`, `sign_file_detached` | V2-native. |
 | Embedded and detached file verification | `verify_file`, `verify_file_detached` | Revision-aware; caller-supplied expected signer descriptors are supported. |
