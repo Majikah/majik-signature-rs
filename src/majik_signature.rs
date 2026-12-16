@@ -5,7 +5,7 @@
 //! record is never retried as V1. The older V1 record type remains available
 //! through `protocol::v1` and the historical crate-root exports.
 
-use ciborium::value::Value;
+use ciborium::value::Value as CborValue;
 use jiff::Timestamp;
 use majik_key::MajikKey;
 use serde_json::Value;
@@ -444,8 +444,8 @@ impl MajikSignature {
             )
         })?;
         let version = match &value {
-            Value::Map(fields) => fields.iter().find_map(|(key, value)| match (key, value) {
-                (Value::Text(name), Value::Integer(number)) if name == "version" => {
+            CborValue::Map(fields) => fields.iter().find_map(|(key, value)| match (key, value) {
+                (CborValue::Text(name), CborValue::Integer(number)) if name == "version" => {
                     Some(i128::from(*number))
                 }
                 _ => None,
