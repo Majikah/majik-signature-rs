@@ -45,7 +45,7 @@ fn root_facade_dispatches_commitment_digest_and_key_verification_by_record_versi
 
     let v1_digest = SignatureDigestInput::V1(v1.to_json().content_hash);
     let v1_digest_result =
-        MajikSignature::verify_digest(&v1_digest, &v1_input, &v1_trust, None, None).unwrap();
+        MajikSignature::verify_digest_versioned(&v1_digest, &v1_input, &v1_trust, None, None).unwrap();
     assert!(matches!(
         v1_digest_result,
         DigestVerificationOutput::V1(result) if result.base.valid && result.commitment_only
@@ -53,7 +53,7 @@ fn root_facade_dispatches_commitment_digest_and_key_verification_by_record_versi
 
     let v2_digest = SignatureDigestInput::V2(v2.content_hash().unwrap());
     let v2_digest_result =
-        MajikSignature::verify_digest(&v2_digest, &v2_input, &v2_trust, None, None).unwrap();
+        MajikSignature::verify_digest_versioned(&v2_digest, &v2_input, &v2_trust, None, None).unwrap();
     assert!(matches!(
         v2_digest_result,
         DigestVerificationOutput::V2(result)
