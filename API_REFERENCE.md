@@ -105,7 +105,8 @@ The SDK accepts a **MajikKey** from the companion majik-key crate. Applications 
 | **MajikSignature::verify(content, record, expected_signer, now)** | Dispatch verification for a version-tagged record with matching version-tagged trusted signer input. |
 | **MajikSignature::verify_stream(reader, record, expected_signer, now, streaming)** | Streaming equivalent of version-dispatched verification. |
 | **MajikSignature::verify_commitment(record, expected_signer, now)** | Verify a V1 or V2 signed commitment using version-matched caller-trusted keys, without claiming that original content bytes were checked. |
-| **MajikSignature::verify_digest(digest, record, expected_signer, session_hash, now)** | Verify a V1 Base64 SHA-256 or V2 algorithm-tagged digest using the matching trusted-key model; V2 results are explicitly commitment-only. |
+| **MajikSignature::verify_digest(digest, record, expected_signer, now)** | Existing V2-only algorithm-tagged digest helper retained for source compatibility. |
+| **MajikSignature::verify_digest_versioned(digest, record, expected_signer, session_hash, now)** | Verify a V1 Base64 SHA-256 or V2 algorithm-tagged digest using the matching trusted-key model; V2 results are explicitly commitment-only. |
 | **MajikSignature::verify_with_key(content, record, key)** | Verify V1 or V2 content using public keys from a caller-held MajikKey; V2 selects the algorithms recorded in the signature. |
 | **MajikSignature::get_protocol_version(record)** | Return the declared version of an already parsed root-facade record. |
 | **MajikSignature::deserialize(base64)** | Decode canonical Base64-encoded JSON and dispatch to the V1 or V2 record parser. |
@@ -113,7 +114,7 @@ The SDK accepts a **MajikKey** from the companion majik-key crate. Applications 
 | **MajikSignature::from_json_str(input)** | Parse a versioned signature JSON string into a typed record input. |
 | **MajikSignature::from_json_value(value)** | Parse and structurally validate a JSON value by its declared version. |
 
-The facade's version-dispatched **verify**, **verify_commitment**, **verify_digest**, and **verify_with_key** operations select the matching protocol implementation. Commitment and digest operations require a version-matched trusted signer input; V1 digest verification additionally accepts the optional expected session-context hash. The Rust API uses **SignatureDigestInput**, **CommitmentVerificationOutput**, and **DigestVerificationOutput** to keep the protocol-specific data models explicit. Cross-version record/key or digest/record combinations are rejected.
+The facade's version-dispatched **verify**, **verify_commitment**, **verify_digest_versioned**, and **verify_with_key** operations select the matching protocol implementation. The existing **verify_digest** method remains available as a V2-only convenience to preserve Rust source compatibility. Commitment and versioned digest operations require a version-matched trusted signer input; V1 digest verification additionally accepts the optional expected session-context hash. The Rust API uses **SignatureDigestInput**, **CommitmentVerificationOutput**, and **DigestVerificationOutput** to keep the protocol-specific data models explicit. Cross-version record/key or digest/record combinations are rejected.
 
 **deserialize** accepts canonical Base64 JSON, while **from_cbor** decodes a CBOR value once, reads its declared version, and sends that already-decoded value through the matching V1 or V2 wire adapter. Both operations perform structural parsing only. Neither authenticates signer identity. The root **get_protocol_version** helper accepts an already parsed **MajikSignatureRecordInput**.
 
