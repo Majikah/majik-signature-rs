@@ -302,7 +302,7 @@ impl MajikSignature {
     /// V1 accepts its legacy Base64 SHA-256 digest and optional session-context
     /// commitment. V2 accepts an algorithm-tagged MajikHash and returns an
     /// explicitly commitment-only result.
-    pub fn verify_digest(
+    pub fn verify_digest_versioned(
         expected_digest: &SignatureDigestInput,
         signature: &MajikSignatureRecordInput,
         expected_signer: &ExpectedSignerInput,
