@@ -4,7 +4,7 @@ mod common;
 
 use common::new_key;
 use ciborium::value::Value;
-use majik_signature::core::cbor::encode_cbor;
+use majik_signature::core::cbor::{decode_cbor, encode_cbor};
 use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
 use majik_signature::{
     CommitmentVerificationOutput, DigestVerificationOutput, ExpectedSignerInput,
@@ -146,5 +146,31 @@ fn root_cbor_dispatch_rejects_unsupported_and_missing_versions() {
     assert!(
         error.to_string().contains("Signature schema version is required"),
         "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn root_cbor_dispatch_never_retries_a_malformed_v2_record_as_v1() {
+    let key = new_key("root-v230-no-cbor-downgrade");
+    let legacy = MajikSignature::sign_v1(b"malformed V2 must not be retried as V1", &key, None).unwrap();
+    let mut value = decode_cbor(&legacy.to_cbor().unwrap()).unwrap();
+
+    let Value::Map(fields) = &mut value else {
+        panic!("signature CBOR root must be a map");
+    };
+    let version = fields
+        .iter_mut()
+        .find_map(|(key, value)| match key {
+            Value::Text(name) if name == "version" => Some(value),
+            _ => None,
+        })
+        .expect("signature schema version");
+    *version = Value::Integer(2.into());
+
+    let malformed_v2 = encode_cbor(&value).unwrap();
+    let error = MajikSignature::from_cbor(&malformed_v2).unwrap_err();
+    assert!(
+        error.to_string().contains("V2") || error.to_string().contains("version"),
+        "malformed V2 data must fail through the V2 decoder: {error}"
     );
 }
