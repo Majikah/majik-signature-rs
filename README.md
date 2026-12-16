@@ -34,7 +34,7 @@ The Rust API uses owned and borrowed Rust types, synchronous `std::io::Read` int
 
 **Verification trust matters:** verification should use signer public keys obtained from a source your application trusts. Public keys embedded in an envelope are not, by themselves, proof of signer identity.
 
-The root facade also supports version-aware V1/V2 record parsing and verification. Use `MajikSignature::deserialize` for Base64 JSON, `MajikSignature::from_cbor` for CBOR, and the root commitment, digest, or MajikKey verification methods when handling historical V1 records alongside current V2 records. These methods dispatch from the declared schema and reject mismatched record, digest, and trusted-key versions.
+The root facade also supports version-aware V1/V2 record parsing and verification. Use `MajikSignature::deserialize` for Base64 JSON, `MajikSignature::from_cbor` for CBOR, and `verify_commitment`, `verify_digest_versioned`, or `verify_with_key` when handling historical V1 records alongside current V2 records. The existing `verify_digest` remains available as a V2-only convenience for source compatibility. Version-aware methods dispatch from the declared schema and reject mismatched record, digest, and trusted-key versions.
 
 ## Installation
 
