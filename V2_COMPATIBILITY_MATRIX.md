@@ -32,7 +32,7 @@ The crate-root `MajikSignature` facade is V2-first for new signing operations. E
 | Tier-2 archive-assisted revision verification | `verify_file_revisions`, `verify_detached_revisions` | V2-native; supplied historical bytes are hashed and matched to their revision signatures. |
 | Envelope/file inspection | `get_allowlist`, `get_signatories`, `get_issuer`, `get_envelope_info`, `can_sign`, `has_signature`, `is_multi_sig` | V2-native; structural inspection does not establish signer identity. |
 | Chain-anchor helper workflow | `can_anchor`, `register_chain_anchor`, `get_chain_anchors`, `build_chain_anchor_memo` | V2-native; the Rust SDK embeds/retrieves an already-confirmed anchor record but does not submit a transaction. |
-| Hash/digest helpers | `sign_hash`, `verify_digest`, `expected_signer_from_key` | V2-native; digest verification is a signed-commitment check, not proof of the original bytes. |
+| Hash/digest helpers | `sign_hash`, V2-only `verify_digest`, version-aware `verify_digest_versioned`, `expected_signer_from_key` | V2-native typed digest support plus explicit V1/V2 dispatch; digest verification is a signed-commitment check, not proof of the original bytes. |
 | V2 MJKSMAP inspection | `get_entry`, `has_entry`, `without_entry`, `get_envelope`, `get_all_envelopes`, `find_by_hash`, `find_entry`, `resolve_entry`, `is_valid` | V2-native; hash lookup and path/content resolution are available. |
 | Experimental image stamping | `experimental` stamp API | Remains experimental and outside stable V2 parity; no V2 stamp wire format is claimed. |
 
