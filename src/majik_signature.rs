@@ -5,12 +5,14 @@
 //! record is never retried as V1. The older V1 record type remains available
 //! through `protocol::v1` and the historical crate-root exports.
 
+use ciborium::value::Value as CborValue;
 use jiff::Timestamp;
 use majik_key::MajikKey;
 use serde_json::Value;
 use std::io::Read;
 
-use crate::core::constants::MAX_SIGNATURE_RECORD_JSON_BYTES;
+use crate::core::cbor::{decode_cbor, signature_from_cbor};
+use crate::core::constants::{MAX_CBOR_INPUT_BYTES, MAX_SIGNATURE_RECORD_JSON_BYTES};
 use crate::core::hash::streaming::StreamingHashOptions;
 use crate::core::hash::{HashAlgorithmId, MajikHash};
 
@@ -18,8 +20,8 @@ use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 use crate::protocol::v1::handler::MajikSignatureV1;
 use crate::protocol::v1::signature::MajikSignature as MajikSignatureV1Record;
 use crate::protocol::v1::types::{
-    MajikSignatureCompactJSON, MajikSignatureJSON, MajikSignerPublicKeys, SignOptions as SignOptionsV1,
-    VerificationResult as VerificationResultV1,
+    MajikSignatureCompactJSON, MajikSignatureJSON, MajikSignerPublicKeys, RevisionCommitmentResult,
+    SignOptions as SignOptionsV1, VerificationResult as VerificationResultV1,
 };
 use crate::protocol::v2::batch::{
     BatchFileInputV2, BatchSignOptionsV2, BatchSignResultV2, BatchStreamingOptionsV2,
@@ -32,12 +34,12 @@ use crate::protocol::v2::embed::{
 };
 use crate::protocol::v2::handler::MajikSignatureV2;
 use crate::protocol::v2::session::SessionFileSignResultV2;
-use crate::protocol::v2::signature::MajikSignatureRecordV2;
+use crate::protocol::v2::signature::{signature_cbor_value_to_json, MajikSignatureRecordV2};
 use crate::protocol::v2::types::{
     ExpectedSignerV2, MajikSignatureCompactV2JSON, MajikSignatureV2JSON, MajikTimestampV2, MajikTsaRequestV2,
-    MultiSigEnvelopeV2JSON, SessionFileSignOptionsV2, SessionFileVerificationResultV2,
-    SessionFileVerifyOptionsV2, SignOptionsV2, SignTsaOptionsV2, TsaIdentityV2, TsaVerificationResultV2,
-    VerificationResultV2,
+    MultiSigEnvelopeV2JSON, RevisionCommitmentResultV2, SessionFileSignOptionsV2,
+    SessionFileVerificationResultV2, SessionFileVerifyOptionsV2, SignOptionsV2, SignTsaOptionsV2,
+    TsaIdentityV2, TsaVerificationResultV2, VerificationResultV2,
 };
 
 type R<T> = MajikSignatureResult<T>;
@@ -68,6 +70,33 @@ pub enum ExpectedSignerInput {
     V1(MajikSignerPublicKeys),
     /// Algorithm-tagged trusted key set for V2.
     V2(ExpectedSignerV2),
+}
+
+/// Digest input for version-aware commitment verification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignatureDigestInput {
+    /// Legacy V1 Base64 SHA-256 digest.
+    V1(String),
+    /// Algorithm-tagged V2 digest.
+    V2(MajikHash),
+}
+
+/// Result from version-aware signature-commitment verification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommitmentVerificationOutput {
+    /// Legacy V1 commitment result.
+    V1(RevisionCommitmentResult),
+    /// Current V2 cryptographic commitment result.
+    V2(VerificationResultV2),
+}
+
+/// Result from version-aware digest verification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DigestVerificationOutput {
+    /// Legacy V1 digest result.
+    V1(RevisionCommitmentResult),
+    /// Current V2 digest result explicitly marked commitment-only.
+    V2(RevisionCommitmentResultV2),
 }
 
 /// Version-specific verification result returned by the facade.
@@ -227,6 +256,207 @@ impl MajikSignature {
                     "V2 signature records require an algorithm-tagged V2 trusted signer",
                     Some("expectedSigner"),
                 ))
+            }
+        }
+    }
+
+    /// Return the declared protocol version of a parsed root-facade record.
+    pub fn get_protocol_version(signature: &MajikSignatureRecordInput) -> u8 {
+        signature.version()
+    }
+
+    /// Verify a signature commitment using trusted keys selected by the record version.
+    ///
+    /// This verifies the signature over its canonical commitment, not the original
+    /// content bytes. Use verify or a file verifier when the content is available.
+    pub fn verify_commitment(
+        signature: &MajikSignatureRecordInput,
+        expected_signer: &ExpectedSignerInput,
+        now: Option<Timestamp>,
+    ) -> R<CommitmentVerificationOutput> {
+        match (signature, expected_signer) {
+            (MajikSignatureRecordInput::V1(record), ExpectedSignerInput::V1(keys)) => {
+                MajikSignatureV1Record::verify_commitment(record, keys, now)
+                    .map(CommitmentVerificationOutput::V1)
+            }
+            (MajikSignatureRecordInput::V2(record), ExpectedSignerInput::V2(keys)) => {
+                record.verify_commitment(keys, now).map(CommitmentVerificationOutput::V2)
+            }
+            (MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V1 commitment verification requires V1 trusted public keys",
+                    Some("expectedSigner"),
+                ))
+            }
+            (MajikSignatureRecordInput::V2(_), ExpectedSignerInput::V1(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V2 commitment verification requires an algorithm-tagged V2 trusted signer",
+                    Some("expectedSigner"),
+                ))
+            }
+        }
+    }
+
+    /// Verify a signed digest using the digest representation required by its record version.
+    ///
+    /// V1 accepts its legacy Base64 SHA-256 digest and optional session-context
+    /// commitment. V2 accepts an algorithm-tagged MajikHash and returns an
+    /// explicitly commitment-only result.
+    pub fn verify_digest_versioned(
+        expected_digest: &SignatureDigestInput,
+        signature: &MajikSignatureRecordInput,
+        expected_signer: &ExpectedSignerInput,
+        expected_session_context_hash: Option<&str>,
+        now: Option<Timestamp>,
+    ) -> R<DigestVerificationOutput> {
+        match (expected_digest, signature, expected_signer) {
+            (
+                SignatureDigestInput::V1(digest),
+                MajikSignatureRecordInput::V1(record),
+                ExpectedSignerInput::V1(keys),
+            ) => MajikSignatureV1Record::verify_digest(
+                digest,
+                record,
+                keys,
+                expected_session_context_hash,
+                now,
+            )
+            .map(DigestVerificationOutput::V1),
+            (
+                SignatureDigestInput::V2(digest),
+                MajikSignatureRecordInput::V2(record),
+                ExpectedSignerInput::V2(keys),
+            ) => {
+                let verification = MajikSignatureRecordV2::verify_digest(digest, record, keys, now)?;
+                Ok(DigestVerificationOutput::V2(RevisionCommitmentResultV2 {
+                    verification,
+                    commitment_only: true,
+                    revision_version: None,
+                }))
+            }
+            (SignatureDigestInput::V1(_), MajikSignatureRecordInput::V2(_), _) => {
+                Err(MajikSignatureError::validation(
+                    "V2 digest verification requires an algorithm-tagged MajikHash",
+                    Some("expectedContentHash"),
+                ))
+            }
+            (SignatureDigestInput::V2(_), MajikSignatureRecordInput::V1(_), _) => {
+                Err(MajikSignatureError::validation(
+                    "V1 digest verification requires a Base64 SHA-256 digest string",
+                    Some("expectedContentHash"),
+                ))
+            }
+            (_, MajikSignatureRecordInput::V1(_), ExpectedSignerInput::V2(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V1 digest verification requires V1 trusted public keys",
+                    Some("expectedSigner"),
+                ))
+            }
+            (_, MajikSignatureRecordInput::V2(_), ExpectedSignerInput::V1(_)) => {
+                Err(MajikSignatureError::validation(
+                    "V2 digest verification requires an algorithm-tagged V2 trusted signer",
+                    Some("expectedSigner"),
+                ))
+            }
+        }
+    }
+
+    /// Verify content using public signing keys obtained from a caller-held MajikKey.
+    ///
+    /// V2 key selection follows the algorithms recorded in the signature, rather
+    /// than assuming that every signature uses the default profile.
+    pub fn verify_with_key(
+        content: &[u8],
+        signature: &MajikSignatureRecordInput,
+        key: &MajikKey,
+    ) -> R<VerificationOutput> {
+        match signature {
+            MajikSignatureRecordInput::V1(record) => {
+                MajikSignatureV1Record::verify_with_key(content, record, key).map(VerificationOutput::V1)
+            }
+            MajikSignatureRecordInput::V2(record) => {
+                let algorithms = record.algorithms();
+                let expected_signer = ExpectedSignerV2::from_majik_key(key, &algorithms)?;
+                record.verify(content, &expected_signer, None).map(VerificationOutput::V2)
+            }
+        }
+    }
+
+    /// Decode a canonical Base64-encoded JSON record and dispatch by its declared version.
+    pub fn deserialize(input: &str) -> R<MajikSignatureRecordInput> {
+        if input.is_empty() {
+            return Err(MajikSignatureError::validation(
+                "Serialized signature must be a non-empty Base64 string",
+                Some("serialized"),
+            ));
+        }
+        let maximum_encoded_length = MAX_SIGNATURE_RECORD_JSON_BYTES.div_ceil(3) * 4;
+        if input.len() > maximum_encoded_length {
+            return Err(MajikSignatureError::validation(
+                format!(
+                    "Serialized signature exceeds the maximum supported size of {MAX_SIGNATURE_RECORD_JSON_BYTES} bytes"
+                ),
+                Some("serialized"),
+            ));
+        }
+        let bytes = crate::core::hash::base64_to_bytes(input)?;
+        if crate::core::hash::bytes_to_base64(&bytes) != input {
+            return Err(MajikSignatureError::validation(
+                "Serialized signature must use canonical Base64 encoding",
+                Some("serialized"),
+            ));
+        }
+        if bytes.len() > MAX_SIGNATURE_RECORD_JSON_BYTES {
+            return Err(MajikSignatureError::validation(
+                format!(
+                    "Serialized signature exceeds the maximum supported size of {MAX_SIGNATURE_RECORD_JSON_BYTES} bytes"
+                ),
+                Some("serialized"),
+            ));
+        }
+        let json = std::str::from_utf8(&bytes).map_err(|error| {
+            MajikSignatureError::serialization_with_cause("Serialized signature is not valid UTF-8", error)
+        })?;
+        Self::from_json_str(json)
+    }
+
+    /// Decode one CBOR signature record, inspect its declared schema once, and
+    /// dispatch the already-decoded model to the matching protocol adapter.
+    pub fn from_cbor(input: &[u8]) -> R<MajikSignatureRecordInput> {
+        if input.is_empty() || input.len() > MAX_CBOR_INPUT_BYTES {
+            return Err(MajikSignatureError::serialization(
+                "Signature CBOR is empty or exceeds the configured input size limit",
+            ));
+        }
+        let value = decode_cbor(input).map_err(|error| {
+            MajikSignatureError::serialization_with_cause("Malformed signature CBOR", error)
+        })?;
+        let version = match &value {
+            CborValue::Map(fields) => fields.iter().find_map(|(key, value)| match (key, value) {
+                (CborValue::Text(name), CborValue::Integer(number)) if name == "version" => {
+                    Some(i128::from(*number))
+                }
+                _ => None,
+            }),
+            _ => None,
+        };
+        match version {
+            Some(1) => {
+                let json = signature_from_cbor(&value).map_err(|error| {
+                    MajikSignatureError::serialization_with_cause("Malformed V1 signature CBOR", error)
+                })?;
+                MajikSignatureV1Record::from_json(&json).map(MajikSignatureRecordInput::V1)
+            }
+            Some(2) => {
+                let json = signature_cbor_value_to_json(&value, 0)?;
+                MajikSignatureRecordV2::from_json(json).map(MajikSignatureRecordInput::V2)
+            }
+            Some(version) => Err(MajikSignatureError::validation(
+                format!("Unsupported signature schema version: {version}"),
+                Some("version"),
+            )),
+            None => {
+                Err(MajikSignatureError::validation("Signature schema version is required", Some("version")))
             }
         }
     }

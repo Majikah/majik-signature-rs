@@ -76,8 +76,8 @@ pub mod utils;
 pub use crate::signature_api::MajikSignature;
 pub use crate::signature_api::MajikSignature as MajikSignatureFacade;
 pub use crate::signature_api::{
-    ExpectedCompactSignerInput, ExpectedSignerInput, MajikCompactSignatureInput, MajikSignatureRecordInput,
-    VerificationOutput,
+    CommitmentVerificationOutput, DigestVerificationOutput, ExpectedCompactSignerInput, ExpectedSignerInput,
+    MajikCompactSignatureInput, MajikSignatureRecordInput, SignatureDigestInput, VerificationOutput,
 };
 
 // ── Stable utility entry point (TypeScript src/utils.ts) ──────────────────────

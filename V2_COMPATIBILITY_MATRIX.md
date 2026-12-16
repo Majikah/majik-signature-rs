@@ -13,7 +13,10 @@ The crate-root `MajikSignature` facade is V2-first for new signing operations. E
 | TypeScript V2 capability | Rust equivalent | Status / notes |
 | --- | --- | --- |
 | Raw content signing and reader-based signing | `MajikSignature::sign`, `sign_stream`; `MajikSignatureRecordV2::sign_reader` / `sign_stream` | V2-native; default hybrid Ed25519 + ML-DSA-87 profile. |
-| Version-aware parsing and verification | Root `MajikSignature::from_json_*` and `verify`; explicit V1/V2 record types | Dispatches by declared record version; V1 remains explicit and available. |
+| Version-aware parsing and verification | Root `from_json_*`, `deserialize`, `from_cbor`, `verify`, and `get_protocol_version`; explicit V1/V2 record types | Dispatches by declared record version; CBOR is decoded once; malformed V2 is never retried as V1. |
+| Version-aware commitment verification | Root `verify_commitment` with `CommitmentVerificationOutput` | V1/V2 dispatch with strict trusted-key version matching; does not validate original content bytes. |
+| Version-aware digest verification | Root `verify_digest_versioned` with `SignatureDigestInput` and `DigestVerificationOutput`; preserve V2-only `verify_digest` | V1 Base64 SHA-256 and optional session-context checks; V2 tagged MajikHash; V2 result is marked commitment-only. |
+| Version-aware MajikKey verification | Root `verify_with_key` | V1 fixed key-pair verification; V2 derives trusted key entries using the algorithms present in the record. |
 | Embedded and detached file signing | `sign_file`, `sign_file_detached` | V2-native. |
 | Embedded and detached file verification | `verify_file`, `verify_file_detached` | Revision-aware; caller-supplied expected signer descriptors are supported. |
 | MajikKey file verification convenience | `verify_file_with_key`, `verify_file_detached_with_key` | V2-native; resolves public keys from the caller-held Majik Key. |
@@ -29,7 +32,7 @@ The crate-root `MajikSignature` facade is V2-first for new signing operations. E
 | Tier-2 archive-assisted revision verification | `verify_file_revisions`, `verify_detached_revisions` | V2-native; supplied historical bytes are hashed and matched to their revision signatures. |
 | Envelope/file inspection | `get_allowlist`, `get_signatories`, `get_issuer`, `get_envelope_info`, `can_sign`, `has_signature`, `is_multi_sig` | V2-native; structural inspection does not establish signer identity. |
 | Chain-anchor helper workflow | `can_anchor`, `register_chain_anchor`, `get_chain_anchors`, `build_chain_anchor_memo` | V2-native; the Rust SDK embeds/retrieves an already-confirmed anchor record but does not submit a transaction. |
-| Hash/digest helpers | `sign_hash`, `verify_digest`, `expected_signer_from_key` | V2-native; digest verification is a signed-commitment check, not proof of the original bytes. |
+| Hash/digest helpers | `sign_hash`, V2-only `verify_digest`, version-aware `verify_digest_versioned`, `expected_signer_from_key` | V2-native typed digest support plus explicit V1/V2 dispatch; digest verification is a signed-commitment check, not proof of the original bytes. |
 | V2 MJKSMAP inspection | `get_entry`, `has_entry`, `without_entry`, `get_envelope`, `get_all_envelopes`, `find_by_hash`, `find_entry`, `resolve_entry`, `is_valid` | V2-native; hash lookup and path/content resolution are available. |
 | Experimental image stamping | `experimental` stamp API | Remains experimental and outside stable V2 parity; no V2 stamp wire format is claimed. |
 
