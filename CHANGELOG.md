@@ -3,7 +3,7 @@
 ## 2.3.0 - 2026-12-16
 
 - Add root-facade version-aware commitment verification for V1 and V2 records, with strict version-matched trusted signer inputs.
-- Extend root digest verification to support legacy V1 Base64 SHA-256 digests and algorithm-tagged V2 MajikHash values; mark V2 digest results explicitly as commitment-only.
+- Add root `verify_digest_versioned` for legacy V1 Base64 SHA-256 digests and algorithm-tagged V2 MajikHash values, explicitly marking V2 digest results as commitment-only while retaining the existing V2-only `verify_digest` method for source compatibility.
 - Add root MajikKey content verification that derives V2 trusted keys from the algorithms recorded in each signature instead of assuming the default profile.
 - Add root Base64 JSON deserialization and CBOR signature parsing that dispatch from the declared schema version; decode CBOR once and pass the decoded value to the matching V1/V2 adapter.
 - Expose typed digest and version-aware verification result enums from the crate root, plus a root protocol-version helper.
