@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0 - 2026-12-16
+
+- Add root-facade version-aware commitment verification for V1 and V2 records, with strict version-matched trusted signer inputs.
+- Extend root digest verification to support legacy V1 Base64 SHA-256 digests and algorithm-tagged V2 MajikHash values; mark V2 digest results explicitly as commitment-only.
+- Add root MajikKey content verification that derives V2 trusted keys from the algorithms recorded in each signature instead of assuming the default profile.
+- Add root Base64 JSON deserialization and CBOR signature parsing that dispatch from the declared schema version; decode CBOR once and pass the decoded value to the matching V1/V2 adapter.
+- Expose typed digest and version-aware verification result enums from the crate root, plus a root protocol-version helper.
+- Add integration coverage for V1/V2 commitment, digest, MajikKey, Base64, CBOR, unsupported-version, and cross-version trust-input behavior.
+- Update the public API reference and Rust V2 compatibility matrix for the 2.3.0 root-facade parity additions.
+
 ## 2.2.0 - 2026-12-13
 
 - Make the crate-root `MajikSignature` facade V2-first for new signing workflows while retaining explicit V1 compatibility APIs.
