@@ -2,13 +2,13 @@
 
 mod common;
 
-use common::new_key;
 use ciborium::value::Value;
+use common::new_key;
 use majik_signature::core::cbor::{decode_cbor, encode_cbor};
 use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
 use majik_signature::{
-    CommitmentVerificationOutput, DigestVerificationOutput, ExpectedSignerInput,
-    MajikSignature, MajikSignatureRecordInput, SignatureDigestInput, VerificationOutput,
+    CommitmentVerificationOutput, DigestVerificationOutput, ExpectedSignerInput, MajikSignature,
+    MajikSignatureRecordInput, SignatureDigestInput, VerificationOutput,
 };
 
 #[test]
@@ -29,15 +29,13 @@ fn root_facade_dispatches_commitment_digest_and_key_verification_by_record_versi
     assert_eq!(MajikSignature::get_protocol_version(&v1_input), 1);
     assert_eq!(MajikSignature::get_protocol_version(&v2_input), 2);
 
-    let v1_commitment =
-        MajikSignature::verify_commitment(&v1_input, &v1_trust, None).unwrap();
+    let v1_commitment = MajikSignature::verify_commitment(&v1_input, &v1_trust, None).unwrap();
     assert!(matches!(
         v1_commitment,
         CommitmentVerificationOutput::V1(result) if result.base.valid
     ));
 
-    let v2_commitment =
-        MajikSignature::verify_commitment(&v2_input, &v2_trust, None).unwrap();
+    let v2_commitment = MajikSignature::verify_commitment(&v2_input, &v2_trust, None).unwrap();
     assert!(matches!(
         v2_commitment,
         CommitmentVerificationOutput::V2(result) if result.valid
@@ -135,23 +133,14 @@ fn root_facade_dispatches_base64_json_and_cbor_for_both_versions() {
 
 #[test]
 fn root_cbor_dispatch_rejects_unsupported_and_missing_versions() {
-    let unsupported = encode_cbor(&Value::Map(vec![(
-        Value::Text("version".into()),
-        Value::Integer(3.into()),
-    )]))
-    .unwrap();
+    let unsupported =
+        encode_cbor(&Value::Map(vec![(Value::Text("version".into()), Value::Integer(3.into()))])).unwrap();
     let error = MajikSignature::from_cbor(&unsupported).unwrap_err();
-    assert!(
-        error.to_string().contains("Unsupported signature schema version"),
-        "unexpected error: {error}"
-    );
+    assert!(error.to_string().contains("Unsupported signature schema version"), "unexpected error: {error}");
 
     let missing_version = encode_cbor(&Value::Map(Vec::new())).unwrap();
     let error = MajikSignature::from_cbor(&missing_version).unwrap_err();
-    assert!(
-        error.to_string().contains("Signature schema version is required"),
-        "unexpected error: {error}"
-    );
+    assert!(error.to_string().contains("Signature schema version is required"), "unexpected error: {error}");
 }
 
 #[test]
