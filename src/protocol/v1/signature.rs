@@ -1,7 +1,10 @@
-//! Port of `majik-signature.ts` — the `MajikSignature` class.
+//! Legacy protocol V1 implementation of the `MajikSignature` record.
 //!
-//! Hybrid post-quantum signatures: every signature is produced by **both** Ed25519 and
-//! ML-DSA-87 (FIPS 204) over the same canonical payload; both must verify.
+//! V1 uses a fixed hybrid signature pair: Ed25519 and ML-DSA-87 (FIPS 204)
+//! sign the same legacy canonical payload, and both signatures must verify.
+//! New algorithm-agile signatures use `protocol::v2`, where the selected
+//! registered algorithm IDs and their corresponding public keys are bound
+//! into the V2 canonical payload.
 //!
 //! TS → Rust adaptations
 //! - `async` / `Promise` / `Blob` / `Uint8Array` → synchronous functions over `&[u8]` / `Vec<u8>`.
@@ -78,7 +81,7 @@ impl<'a> From<&'a MajikSignerPublicKeys> for KeyOrPublicKeys<'a> {
     }
 }
 
-/// A hybrid Ed25519 + ML-DSA-87 content signature.
+/// A legacy V1 hybrid Ed25519 + ML-DSA-87 content signature.
 ///
 /// Immutable after construction except for the one-shot [`add_tsa`](Self::add_tsa).
 #[derive(Debug, Clone, PartialEq, Eq)]
