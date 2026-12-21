@@ -15,22 +15,22 @@
 
 **MJKSIG (Majik Signature Envelope)** is a self-contained, detached digital signature binary format. It is designed to carry cryptographic proofs of file integrity, authorship, and signing policies (multi-sig and allowlists) independently of the file it signs. 
 
-The format employs a **hybrid cryptographic construction**, requiring signatures from both a classical elliptic curve algorithm (**Ed25519**) and a post-quantum algorithm (**ML-DSA-87**). The binary structure acts as a lightweight wrapper around a `MultiSigEnvelope` payload. New containers encode this payload as CBOR; legacy containers encode it as UTF-8 JSON.
+MJKSIG carries per-signer signature records inside an envelope. **Legacy V1 records** use a fixed hybrid pair of **Ed25519** and **ML-DSA-87**. **Current V2 records are algorithm-agile** and carry the exact registered algorithm IDs and associated public keys used by that signer; supported V2 profiles can be hybrid or post-quantum-only. The container version selects the wire serialization (CBOR for current containers, JSON for legacy containers) and is independent of the signature schema and canonical-payload version.
 
 ---
 
 ## 2. Cryptographic Model
 
-MJKSIG relies on a hybrid signature model ensuring resilience against both classical and quantum computing attacks.
+Legacy V1 records use a fixed hybrid pair. Current V2 records use the selected algorithm set described in §2.3.
 
-### 2.1 Hybrid Signatures
-Every valid signatory entry within an MJKSIG envelope contains two distinct signatures:
+### 2.1 Legacy V1 Hybrid Signatures
+Every legacy V1 signatory entry contains two signatures:
 *   **Ed25519 Signature:** 64 bytes, stored as base64.
-*   **ML-DSA-87 Signature:** 4627 bytes, stored as base64.
+*   **ML-DSA-87 Signature:** 4,627 bytes, stored as base64.
 
-Both algorithms sign the exact same **canonical payload** bytes. Verification requires **both** signatures to pass; if either fails, the entire signature is deemed invalid.
+Both V1 algorithms sign the same domain-separated **V1 canonical payload**. V1 verification requires both signatures to pass; if either fails, the legacy signature is invalid.
 
-### 2.2 Canonical Payload
+### 2.2 Legacy V1 Canonical Payload
 The canonical signing payload is constructed deterministically to ensure byte-for-byte identical inputs during both signing and verification.
 
 **Format:**
@@ -47,6 +47,32 @@ Where:
 *   `vch`: Optional SHA-256 hash of the `fileVersions` revision chain, base64 encoded, as it stood when this signer signed (including their own new entry). Present only on files using file versioning (see §2.4). Omitted entirely, never `null`, on any signature that predates or doesn't use this feature — preserves the same backward-compatibility guarantee as `alh`/`vu`.
 *   `sch`: Optional base64 SHA-256 commitment to a SignRoom session context. It is included only when present and is omitted for standalone/legacy signatures. The commitment is computed as `SHA256("majik-signature-session-context-v1:" || UTF8(JSON.stringify({ v: 1, sessionId, challengeId, policyHash })))`, where `policyHash` is a canonical base64 SHA-256 digest of the immutable policy snapshot. The exact field order is part of the protocol. See §2.5.
 
+### V2 Algorithm-Agile Signature Records (Current Protocol)
+
+New V2 signature records are algorithm-agile. Each record carries a `keys` array of public-key entries and a `signatures` array of algorithm-specific signatures. Each entry identifies its algorithm with the same registered Majik Key identifier (`KeyId`). The V2 canonical payload is domain-separated with `majik-signature-v2:` and includes the sorted algorithm-ID list, the matching sorted public-key entries, signer identity, timestamp, content type, and typed content-hash descriptor. Optional commitments are included only when present.
+
+Conceptually, the signed V2 metadata is:
+
+```json
+{
+  "v": 2,
+  "id": "signer-fingerprint",
+  "alg": ["classic:ed25519", "pq:ml-dsa-87"],
+  "keys": [
+    { "id": "classic:ed25519", "publicKey": "..." },
+    { "id": "pq:ml-dsa-87", "publicKey": "..." }
+  ],
+  "ts": "2026-12-21T00:00:00.000Z",
+  "ct": "application/pdf",
+  "hash": { "alg": "hash:sha-256", "hash": "..." }
+}
+```
+
+The example shows the default algorithms only; V2 records may instead contain another explicitly selected supported set, including post-quantum-only combinations. Every declared algorithm ID and its associated public key are covered by the canonical payload signed by each selected algorithm. Verification reconstructs that payload and checks every declared signature against the key with the matching ID. All signatures in the record must verify. Removing an algorithm and its signature changes the payload and invalidates the remaining signatures; this is not a silent downgrade path.
+
+A named profile such as “Hybrid Standard” or “PQ Hybrid Compact” is an application-level selection, not a separate profile-name field in the signed payload. The cryptographically bound choice is the actual algorithm-ID set. Applications that require a particular set should enforce that requirement as verifier policy.
+
+The V2 signature-schema version and the `.mjksig` container version are independent. When legacy V1 records are normalized into a V2 container, their `payloadVersion` remains `1`; their original V1 canonical bytes are reconstructed and verified without re-signing them.
 ### 2.3 Allowlist and Sealing
 *   **Allowlist:** The first signer may optionally restrict future signers by embedding an `ExpectedSigner` array. The establisher commits to this allowlist cryptographically via the `allowlistHash` in their canonical payload.
 *   **Seal:** The issuer (allowlist establisher) can permanently lock the envelope against further signatures. Sealing computes a SHA3-512 hash over the current signatories and a seal timestamp. The seal hash domain prefix is `majik-seal-v1:`. 
