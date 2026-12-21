@@ -1,8 +1,10 @@
-//! Port of `core/payload.ts` — canonical signing payload construction.
+//! Canonical signing-payload construction for legacy V1 and current V2 records.
 //!
-//! The byte layout is an on-wire compatibility contract with the TypeScript library:
-//! `MAJIK_SIGNATURE_DOMAIN` ‖ compact JSON of `{v,id,ts,ct,hash[,alh][,vu][,vch]}`.
-//! Field order is the struct declaration order and MUST NOT change.
+//! The V1 `PayloadFields` builder below preserves the legacy
+//! `MAJIK_SIGNATURE_DOMAIN` and compact JSON layout
+//! `{v,id,ts,ct,hash[,alh][,vu][,vch][,sch]}`. V2 uses the distinct
+//! `build_signing_payload_v2` implementation and its algorithm/key-bound payload.
+//! Field order and omission rules are protocol-critical and MUST NOT change.
 
 use serde::Serialize;
 
@@ -12,10 +14,11 @@ use crate::core::constants::{
 };
 use crate::protocol::v1::types::{MajikSignatureJSON, MajikTsaPayload};
 
-/// Inputs used to construct the canonical, domain-separated per-signer payload (TS `PayloadFields`).
+/// Inputs used to construct the legacy V1 canonical, domain-separated per-signer payload
+/// (TypeScript `PayloadFields`).
 ///
-/// Field order and omission semantics are protocol-critical: both hybrid
-/// algorithms sign the exact bytes returned by the builder.
+/// Field order and omission semantics are protocol-critical: the V1 Ed25519
+/// and ML-DSA-87 signatures cover the exact bytes returned by this builder.
 #[derive(Debug, Clone, Default)]
 pub struct PayloadFields<'a> {
     /// Signer fingerprint (serialized as `id`).
@@ -53,7 +56,7 @@ struct CanonicalMeta<'a> {
     sch: Option<&'a str>,
 }
 
-/// Build the canonical byte payload signed by both Ed25519 and ML-DSA-87.
+/// Build the legacy V1 canonical payload signed by both Ed25519 and ML-DSA-87.
 pub fn build_signing_payload(fields: &PayloadFields<'_>) -> Vec<u8> {
     let meta = CanonicalMeta {
         v: MAJIK_SIGNATURE_VERSION,
