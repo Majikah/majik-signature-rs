@@ -260,6 +260,32 @@ impl RevisionChainV3 {
                     "V3 revision descriptor content hash does not match its signature record",
                 ));
             }
+            let previous_hash =
+                revision.previous_revision_hash.as_ref().map(MajikHash::from_json).transpose()?;
+            let payload = build_revision_descriptor_payload_v3(
+                &revision.file_id,
+                revision.revision_number,
+                previous_hash.as_ref(),
+                &stored_content,
+                &revision.signer_id,
+                &revision.timestamp,
+            )?;
+            let algorithm = HashAlgorithmId::parse(&revision.commitment_algorithm)?;
+            let expected = MajikHash::digest(&payload, algorithm);
+            let signed_hash = revision
+                .signature
+                .version_chain_hash
+                .as_ref()
+                .map(MajikHash::from_json)
+                .transpose()?
+                .ok_or_else(|| {
+                    MajikSignatureError::verification("V3 revision record is missing versionChainHash")
+                })?;
+            if !expected.equals(&signed_hash) {
+                return Err(MajikSignatureError::verification(
+                    "V3 versionChainHash does not match the immutable revision descriptor",
+                ));
+            }
         }
         Ok(Self { version: 3, file_id, revisions })
     }
