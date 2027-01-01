@@ -2,10 +2,12 @@
 //!
 //! Pure-Rust SDK for versioned, algorithm-agile content signing and verification.
 //!
-//! The crate-root [`MajikSignature`] facade uses protocol V2 for new signing
-//! operations. Its default signature profile is hybrid Ed25519 + ML-DSA-87;
-//! applications may select other registered signature algorithms and hash
-//! algorithms. Explicit V1 APIs remain available for legacy compatibility.
+//! The crate-root [`MajikSignature`] facade uses logical protocol V3 for new
+//! signing and verification workflows. V3 adds deterministic-CBOR records,
+//! issuer-authenticated envelope policy, sequential signature commitments,
+//! caller-controlled trust, authenticated snapshot seals and request-bound TSA
+//! evidence. Explicit V1 and V2 APIs remain available through their versioned
+//! modules and the `MajikSignatureV2Facade` compatibility alias.
 //!
 //! # Quick start
 //!
@@ -14,7 +16,7 @@
 //!
 //! ```no_run
 //! use majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
-//! use majik_signature::MajikSignature;
+//! use majik_signature::{CreateEnvelopeV3Options, MajikSignature, VerifyEnvelopeOptionsV3};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let mnemonic = MajikKey::generate_mnemonic(128, MnemonicLanguage::default())?;
@@ -26,9 +28,19 @@
 //! )?;
 //!
 //! let content = b"hello, Majik Signature";
-//! let signature = MajikSignature::sign(content, &key, None)?;
-//! let expected_signer = MajikSignature::expected_signer_from_key(&key)?;
-//! let result = signature.verify(content, &expected_signer, None)?;
+//! let envelope = MajikSignature::create_issuer_envelope(
+//!     content, &key, &CreateEnvelopeV3Options::default(),
+//! )?;
+//! let expected = MajikSignature::expected_signer_from_key(&key)?;
+//! let result = MajikSignature::verify_envelope(
+//!     &envelope,
+//!     &VerifyEnvelopeOptionsV3 {
+//!         content: Some(content.to_vec()),
+//!         expected_signers: vec![expected],
+//!         require_trusted_signers: Some(true),
+//!         ..Default::default()
+//!     },
+//! )?;
 //! assert!(result.valid);
 //! # Ok(())
 //! # }
@@ -36,9 +48,9 @@
 //!
 //! # Protocol versions
 //!
-//! - [`protocol::v2`] contains the current algorithm-agile protocol and wire
-//!   models used by the root facade.
-//! - [`protocol::v1`] contains the legacy fixed-profile APIs for compatibility.
+//! - [`protocol::v3`] is the default deterministic-CBOR issuer-policy and authenticated-chain protocol.
+//! - [`protocol::v2`] contains the earlier algorithm-agile protocol and compatibility APIs.
+//! - [`protocol::v1`] contains the historical fixed-profile APIs.
 //! - [`core::hash`] exposes typed hash values, registries, and streaming hash
 //!   primitives.
 //! - [`utils`] contains artifact inspection, migration, and MJKSMAP helpers.
@@ -62,6 +74,8 @@ pub mod cli_core;
 pub mod core;
 /// Explicitly opt-in experimental APIs, kept outside the stable core namespace.
 pub mod experimental;
+/// V3-default facade and explicit V1/V2 compatibility namespaces.
+pub mod facade;
 
 /// Explicit V1/V2 signature protocol surfaces and shared operation contracts.
 pub mod protocol;
@@ -73,7 +87,9 @@ pub mod signature_api;
 pub mod utils;
 
 // ── Version-neutral signature facade ─────────────────────────────────────────
-pub use crate::signature_api::MajikSignature;
+/// Explicit V2-first dispatcher retained for applications migrating from the previous root facade.
+pub use crate::signature_api::MajikSignature as MajikSignatureV2Facade;
+/// Legacy alias for the V2-first compatibility dispatcher.
 pub use crate::signature_api::MajikSignature as MajikSignatureFacade;
 pub use crate::signature_api::{
     CommitmentVerificationOutput, DigestVerificationOutput, ExpectedCompactSignerInput, ExpectedSignerInput,
@@ -100,6 +116,11 @@ pub use crate::protocol::v1::signature::{KeyOrPublicKeys, MajikSignatureRecordV1
 
 // ── Types / errors / constants ──────────────────────────────────────────────
 pub use crate::anchor::types::*;
+pub use crate::core::algorithm_policy::{
+    evaluate_signature_algorithm_policy, SignatureAlgorithmLifecycleStatus, SignatureAlgorithmOperation,
+    SignatureAlgorithmPolicyEvaluation, SignatureAlgorithmPolicyProvider, SignatureAlgorithmPolicyRequest,
+    SignatureAlgorithmPolicyResolution,
+};
 pub use crate::core::cbor::types::*;
 pub use crate::core::cbor::{
     decode_cbor, encode_cbor, envelope_from_cbor, envelope_to_cbor, signature_from_cbor, signature_to_cbor,
@@ -107,7 +128,73 @@ pub use crate::core::cbor::{
 };
 pub use crate::core::constants::*;
 pub use crate::core::errors::*;
+pub use crate::core::trust::{
+    evaluate_signer_trust, evaluate_signer_trust_with_trusted_time, resolve_signer_trust,
+    IdentityTrustStatus, TrustEvaluation, TrustEvaluationContext, TrustEvaluationStatus, TrustKeyEvaluation,
+    TrustProvider, TrustProviderRequest, TrustPurpose, TrustReasonCode, TrustTimeDecision,
+    TrustedKeyResolution, TrustedKeyStatus, TrustedSignerResolution,
+};
 pub use crate::protocol::v1::types::*;
+pub use crate::protocol::v3::anchor::{
+    build_chain_anchor_request_payload_v3, create_chain_anchor_request_v3, expected_sealer_participant_v3,
+    verify_chain_anchor_evidence_v3, ChainAnchorEvidenceV3, ChainAnchorRequestV3, ChainAnchorVerificationV3,
+    ChainEvidenceResultV3, MAJIK_CHAIN_ANCHOR_REQUEST_V3_DOMAIN,
+};
+pub use crate::protocol::v3::batch::{
+    create_mjksmap_batch_v3, verify_mjksmap_batch_v3, MjksMapBatchEntryVerificationV3, MjksMapBatchInputV3,
+    MjksMapBatchLimitsV3, MjksMapBatchVerificationV3,
+};
+
+pub use crate::protocol::v3::embed::{
+    EnvelopeInputV3, FileVerificationV3, MajikSignatureEmbedV3, SignFileDetachedV3Result, SignFileV3Options,
+    SignFileV3Result, VerifyFileV3Options,
+};
+pub use crate::protocol::v3::envelope::{
+    build_envelope_seal_payload_v3, build_envelope_snapshot_payload_v3, MajikSignatureEnvelopeV3,
+    MAJIK_ENVELOPE_SEAL_V3_DOMAIN, MAJIK_ENVELOPE_SNAPSHOT_V3_DOMAIN, V3_ENVELOPE_SEAL_CONTENT_TYPE,
+};
+pub use crate::protocol::v3::handler::{CoSignV3Options, CreateEnvelopeV3Options, MajikSignatureV3};
+pub use crate::protocol::v3::migration::{
+    preserve_legacy_artifact_for_v3, verify_legacy_artifact_evidence_v3, LegacyArtifactEncodingV3,
+    LegacyArtifactEvidenceV3, LegacyMigrationVerificationV3, LegacySourceVersionV3,
+    PreserveLegacyArtifactOptionsV3, MAJIK_LEGACY_PRESERVATION_V3_DOMAIN,
+};
+pub use crate::protocol::v3::mjksmap::{
+    build_mjksmap_root_payload_v3, normalize_mjksmap_path_v3, CreateMjksMapV3Options, MjksMapEntryV3,
+    MjksMapEntryVerificationV3, MjksMapFileV3, MjksMapResolveResultV3, MjksMapResolveStatusV3, MjksMapV3,
+    MjksMapV3JSON, MjksMapVerificationV3, MAJIK_MJKSMAP_V3_DOMAIN, MJKSMAP_V3_CONTENT_TYPE,
+    MJKSMAP_V3_ROOT_HASH_ALGORITHM,
+};
+pub use crate::protocol::v3::order::{
+    build_signing_order_payload_v3, MajikSignatureOrderV3, SigningOrderVerificationV3,
+    MAJIK_SIGNATURE_ORDER_V3_DOMAIN,
+};
+pub use crate::protocol::v3::policy::{
+    assert_signer_authorized_v3, build_envelope_policy_payload_v3, canonicalize_envelope_policy_v3,
+    evaluate_policy_requirements_v3, hash_envelope_policy_v3, PolicyEvaluationOptionsV3,
+    MAJIK_ENVELOPE_POLICY_V3_DOMAIN,
+};
+pub use crate::protocol::v3::revisions::{
+    build_revision_descriptor_payload_v3, RevisionChainV3, RevisionDescriptorV3, MAJIK_REVISION_V3_DOMAIN,
+};
+pub use crate::protocol::v3::session::{
+    build_signroom_context_payload_v3, hash_signroom_context_v3, SignRoomParticipantContextV3,
+    SignRoomSessionV3, MAJIK_SIGNROOM_SESSION_V3_DOMAIN,
+};
+pub use crate::protocol::v3::tsa::{
+    build_signature_attestation_payload_v3, build_timestamp_policy_payload_v3, build_tsa_canonical_bytes_v3,
+    MAJIK_SIGNATURE_ATTESTATION_V3_DOMAIN, MAJIK_TSA_POLICY_V3_DOMAIN, MAJIK_TSA_V3_DOMAIN,
+};
+pub use crate::protocol::v3::types::{
+    EnvelopeAlgorithmRuleV3, EnvelopePolicyOptionsV3, EnvelopePolicyV3, EnvelopeQuorumV3, EnvelopeSealV3,
+    EnvelopeSignatureResultV3, EnvelopeSignerRuleV3, EnvelopeVerificationV3, ExpectedSignerV3,
+    MajikSignatureCompactV3JSON, MajikSignatureV3JSON, MajikTSAPayloadV3, MajikTSARequestV3,
+    MajikTimestampPolicyV3, MajikTimestampV3, MultiSigEnvelopeV3JSON, PolicyEvaluationV3, PolicyIntegrityV3,
+    SealOptionsV3, SealVerificationV3, SignOptionsV3, SignTSAOptionsV3, SignatureEntryV3, SignerKeyEntryV3,
+    SignerKeySourceV3, TSADigestScopeV3, TSADigestV3, TSASignerIdentityV3, TSAVerificationOptionsV3,
+    TSAVerificationResultV3, VerificationResultV3, VerifyEnvelopeOptionsV3, VerifyOptionsV3,
+};
+pub use crate::protocol::v3::MajikSignatureRecordV3;
 
 // ── Envelope / map / embed / order ──────────────────────────────────────────
 pub use crate::core::embed::embedded_envelope_codec::{
@@ -144,15 +231,18 @@ pub use crate::core::hash::*;
 pub use crate::core::payload::build_signature_attestation_bytes;
 pub use crate::core::payload::{build_signing_payload, build_tsa_canonical_bytes, PayloadFields};
 pub use crate::core::payload::{build_signing_payload_v2, PayloadFieldsV2};
+pub use crate::core::payload_v3::{
+    build_signing_payload_v3, PayloadFieldsV3, PayloadKeyEntryV3, MAJIK_SIGNATURE_V3_DOMAIN,
+};
 pub use crate::core::session_context::{
     build_session_context_hash, build_session_context_hash_v2, MajikSessionSigningContext,
     MAJIK_SESSION_CONTEXT_V2_DOMAIN,
 };
 pub use crate::core::signature::{
-    MajikSignatureHandler, SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator,
-    DEFAULT_SIGNATURE_ALGORITHMS, SIGNATURE_PROFILE_HYBRID_LIGHT_ALGORITHMS,
-    SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS, SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS,
-    SIGNATURE_PROFILE_PQ_HYBRID_COMPACT_ALGORITHMS,
+    build_rfc10073_message_representative, MajikKeySignatureAdapter, MajikSignatureHandler,
+    SignatureAlgorithmInfo, SignatureHandlerRegistry, SignatureValidator, DEFAULT_SIGNATURE_ALGORITHMS,
+    SIGNATURE_PROFILE_HYBRID_LIGHT_ALGORITHMS, SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS,
+    SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS, SIGNATURE_PROFILE_PQ_HYBRID_COMPACT_ALGORITHMS,
 };
 pub use crate::core::validator::CoreSignatureValidator;
 pub use crate::protocol::v1::validator::MajikSignatureValidator;
@@ -181,3 +271,5 @@ pub use crate::protocol::v2::{
 
 // ── Streaming content hashing (compatibility namespace) ─────────────────────
 pub use crate::core::hash::streaming::*;
+
+pub use crate::facade::MajikSignature;

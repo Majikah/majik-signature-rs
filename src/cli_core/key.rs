@@ -51,10 +51,21 @@ pub fn load_majik_key(key_path: &str) -> CliOutcome<LoadedMajikKey> {
 }
 
 /// Load a key and ensure that it contains the signing material required by the command.
-pub fn load_signing_key(key_path: &str) -> CliOutcome<LoadedMajikKey> {
+/// Load a key and ensure it contains every selected algorithm's signing key.
+pub fn load_signing_key_for_algorithms(key_path: &str, algorithms: &[String]) -> CliOutcome<LoadedMajikKey> {
+    if algorithms.is_empty() {
+        return Err(err("At least one signature algorithm is required."));
+    }
+    let key_ids = algorithms
+        .iter()
+        .map(|algorithm| {
+            majik_key::KeyId::parse(algorithm)
+                .ok_or_else(|| err(format!("No Majik Key identifier is registered for {algorithm}")))
+        })
+        .collect::<CliOutcome<Vec<_>>>()?;
     let mut key = load_majik_key(key_path)?;
-    if !key.has_keys(&[majik_key::KeyId::Ed25519, majik_key::KeyId::MlDsa87]) {
-        return Err(err("The supplied Majik Key does not contain Ed25519 + ML-DSA-87 signing keys."));
+    if !key.has_keys(&key_ids) {
+        return Err(err("The supplied Majik Key does not contain every selected algorithm's signing key."));
     }
     if !key.is_unlocked() {
         let passphrase = prompt_for_passphrase("Majik Key passphrase: ")?;
@@ -64,6 +75,11 @@ pub fn load_signing_key(key_path: &str) -> CliOutcome<LoadedMajikKey> {
         return Err(err("Majik Key remained locked after unlock."));
     }
     Ok(key)
+}
+
+/// Load a key and ensure that it contains the default Ed25519 + ML-DSA-87 signing profile.
+pub fn load_signing_key(key_path: &str) -> CliOutcome<LoadedMajikKey> {
+    load_signing_key_for_algorithms(key_path, &["classic:ed25519".to_string(), "pq:ml-dsa-87".to_string()])
 }
 
 /// Lock a loaded key after use so Majik Key can release or zeroize unlocked secret material.

@@ -8,6 +8,8 @@ pub mod envelope_handler;
 pub mod protocol_handler;
 pub mod v1;
 pub mod v2;
+/// Version-3 protocol contracts and runtime.
+pub mod v3;
 
 pub use envelope_handler::EnvelopeHandler;
 pub use protocol_handler::{

@@ -15,8 +15,8 @@ use majik_signature::protocol::v2::handler::MajikSignatureV2;
 use majik_signature::protocol::v2::signature::MajikSignatureRecordV2;
 use majik_signature::protocol::v2::types::{ExpectedSignerV2, SignOptionsV2};
 use majik_signature::{
-    ExpectedSignerInput, MajikSignature, MajikSignatureRecordInput, VerificationOutput,
-    DEFAULT_SIGNATURE_ALGORITHMS,
+    ExpectedSignerInput, MajikSignatureRecordInput, MajikSignatureV2Facade as MajikSignature,
+    VerificationOutput, DEFAULT_SIGNATURE_ALGORITHMS,
 };
 
 struct FragmentedReader<'a> {

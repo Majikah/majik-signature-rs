@@ -3,7 +3,10 @@
 mod common;
 
 use common::new_key;
-use majik_signature::{ExpectedSignerInput, MajikSignature, MajikSignatureRecordInput, VerificationOutput};
+use majik_signature::{
+    ExpectedSignerInput, MajikSignatureRecordInput, MajikSignatureV2Facade as MajikSignature,
+    VerificationOutput,
+};
 
 #[test]
 fn crate_root_majik_signature_defaults_to_v2_and_verifies_by_declared_version() {

@@ -4,18 +4,22 @@ use std::collections::BTreeSet;
 
 use super::profiles::SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 use crate::core::constants::{
-    ED25519_PUBLIC_KEY_LEN, ED25519_SECRET_KEY_LEN, ED25519_SIGNATURE_LEN, FALCON_1024_PUBLIC_KEY_LEN,
-    FALCON_1024_SECRET_KEY_LEN, FALCON_1024_SIGNATURE_LEN, FALCON_512_PUBLIC_KEY_LEN,
-    FALCON_512_SECRET_KEY_LEN, FALCON_512_SIGNATURE_LEN, MAX_ALGORITHM_ID_CHARS,
+    COMPOSITE_ML_DSA_44_ED25519_PUBLIC_KEY_LEN, COMPOSITE_ML_DSA_44_ED25519_SIGNATURE_LEN,
+    COMPOSITE_ML_DSA_65_ECDSA_P256_PUBLIC_KEY_LEN, COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MAX_LEN,
+    COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MIN_LEN, COMPOSITE_ML_DSA_65_ED25519_PUBLIC_KEY_LEN,
+    COMPOSITE_ML_DSA_65_ED25519_SIGNATURE_LEN, ED25519_PUBLIC_KEY_LEN, ED25519_SECRET_KEY_LEN,
+    ED25519_SIGNATURE_LEN, FALCON_1024_PUBLIC_KEY_LEN, FALCON_1024_SECRET_KEY_LEN, FALCON_1024_SIGNATURE_LEN,
+    FALCON_512_PUBLIC_KEY_LEN, FALCON_512_SECRET_KEY_LEN, FALCON_512_SIGNATURE_LEN, MAX_ALGORITHM_ID_CHARS,
     MAX_SIGNATURE_ALGORITHMS_PER_RECORD, ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SECRET_KEY_LEN,
     ML_DSA_44_SIGNATURE_LEN, ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SECRET_KEY_LEN, ML_DSA_65_SIGNATURE_LEN,
-    ML_DSA_87_PUBLIC_KEY_LEN, ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN, SLH_DSA_128F_PUBLIC_KEY_LEN,
-    SLH_DSA_128F_SECRET_KEY_LEN, SLH_DSA_128F_SIGNATURE_LEN, SLH_DSA_128S_PUBLIC_KEY_LEN,
-    SLH_DSA_128S_SECRET_KEY_LEN, SLH_DSA_128S_SIGNATURE_LEN, SLH_DSA_192F_PUBLIC_KEY_LEN,
-    SLH_DSA_192F_SECRET_KEY_LEN, SLH_DSA_192F_SIGNATURE_LEN, SLH_DSA_192S_PUBLIC_KEY_LEN,
-    SLH_DSA_192S_SECRET_KEY_LEN, SLH_DSA_192S_SIGNATURE_LEN, SLH_DSA_256F_PUBLIC_KEY_LEN,
-    SLH_DSA_256F_SECRET_KEY_LEN, SLH_DSA_256F_SIGNATURE_LEN, SLH_DSA_256S_PUBLIC_KEY_LEN,
-    SLH_DSA_256S_SECRET_KEY_LEN, SLH_DSA_256S_SIGNATURE_LEN,
+    ML_DSA_87_PUBLIC_KEY_LEN, ML_DSA_87_SECRET_KEY_LEN, ML_DSA_87_SIGNATURE_LEN,
+    RFC10073_COMPOSITE_PRIVATE_KEY_LEN, SLH_DSA_128F_PUBLIC_KEY_LEN, SLH_DSA_128F_SECRET_KEY_LEN,
+    SLH_DSA_128F_SIGNATURE_LEN, SLH_DSA_128S_PUBLIC_KEY_LEN, SLH_DSA_128S_SECRET_KEY_LEN,
+    SLH_DSA_128S_SIGNATURE_LEN, SLH_DSA_192F_PUBLIC_KEY_LEN, SLH_DSA_192F_SECRET_KEY_LEN,
+    SLH_DSA_192F_SIGNATURE_LEN, SLH_DSA_192S_PUBLIC_KEY_LEN, SLH_DSA_192S_SECRET_KEY_LEN,
+    SLH_DSA_192S_SIGNATURE_LEN, SLH_DSA_256F_PUBLIC_KEY_LEN, SLH_DSA_256F_SECRET_KEY_LEN,
+    SLH_DSA_256F_SIGNATURE_LEN, SLH_DSA_256S_PUBLIC_KEY_LEN, SLH_DSA_256S_SECRET_KEY_LEN,
+    SLH_DSA_256S_SIGNATURE_LEN,
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
@@ -36,17 +40,48 @@ pub struct SignatureAlgorithmInfo {
     /// Expected secret-key length, in bytes.
     pub private_key_bytes: usize,
     /// Encoded signature length, in bytes.
+    /// Minimum encoded signature length; equals `signature_bytes` for fixed-size formats.
+    pub signature_min_bytes: usize,
+    /// Maximum encoded signature length (exact length for fixed-size formats).
     pub signature_bytes: usize,
 }
 
-const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
+const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 21] = [
     SignatureAlgorithmInfo {
         id: "classic:ed25519",
         name: "Ed25519",
         standard: "RFC 8032",
         public_key_bytes: ED25519_PUBLIC_KEY_LEN,
         private_key_bytes: ED25519_SECRET_KEY_LEN,
+        signature_min_bytes: ED25519_SIGNATURE_LEN,
         signature_bytes: ED25519_SIGNATURE_LEN,
+    },
+    SignatureAlgorithmInfo {
+        id: "pq:composite-ml-dsa-44-ed25519",
+        name: "ML-DSA-44 + Ed25519",
+        standard: "RFC 10073 / RFC 10082",
+        public_key_bytes: COMPOSITE_ML_DSA_44_ED25519_PUBLIC_KEY_LEN,
+        private_key_bytes: RFC10073_COMPOSITE_PRIVATE_KEY_LEN,
+        signature_min_bytes: COMPOSITE_ML_DSA_44_ED25519_SIGNATURE_LEN,
+        signature_bytes: COMPOSITE_ML_DSA_44_ED25519_SIGNATURE_LEN,
+    },
+    SignatureAlgorithmInfo {
+        id: "pq:composite-ml-dsa-65-ecdsa-p256",
+        name: "ML-DSA-65 + ECDSA P-256",
+        standard: "RFC 10073 / RFC 10082",
+        public_key_bytes: COMPOSITE_ML_DSA_65_ECDSA_P256_PUBLIC_KEY_LEN,
+        private_key_bytes: RFC10073_COMPOSITE_PRIVATE_KEY_LEN,
+        signature_min_bytes: COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MIN_LEN,
+        signature_bytes: COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MAX_LEN,
+    },
+    SignatureAlgorithmInfo {
+        id: "pq:composite-ml-dsa-65-ed25519",
+        name: "ML-DSA-65 + Ed25519",
+        standard: "RFC 10073 / RFC 10082",
+        public_key_bytes: COMPOSITE_ML_DSA_65_ED25519_PUBLIC_KEY_LEN,
+        private_key_bytes: RFC10073_COMPOSITE_PRIVATE_KEY_LEN,
+        signature_min_bytes: COMPOSITE_ML_DSA_65_ED25519_SIGNATURE_LEN,
+        signature_bytes: COMPOSITE_ML_DSA_65_ED25519_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
         id: "pq:falcon-1024",
@@ -54,6 +89,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "Falcon Round 3 (padded signature encoding)",
         public_key_bytes: FALCON_1024_PUBLIC_KEY_LEN,
         private_key_bytes: FALCON_1024_SECRET_KEY_LEN,
+        signature_min_bytes: FALCON_1024_SIGNATURE_LEN,
         signature_bytes: FALCON_1024_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -62,6 +98,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "Falcon Round 3 (padded signature encoding)",
         public_key_bytes: FALCON_512_PUBLIC_KEY_LEN,
         private_key_bytes: FALCON_512_SECRET_KEY_LEN,
+        signature_min_bytes: FALCON_512_SIGNATURE_LEN,
         signature_bytes: FALCON_512_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -70,6 +107,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 204",
         public_key_bytes: ML_DSA_44_PUBLIC_KEY_LEN,
         private_key_bytes: ML_DSA_44_SECRET_KEY_LEN,
+        signature_min_bytes: ML_DSA_44_SIGNATURE_LEN,
         signature_bytes: ML_DSA_44_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -78,6 +116,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 204",
         public_key_bytes: ML_DSA_65_PUBLIC_KEY_LEN,
         private_key_bytes: ML_DSA_65_SECRET_KEY_LEN,
+        signature_min_bytes: ML_DSA_65_SIGNATURE_LEN,
         signature_bytes: ML_DSA_65_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -86,6 +125,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 204",
         public_key_bytes: ML_DSA_87_PUBLIC_KEY_LEN,
         private_key_bytes: ML_DSA_87_SECRET_KEY_LEN,
+        signature_min_bytes: ML_DSA_87_SIGNATURE_LEN,
         signature_bytes: ML_DSA_87_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -94,6 +134,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHA2-128f)",
         public_key_bytes: SLH_DSA_128F_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_128F_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_128F_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_128F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -102,6 +143,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHA2-128s)",
         public_key_bytes: SLH_DSA_128S_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_128S_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_128S_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_128S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -110,6 +152,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHA2-192f)",
         public_key_bytes: SLH_DSA_192F_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_192F_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_192F_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_192F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -118,6 +161,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHA2-192s)",
         public_key_bytes: SLH_DSA_192S_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_192S_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_192S_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_192S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -126,6 +170,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHA2-256f)",
         public_key_bytes: SLH_DSA_256F_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_256F_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_256F_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_256F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -134,6 +179,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHA2-256s)",
         public_key_bytes: SLH_DSA_256S_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_256S_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_256S_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_256S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -142,6 +188,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHAKE-128f)",
         public_key_bytes: SLH_DSA_128F_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_128F_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_128F_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_128F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -150,6 +197,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHAKE-128s)",
         public_key_bytes: SLH_DSA_128S_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_128S_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_128S_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_128S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -158,6 +206,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHAKE-192f)",
         public_key_bytes: SLH_DSA_192F_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_192F_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_192F_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_192F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -166,6 +215,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHAKE-192s)",
         public_key_bytes: SLH_DSA_192S_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_192S_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_192S_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_192S_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -174,6 +224,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHAKE-256f)",
         public_key_bytes: SLH_DSA_256F_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_256F_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_256F_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_256F_SIGNATURE_LEN,
     },
     SignatureAlgorithmInfo {
@@ -182,6 +233,7 @@ const SIGNATURE_ALGORITHMS: [SignatureAlgorithmInfo; 18] = [
         standard: "FIPS 205 (SHAKE-256s)",
         public_key_bytes: SLH_DSA_256S_PUBLIC_KEY_LEN,
         private_key_bytes: SLH_DSA_256S_SECRET_KEY_LEN,
+        signature_min_bytes: SLH_DSA_256S_SIGNATURE_LEN,
         signature_bytes: SLH_DSA_256S_SIGNATURE_LEN,
     },
 ];

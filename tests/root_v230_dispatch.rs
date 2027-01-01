@@ -7,8 +7,8 @@ use common::new_key;
 use majik_signature::core::cbor::{decode_cbor, encode_cbor};
 use majik_signature::protocol::v1::signature::MajikSignature as V1Record;
 use majik_signature::{
-    CommitmentVerificationOutput, DigestVerificationOutput, ExpectedSignerInput, MajikSignature,
-    MajikSignatureRecordInput, SignatureDigestInput, VerificationOutput,
+    CommitmentVerificationOutput, DigestVerificationOutput, ExpectedSignerInput, MajikSignatureRecordInput,
+    MajikSignatureV2Facade as MajikSignature, SignatureDigestInput, VerificationOutput,
 };
 
 #[test]

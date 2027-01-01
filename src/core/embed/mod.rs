@@ -8,6 +8,8 @@ pub mod constants;
 pub mod embedded_envelope_codec;
 /// Strict V2 CBOR envelope transport parser and serializer.
 pub mod embedded_envelope_codec_v2;
+/// Strict V3 deterministic-CBOR envelope transport parser and serializer.
+pub mod embedded_envelope_codec_v3;
 /// Generic trailing-block fallback handler for formats without a native metadata container.
 pub mod fallback;
 /// Built-in format-specific embedding and extraction handlers.
@@ -31,3 +33,4 @@ pub use embedded_envelope_codec::{
 pub use embedded_envelope_codec_v2::{
     parse_embedded_envelope_payload_v2, serialize_embedded_cbor_payload_v2, EmbeddedEnvelopePayloadV2,
 };
+pub use embedded_envelope_codec_v3::{parse_embedded_envelope_v3, serialize_embedded_envelope_v3};
