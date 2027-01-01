@@ -80,7 +80,7 @@ fn v3_envelope_json_cbor_and_mjksig_round_trip_preserve_logical_version() {
 
     let restored = MajikSignatureEnvelopeV3::from_mjksig_bytes(&mjksig).unwrap();
     assert_eq!(restored.to_json(), envelope.to_json());
-    assert!(restored.verify_seal(None).valid == false);
+    assert!(!restored.verify_seal(None).valid);
     assert_eq!(restored.signatures()[0].signer_id(), issuer.fingerprint().to_string());
 }
 
