@@ -2625,4 +2625,3 @@ mod tests {
         assert!(error.to_string().contains("sorted union"));
     }
 }
-
