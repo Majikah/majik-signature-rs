@@ -27,6 +27,13 @@ fn issuer() -> MajikKey {
 
 fn entry(path: &str, bytes: &[u8]) -> MjksMapEntryV3 {
     let content_hash = MajikHash::digest(bytes, HashAlgorithmId::Sha256).to_json();
+    let policy = test_policy();
+    let policy_hash =
+        majik_signature::protocol::v3::envelope::MajikSignatureEnvelopeV3::empty(policy.clone())
+            .unwrap()
+            .create_policy_hash(HashAlgorithmId::Sha256)
+            .unwrap()
+            .to_json();
     MjksMapEntryV3 {
         path: path.into(),
         content_hash: content_hash.clone(),
@@ -35,27 +42,31 @@ fn entry(path: &str, bytes: &[u8]) -> MjksMapEntryV3 {
         envelope: MultiSigEnvelopeV3JSON {
             version: 3,
             alg: vec!["classic:ed25519".into()],
-            policy: EnvelopePolicyV3 {
-                version: 3,
-                issuer_signer_id: "ERERERERERERERERERERERERERERERERERERERERERE=".into(),
-                issuer_algorithms: vec!["classic:ed25519".into()],
-                signers: EnvelopeSignerRuleV3::Open,
-                algorithms: EnvelopeAlgorithmRuleV3::Issuer,
-                required_signers: None,
-                quorum: None,
-            },
-            signatures: vec![dummy_signature(&content_hash)],
+            policy,
+            signatures: vec![dummy_signature(&content_hash, &policy_hash)],
             seal: None,
         },
     }
 }
 
+fn test_policy() -> EnvelopePolicyV3 {
+    EnvelopePolicyV3 {
+        version: 3,
+        issuer_signer_id: "ERERERERERERERERERERERERERERERERERERERERERE=".into(),
+        issuer_algorithms: vec!["classic:ed25519".into()],
+        signers: EnvelopeSignerRuleV3::Open,
+        algorithms: EnvelopeAlgorithmRuleV3::Issuer,
+        required_signers: None,
+        quorum: None,
+    }
+}
+
 fn dummy_signature(
     content_hash: &majik_signature::core::hash::MajikHashJSON,
+    policy_hash: &majik_signature::core::hash::MajikHashJSON,
 ) -> majik_signature::MajikSignatureV3JSON {
     // The manifest only commits to the envelope wire model; signature verification
     // remains the responsibility of the envelope verifier.
-    let policy_hash = MajikHash::digest(b"test policy", HashAlgorithmId::Sha256).to_json();
     let signature = base64::engine::general_purpose::STANDARD.encode([0u8; 64]);
     serde_json::from_value(serde_json::json!({
         "version":3,"payloadVersion":3,
