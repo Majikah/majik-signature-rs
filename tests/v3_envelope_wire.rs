@@ -1,6 +1,7 @@
 use majik_key::{KeyId, MajikKey, MajikKeyCreateOptions};
 use majik_signature::bytes_to_base64;
 use majik_signature::protocol::v3::envelope::MajikSignatureEnvelopeV3;
+use majik_signature::protocol::v3::embed::{MajikSignatureEmbedV3, SignFileV3Options};
 use majik_signature::{
     EnvelopeAlgorithmRuleV3, EnvelopePolicyV3, EnvelopeQuorumV3, EnvelopeSignerRuleV3, ExpectedSignerV3,
     HashAlgorithmId, MajikHash, MajikSignatureRecordV3, SealOptionsV3, SignOptionsV3, SignerKeyEntryV3,
@@ -106,6 +107,31 @@ fn sealed_v3_envelope_survives_cbor_and_mjksig_round_trip() {
     let mjksig = parsed.to_mjksig_bytes().unwrap();
     let restored = MajikSignatureEnvelopeV3::from_mjksig_bytes(&mjksig).unwrap();
     assert!(restored.verify_seal(Some(&expected(&issuer))).valid);
+}
+
+#[test]
+fn v3_embedded_envelope_round_trips_with_the_default_hybrid_profile() {
+    let issuer = MajikKey::create(
+        MNEMONIC,
+        PASSPHRASE,
+        Some("V3 embedded wire tests"),
+        &MajikKeyCreateOptions::default(),
+    )
+    .unwrap();
+    let signed = MajikSignatureEmbedV3::sign_file(
+        b"V3 embedded envelope payload",
+        &issuer,
+        Some(&SignFileV3Options {
+            timestamp: Some("2027-01-02T00:00:00.000Z".into()),
+            mime_type: Some("text/plain".into()),
+            ..Default::default()
+        }),
+    )
+    .unwrap();
+    let (envelope, _, _) =
+        MajikSignatureEmbedV3::extract_envelope(&signed.blob, Some("text/plain"), false)
+            .unwrap_or_else(|error| panic!("V3 embedded envelope failed to parse: {error:?}"));
+    assert_eq!(envelope.unwrap().to_json(), signed.envelope);
 }
 
 #[test]
