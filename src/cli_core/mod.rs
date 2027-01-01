@@ -8,6 +8,8 @@ pub mod key;
 pub mod operations;
 /// V2-first workflows used by the default CLI protocol version.
 pub mod operations_v2;
+/// V3-first single-file and timestamp-authority CLI workflows.
+pub mod operations_v3;
 /// Human-readable and machine-readable CLI output renderers.
 pub mod output;
 /// Parsed CLI option and result data structures.

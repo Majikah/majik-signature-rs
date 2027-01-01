@@ -10,9 +10,9 @@ use majik_signature::{
     BatchFileInputV2, BatchSignModeV2, BatchSignOptionsV2, BatchSignResultV2, BatchStreamingOptionsV2,
     BatchStreamingVerifyOptionsV2, BatchVerifyInputV2, BatchVerifyOptionsV2, BatchVerifySummaryV2,
     EnvelopeAlgorithmRuleV2, EnvelopeInputV2, EnvelopePolicyOptionsV2, EnvelopeSignerRuleV2,
-    FileVerifyStatusV2, HashAlgorithmId, MajikHashJSON, MajikSignature, MajikSignatureMapV2,
-    MajikSignatureV2, MjksMapEntryV2, MjksMapV2Input, SignFileV2Options, StreamingBatchFileInputV2,
-    StreamingBatchVerifyInputV2, VerifyFileV2Options,
+    FileVerifyStatusV2, HashAlgorithmId, MajikHashJSON, MajikSignatureMapV2, MajikSignatureV2,
+    MajikSignatureV2Facade as MajikSignature, MjksMapEntryV2, MjksMapV2Input, SignFileV2Options,
+    StreamingBatchFileInputV2, StreamingBatchVerifyInputV2, VerifyFileV2Options,
 };
 
 #[derive(Default)]

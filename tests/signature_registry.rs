@@ -12,7 +12,7 @@ fn registry_exposes_only_supported_signature_algorithms_and_default_profile() {
     assert_eq!(DEFAULT_SIGNATURE_ALGORITHMS, [ED25519, ML_DSA_87]);
 
     let entries = SignatureHandlerRegistry::list();
-    assert_eq!(entries.len(), 18);
+    assert_eq!(entries.len(), 21);
     assert!(entries.windows(2).all(|pair| pair[0].id < pair[1].id));
     assert_eq!(SignatureHandlerRegistry::get("pq:falcon-512").unwrap().signature_bytes, 666);
     assert_eq!(SignatureHandlerRegistry::get("pq:falcon-1024").unwrap().signature_bytes, 1280);
@@ -69,8 +69,8 @@ fn registry_rejects_invalid_identifiers_and_selections_over_the_limit() {
 
     let all_supported =
         SignatureHandlerRegistry::list().iter().map(|entry| entry.id.to_string()).collect::<Vec<_>>();
-    assert_eq!(all_supported.len(), 18);
-    assert_eq!(SignatureHandlerRegistry::resolve(&all_supported).unwrap().len(), 18);
+    assert_eq!(all_supported.len(), 21);
+    assert_eq!(SignatureHandlerRegistry::resolve(&all_supported).unwrap().len(), 21);
 
     let too_many = vec![ED25519.to_string(); 33];
     let error = SignatureHandlerRegistry::resolve(&too_many).unwrap_err();
@@ -81,6 +81,9 @@ fn registry_rejects_invalid_identifiers_and_selections_over_the_limit() {
 fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
     let cases = [
         (ED25519, 32, 64, 64),
+        ("pq:composite-ml-dsa-44-ed25519", 1_344, 64, 2_484),
+        ("pq:composite-ml-dsa-65-ecdsa-p256", 2_017, 64, 3_381),
+        ("pq:composite-ml-dsa-65-ed25519", 1_984, 64, 3_373),
         ("pq:ml-dsa-44", 1_312, 2_560, 2_420),
         ("pq:ml-dsa-65", 1_952, 4_032, 3_309),
         ("pq:falcon-512", 897, 1_281, 666),
@@ -105,6 +108,11 @@ fn validator_checks_registered_algorithm_sizes_and_canonical_base64() {
         assert_eq!(info.public_key_bytes, public_len, "{algorithm} public key");
         assert_eq!(info.private_key_bytes, private_len, "{algorithm} private key");
         assert_eq!(info.signature_bytes, signature_len, "{algorithm} signature");
+        if algorithm == "pq:composite-ml-dsa-65-ecdsa-p256" {
+            assert_eq!(info.signature_min_bytes, 3_317);
+        } else {
+            assert_eq!(info.signature_min_bytes, signature_len);
+        }
 
         let public = vec![0_u8; public_len];
         let private = vec![0_u8; private_len];

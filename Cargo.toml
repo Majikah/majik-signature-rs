@@ -2,7 +2,7 @@
 name = "majik-signature"
 version = "2.3.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "Apache-2.0"
 description = "Algorithm-agile post-quantum content signing and verification (Ed25519, Falcon Round 3, ML-DSA, and SLH-DSA) for the Majikah ecosystem. Pure-Rust port of @majikah/majik-signature."
 repository = "https://github.com/Majikah/majik-signature-rs"
@@ -16,8 +16,9 @@ name = "majik_signature"
 crate-type = ["lib"]
 
 [dependencies]
-majik-key = "1.4.0"
+majik-key = "1.6.0"
 ed25519-dalek = "3"
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 fips204 = "0.5.1"
 fips205 = "0.5.0"
 # Pinned Falcon Round 3 compatibility API; FN-DSA remains a separate algorithm family.
