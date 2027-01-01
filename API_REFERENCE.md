@@ -26,7 +26,7 @@ For the complete compiler-generated listing of public Rust items, see [docs.rs](
 
 ## Protocol model
 
-The crate-root **MajikSignature** facade uses **V2 for new signing operations**. V2 records associate each public key and signature with a namespaced algorithm identifier and support registered hash algorithms.
+The crate-root **MajikSignature** facade uses **V3 for new signing operations**. V3 records use deterministic-CBOR signing preimages, mandatory issuer-policy commitments, immutable predecessor links, and caller-sourced signer trust. V1 and V2 retain separate versioned APIs; the previous V2-first dispatcher is available as **MajikSignatureV2Facade**.
 
 The default signature profile is:
 
@@ -37,8 +37,8 @@ Both signatures cover the same canonical payload. Verification requires the sign
 
 Protocol selection is explicit:
 
-- Unsuffixed signing methods on **MajikSignature** create V2 records.
-- V1 records remain available through **MajikSignature::sign_v1** and **protocol::v1**.
+- Unsuffixed signing and envelope workflows on **MajikSignature** use V3 records.
+- V1 records remain available through **protocol::v1** and **MajikSignatureV2Facade**.
 - Versioned parsing and verification use the declared version and matching trusted-key type.
 - A malformed or invalid V2 record is never retried under V1 rules.
 
@@ -568,3 +568,33 @@ Useful checks when contributing documentation:
     RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps
 
 For API changes, update the relevant rustdoc comments, this reference, the crate README, and any affected protocol specification or CLI guide. Examples should be compiled where practical and should reflect the versioned API that the crate actually exports.
+
+
+## V3 envelope verification example
+
+```rust
+use majik_signature::{
+    CreateEnvelopeV3Options, MajikSignature, VerifyEnvelopeOptionsV3,
+};
+
+let envelope = MajikSignature::create_issuer_envelope(
+    content,
+    &issuer_key,
+    &CreateEnvelopeV3Options::default(),
+)?;
+let expected_signer = MajikSignature::expected_signer_from_key(&issuer_key)?;
+let result = MajikSignature::verify_envelope(
+    &envelope,
+    &VerifyEnvelopeOptionsV3 {
+        content: Some(content.to_vec()),
+        expected_signers: vec![expected_signer],
+        require_trusted_signers: Some(true),
+        require_sealed: false,
+        ..Default::default()
+    },
+)?;
+assert!(result.valid);
+```
+
+For V3 manifests, distinguish content-only `MjksMapV3::verify_files` from issuer-authenticated `verify_authenticated_files`. Supply the root signer descriptor through `VerifyEnvelopeOptionsV3`; the manifest's embedded root key is not an identity trust anchor.
+

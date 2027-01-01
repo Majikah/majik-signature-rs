@@ -10,7 +10,7 @@ use falcon::round3::{
     shake::{i_shake256_flip, i_shake256_init, i_shake256_inject, InnerShake256Context},
     FnDsaKeyPair as FalconRound3KeyPair,
 };
-use fips204::traits::{SerDes as _, Signer as _, Verifier as _};
+use fips204::traits::{KeyGen as _, SerDes as _, Signer as _, Verifier as _};
 use fips204::{ml_dsa_44, ml_dsa_65, ml_dsa_87};
 use fips205::traits::{SerDes as _, Signer as _, Verifier as _};
 use fips205::{
@@ -34,6 +34,8 @@ use crate::core::constants::{
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
 use super::algorithms::SignatureHandlerRegistry;
+use super::composite::build_rfc10073_message_representative;
+use majik_key::KeyId;
 
 type R<T> = MajikSignatureResult<T>;
 
@@ -123,10 +125,12 @@ fn validate_signature_context(algorithm: &str, context: &[u8]) -> R<()> {
             Some("context"),
         ));
     }
-    let supports_context = algorithm.starts_with("pq:ml-dsa-") || algorithm.starts_with("pq:slh-dsa-");
+    let supports_context = algorithm.starts_with("pq:ml-dsa-")
+        || algorithm.starts_with("pq:slh-dsa-")
+        || algorithm.starts_with("pq:composite-");
     if !context.is_empty() && !supports_context {
         return Err(MajikSignatureError::validation(
-            "Signature contexts are supported only by ML-DSA and SLH-DSA",
+            "Signature contexts are supported only by ML-DSA, SLH-DSA, and RFC 10073 composite algorithms",
             Some("context"),
         ));
     }
@@ -212,6 +216,217 @@ fn sign_falcon_round3_padded(
     Ok(signature)
 }
 
+const COMPOSITE_ML_DSA_44_ED25519_CONTEXT: &[u8] = b"COMPSIG-MLDSA44-Ed25519-SHA512";
+const COMPOSITE_ML_DSA_65_ED25519_CONTEXT: &[u8] = b"COMPSIG-MLDSA65-Ed25519-SHA512";
+const COMPOSITE_ML_DSA_65_ECDSA_P256_CONTEXT: &[u8] = b"COMPSIG-MLDSA65-ECDSA-P256-SHA512";
+
+fn sign_composite_ml_dsa_44_ed25519(message: &[u8], private_key: &[u8], app_context: &[u8]) -> R<Vec<u8>> {
+    if private_key.len() != 64 {
+        return Err(MajikSignatureError::key(
+            "ML-DSA-44 + Ed25519 private material must contain exactly 64 bytes",
+        ));
+    }
+    let representative =
+        build_rfc10073_message_representative(KeyId::CompositeMlDsa44Ed25519, message, app_context)?;
+    let ml_seed = Zeroizing::new(
+        <[u8; 32]>::try_from(&private_key[..32])
+            .map_err(|_| MajikSignatureError::key("Invalid ML-DSA-44 composite seed"))?,
+    );
+    let ed_seed = Zeroizing::new(
+        <[u8; 32]>::try_from(&private_key[32..])
+            .map_err(|_| MajikSignatureError::key("Invalid Ed25519 composite seed"))?,
+    );
+    let (_, ml_private) = ml_dsa_44::KG::keygen_from_seed(&ml_seed);
+    let ml_signature = ml_private
+        .try_sign(&representative, COMPOSITE_ML_DSA_44_ED25519_CONTEXT)
+        .map_err(|error| MajikSignatureError::new(format!("ML-DSA-44 composite signing failed: {error}")))?;
+    let ed_signature = SigningKey::from_bytes(&ed_seed).sign(&representative);
+    let mut signature = Vec::with_capacity(2_484);
+    signature.extend_from_slice(&ml_signature);
+    signature.extend_from_slice(&ed_signature.to_bytes());
+    Ok(signature)
+}
+
+fn sign_composite_ml_dsa_65_ed25519(message: &[u8], private_key: &[u8], app_context: &[u8]) -> R<Vec<u8>> {
+    if private_key.len() != 64 {
+        return Err(MajikSignatureError::key(
+            "ML-DSA-65 + Ed25519 private material must contain exactly 64 bytes",
+        ));
+    }
+    let representative =
+        build_rfc10073_message_representative(KeyId::CompositeMlDsa65Ed25519, message, app_context)?;
+    let ml_seed = Zeroizing::new(
+        <[u8; 32]>::try_from(&private_key[..32])
+            .map_err(|_| MajikSignatureError::key("Invalid ML-DSA-65 composite seed"))?,
+    );
+    let ed_seed = Zeroizing::new(
+        <[u8; 32]>::try_from(&private_key[32..])
+            .map_err(|_| MajikSignatureError::key("Invalid Ed25519 composite seed"))?,
+    );
+    let (_, ml_private) = ml_dsa_65::KG::keygen_from_seed(&ml_seed);
+    let ml_signature = ml_private
+        .try_sign(&representative, COMPOSITE_ML_DSA_65_ED25519_CONTEXT)
+        .map_err(|error| MajikSignatureError::new(format!("ML-DSA-65 composite signing failed: {error}")))?;
+    let ed_signature = SigningKey::from_bytes(&ed_seed).sign(&representative);
+    let mut signature = Vec::with_capacity(3_373);
+    signature.extend_from_slice(&ml_signature);
+    signature.extend_from_slice(&ed_signature.to_bytes());
+    Ok(signature)
+}
+
+fn sign_composite_ml_dsa_65_ecdsa_p256(message: &[u8], private_key: &[u8], app_context: &[u8]) -> R<Vec<u8>> {
+    if private_key.len() != 64 {
+        return Err(MajikSignatureError::key(
+            "ML-DSA-65 + ECDSA P-256 private material must contain exactly 64 bytes",
+        ));
+    }
+    let representative =
+        build_rfc10073_message_representative(KeyId::CompositeMlDsa65EcdsaP256, message, app_context)?;
+    let ml_seed = Zeroizing::new(
+        <[u8; 32]>::try_from(&private_key[..32])
+            .map_err(|_| MajikSignatureError::key("Invalid ML-DSA-65 composite seed"))?,
+    );
+    let scalar = Zeroizing::new(
+        <[u8; 32]>::try_from(&private_key[32..])
+            .map_err(|_| MajikSignatureError::key("Invalid P-256 composite scalar"))?,
+    );
+    let (_, ml_private) = ml_dsa_65::KG::keygen_from_seed(&ml_seed);
+    let ml_signature = ml_private
+        .try_sign(&representative, COMPOSITE_ML_DSA_65_ECDSA_P256_CONTEXT)
+        .map_err(|error| MajikSignatureError::new(format!("ML-DSA-65 composite signing failed: {error}")))?;
+    use p256::ecdsa::{signature::Signer as _, Signature, SigningKey};
+    let classical_private = SigningKey::from_slice(&scalar[..])
+        .map_err(|error| MajikSignatureError::key(format!("Invalid ECDSA P-256 private key: {error}")))?;
+    let classical_signature: Signature = classical_private.sign(&representative);
+    let der = classical_signature.to_der();
+    let mut signature = Vec::with_capacity(ml_signature.len() + der.as_bytes().len());
+    signature.extend_from_slice(&ml_signature);
+    signature.extend_from_slice(der.as_bytes());
+    Ok(signature)
+}
+
+fn verify_ed25519_component(message: &[u8], signature: &[u8], public_key: &[u8]) -> R<bool> {
+    let public: [u8; 32] = public_key
+        .try_into()
+        .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 composite public-key length"))?;
+    let key = VerifyingKey::from_bytes(&public)
+        .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 composite public key"))?;
+    let sig = EdSignature::from_slice(signature)
+        .map_err(|_| MajikSignatureError::verification("Invalid Ed25519 composite signature encoding"))?;
+    Ok(key.verify_strict(message, &sig).is_ok())
+}
+
+fn verify_composite_ml_dsa_44_ed25519(
+    message: &[u8],
+    sig: &[u8],
+    public: &[u8],
+    app_context: &[u8],
+) -> R<bool> {
+    use crate::core::constants::{
+        COMPOSITE_ML_DSA_44_ED25519_PUBLIC_KEY_LEN, COMPOSITE_ML_DSA_44_ED25519_SIGNATURE_LEN,
+        ML_DSA_44_PUBLIC_KEY_LEN, ML_DSA_44_SIGNATURE_LEN,
+    };
+    if public.len() != COMPOSITE_ML_DSA_44_ED25519_PUBLIC_KEY_LEN
+        || sig.len() != COMPOSITE_ML_DSA_44_ED25519_SIGNATURE_LEN
+    {
+        return Ok(false);
+    }
+    let representative =
+        build_rfc10073_message_representative(KeyId::CompositeMlDsa44Ed25519, message, app_context)?;
+    let ml_pk_bytes: [u8; ML_DSA_44_PUBLIC_KEY_LEN] = public[..ML_DSA_44_PUBLIC_KEY_LEN]
+        .try_into()
+        .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-44 composite public key length"))?;
+    let ml_pk = ml_dsa_44::PublicKey::try_from_bytes(ml_pk_bytes).map_err(|error| {
+        MajikSignatureError::verification(format!("Invalid ML-DSA-44 composite public key: {error}"))
+    })?;
+    let ml_sig: [u8; ML_DSA_44_SIGNATURE_LEN] = sig[..ML_DSA_44_SIGNATURE_LEN]
+        .try_into()
+        .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-44 composite signature length"))?;
+    let ml_valid = ml_pk.verify(&representative, &ml_sig, COMPOSITE_ML_DSA_44_ED25519_CONTEXT);
+    let ed_valid = verify_ed25519_component(
+        &representative,
+        &sig[ML_DSA_44_SIGNATURE_LEN..],
+        &public[ML_DSA_44_PUBLIC_KEY_LEN..],
+    )?;
+    Ok(ml_valid && ed_valid)
+}
+
+fn verify_composite_ml_dsa_65_ed25519(
+    message: &[u8],
+    sig: &[u8],
+    public: &[u8],
+    app_context: &[u8],
+) -> R<bool> {
+    use crate::core::constants::{
+        COMPOSITE_ML_DSA_65_ED25519_PUBLIC_KEY_LEN, COMPOSITE_ML_DSA_65_ED25519_SIGNATURE_LEN,
+        ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SIGNATURE_LEN,
+    };
+    if public.len() != COMPOSITE_ML_DSA_65_ED25519_PUBLIC_KEY_LEN
+        || sig.len() != COMPOSITE_ML_DSA_65_ED25519_SIGNATURE_LEN
+    {
+        return Ok(false);
+    }
+    let representative =
+        build_rfc10073_message_representative(KeyId::CompositeMlDsa65Ed25519, message, app_context)?;
+    let ml_pk_bytes: [u8; ML_DSA_65_PUBLIC_KEY_LEN] = public[..ML_DSA_65_PUBLIC_KEY_LEN]
+        .try_into()
+        .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-65 composite public key length"))?;
+    let ml_pk = ml_dsa_65::PublicKey::try_from_bytes(ml_pk_bytes).map_err(|error| {
+        MajikSignatureError::verification(format!("Invalid ML-DSA-65 composite public key: {error}"))
+    })?;
+    let ml_sig: [u8; ML_DSA_65_SIGNATURE_LEN] = sig[..ML_DSA_65_SIGNATURE_LEN]
+        .try_into()
+        .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-65 composite signature length"))?;
+    let ml_valid = ml_pk.verify(&representative, &ml_sig, COMPOSITE_ML_DSA_65_ED25519_CONTEXT);
+    let ed_valid = verify_ed25519_component(
+        &representative,
+        &sig[ML_DSA_65_SIGNATURE_LEN..],
+        &public[ML_DSA_65_PUBLIC_KEY_LEN..],
+    )?;
+    Ok(ml_valid && ed_valid)
+}
+
+fn verify_composite_ml_dsa_65_ecdsa_p256(
+    message: &[u8],
+    sig: &[u8],
+    public: &[u8],
+    app_context: &[u8],
+) -> R<bool> {
+    use crate::core::constants::{
+        COMPOSITE_ML_DSA_65_ECDSA_P256_PUBLIC_KEY_LEN, COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MAX_LEN,
+        COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MIN_LEN, ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SIGNATURE_LEN,
+    };
+    if public.len() != COMPOSITE_ML_DSA_65_ECDSA_P256_PUBLIC_KEY_LEN
+        || !(COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MIN_LEN
+            ..=COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MAX_LEN)
+            .contains(&sig.len())
+    {
+        return Ok(false);
+    }
+    let representative =
+        build_rfc10073_message_representative(KeyId::CompositeMlDsa65EcdsaP256, message, app_context)?;
+    let ml_pk_bytes: [u8; ML_DSA_65_PUBLIC_KEY_LEN] = public[..ML_DSA_65_PUBLIC_KEY_LEN]
+        .try_into()
+        .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-65 composite public key length"))?;
+    let ml_pk = ml_dsa_65::PublicKey::try_from_bytes(ml_pk_bytes).map_err(|error| {
+        MajikSignatureError::verification(format!("Invalid ML-DSA-65 composite public key: {error}"))
+    })?;
+    let ml_sig: [u8; ML_DSA_65_SIGNATURE_LEN] = sig[..ML_DSA_65_SIGNATURE_LEN]
+        .try_into()
+        .map_err(|_| MajikSignatureError::verification("Invalid ML-DSA-65 composite signature length"))?;
+    let ml_valid = ml_pk.verify(&representative, &ml_sig, COMPOSITE_ML_DSA_65_ECDSA_P256_CONTEXT);
+    use p256::ecdsa::{signature::Verifier as _, Signature, VerifyingKey};
+    let classical_pk =
+        VerifyingKey::from_sec1_bytes(&public[ML_DSA_65_PUBLIC_KEY_LEN..]).map_err(|error| {
+            MajikSignatureError::verification(format!("Invalid ECDSA P-256 composite public key: {error}"))
+        })?;
+    let classical_sig = Signature::from_der(&sig[ML_DSA_65_SIGNATURE_LEN..]).map_err(|error| {
+        MajikSignatureError::verification(format!("Invalid ECDSA P-256 composite signature: {error}"))
+    })?;
+    let classical_valid = classical_pk.verify(&representative, &classical_sig).is_ok();
+    Ok(ml_valid && classical_valid)
+}
+
 /// Stateless adapter that dispatches to a registered signature primitive.
 pub struct MajikSignatureHandler;
 
@@ -242,6 +457,15 @@ impl MajikSignatureHandler {
 
         match algorithm {
             "pq:falcon-512" => sign_falcon_round3_padded(algorithm, message, private_key, 9),
+            "pq:composite-ml-dsa-44-ed25519" => {
+                sign_composite_ml_dsa_44_ed25519(message, private_key, context)
+            }
+            "pq:composite-ml-dsa-65-ed25519" => {
+                sign_composite_ml_dsa_65_ed25519(message, private_key, context)
+            }
+            "pq:composite-ml-dsa-65-ecdsa-p256" => {
+                sign_composite_ml_dsa_65_ecdsa_p256(message, private_key, context)
+            }
             "pq:falcon-1024" => sign_falcon_round3_padded(algorithm, message, private_key, 10),
             "classic:ed25519" => {
                 let mut seed = Zeroizing::new([0u8; 32]);
@@ -406,7 +630,9 @@ impl MajikSignatureHandler {
     ) -> R<bool> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
         validate_signature_context(algorithm, context)?;
-        if public_key.len() != info.public_key_bytes || signature.len() != info.signature_bytes {
+        if public_key.len() != info.public_key_bytes
+            || !(info.signature_min_bytes..=info.signature_bytes).contains(&signature.len())
+        {
             return Ok(false);
         }
 
@@ -419,6 +645,15 @@ impl MajikSignatureHandler {
                 let mut temporary = Zeroizing::new(vec![0u8; falcon_tmpsize_verify(expected_logn)]);
                 Ok(falcon_verify(signature, FALCON_SIG_PADDED, public_key, message, temporary.as_mut_slice())
                     == 0)
+            }
+            "pq:composite-ml-dsa-44-ed25519" => {
+                verify_composite_ml_dsa_44_ed25519(message, signature, public_key, context)
+            }
+            "pq:composite-ml-dsa-65-ed25519" => {
+                verify_composite_ml_dsa_65_ed25519(message, signature, public_key, context)
+            }
+            "pq:composite-ml-dsa-65-ecdsa-p256" => {
+                verify_composite_ml_dsa_65_ecdsa_p256(message, signature, public_key, context)
             }
             "classic:ed25519" => {
                 let public: [u8; ED25519_PUBLIC_KEY_LEN] = public_key

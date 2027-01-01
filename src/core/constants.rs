@@ -114,6 +114,23 @@ pub const ML_DSA_65_SECRET_KEY_LEN: usize = 4032;
 /// Raw ML-DSA-65 signature length in bytes.
 pub const ML_DSA_65_SIGNATURE_LEN: usize = 3309;
 
+/// ML-DSA-44 + Ed25519 RFC 10073 composite public-key length.
+pub const COMPOSITE_ML_DSA_44_ED25519_PUBLIC_KEY_LEN: usize = 1_344;
+/// ML-DSA-44 + Ed25519 RFC 10073 composite signature length.
+pub const COMPOSITE_ML_DSA_44_ED25519_SIGNATURE_LEN: usize = 2_484;
+/// ML-DSA-65 + Ed25519 RFC 10073 composite public-key length.
+pub const COMPOSITE_ML_DSA_65_ED25519_PUBLIC_KEY_LEN: usize = 1_984;
+/// ML-DSA-65 + Ed25519 RFC 10073 composite signature length.
+pub const COMPOSITE_ML_DSA_65_ED25519_SIGNATURE_LEN: usize = 3_373;
+/// ML-DSA-65 + ECDSA P-256 RFC 10073 composite public-key length.
+pub const COMPOSITE_ML_DSA_65_ECDSA_P256_PUBLIC_KEY_LEN: usize = 2_017;
+/// Minimum DER-encoded ECDSA P-256 signature length plus ML-DSA-65.
+pub const COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MIN_LEN: usize = 3_317;
+/// Maximum DER-encoded ECDSA P-256 signature length plus ML-DSA-65.
+pub const COMPOSITE_ML_DSA_65_ECDSA_P256_SIGNATURE_MAX_LEN: usize = 3_381;
+/// Private material length for the supported RFC 10073 composite profiles.
+pub const RFC10073_COMPOSITE_PRIVATE_KEY_LEN: usize = 64;
+
 /// SLH-DSA-SHA2/SHAKE-128s key sizes are shared across both hash families.
 pub const SLH_DSA_128S_PUBLIC_KEY_LEN: usize = 32;
 pub const SLH_DSA_128S_SECRET_KEY_LEN: usize = 64;

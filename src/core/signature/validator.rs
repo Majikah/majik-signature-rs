@@ -118,11 +118,16 @@ impl SignatureValidator {
     /// Validate and copy a raw signature using the selected handler's exact size.
     pub fn validate_signature_bytes(algorithm: &str, value: &[u8], field: &str) -> R<Vec<u8>> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
-        if value.len() != info.signature_bytes {
-            return Err(MajikSignatureError::validation(
-                format!("{field} for {algorithm} must contain exactly {} bytes", info.signature_bytes),
-                Some(field),
-            ));
+        if !(info.signature_min_bytes..=info.signature_bytes).contains(&value.len()) {
+            let message = if info.signature_min_bytes == info.signature_bytes {
+                format!("{field} for {algorithm} must contain exactly {} bytes", info.signature_bytes)
+            } else {
+                format!(
+                    "{field} for {algorithm} must contain between {} and {} bytes",
+                    info.signature_min_bytes, info.signature_bytes
+                )
+            };
+            return Err(MajikSignatureError::validation(message, Some(field)));
         }
         Ok(value.to_vec())
     }
@@ -130,22 +135,33 @@ impl SignatureValidator {
     /// Decode canonical Base64 and validate the selected handler's exact signature size.
     pub fn validate_signature(algorithm: &str, value: &str, field: &str) -> R<Vec<u8>> {
         let info = SignatureHandlerRegistry::require(algorithm)?;
-        let expected_chars = info.signature_bytes.div_ceil(3) * 4;
-        if value.len() != expected_chars {
-            return Err(MajikSignatureError::validation(
+        let min_chars = info.signature_min_bytes.div_ceil(3) * 4;
+        let max_chars = info.signature_bytes.div_ceil(3) * 4;
+        if value.len() < min_chars || value.len() > max_chars {
+            let message = if info.signature_min_bytes == info.signature_bytes {
                 format!(
                     "{field} for {algorithm} must be canonical Base64 encoding of exactly {} bytes",
                     info.signature_bytes
-                ),
-                Some(field),
-            ));
+                )
+            } else {
+                format!(
+                    "{field} for {algorithm} must be canonical Base64 encoding of between {} and {} bytes",
+                    info.signature_min_bytes, info.signature_bytes
+                )
+            };
+            return Err(MajikSignatureError::validation(message, Some(field)));
         }
         let decoded = Self::decode_canonical_base64(value, field)?;
-        if decoded.len() != info.signature_bytes {
-            return Err(MajikSignatureError::validation(
-                format!("{field} for {algorithm} must contain exactly {} bytes", info.signature_bytes),
-                Some(field),
-            ));
+        if !(info.signature_min_bytes..=info.signature_bytes).contains(&decoded.len()) {
+            let message = if info.signature_min_bytes == info.signature_bytes {
+                format!("{field} for {algorithm} must contain exactly {} bytes", info.signature_bytes)
+            } else {
+                format!(
+                    "{field} for {algorithm} must contain between {} and {} bytes",
+                    info.signature_min_bytes, info.signature_bytes
+                )
+            };
+            return Err(MajikSignatureError::validation(message, Some(field)));
         }
         Ok(decoded)
     }

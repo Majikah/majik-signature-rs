@@ -56,7 +56,7 @@ fn default_v2_signature_is_hybrid_and_verifies_against_trusted_keys() {
         record.algorithms(),
         DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|id| id.to_string()).collect::<Vec<_>>()
     );
-    assert_eq!(SignatureHandlerRegistry::list().len(), 18);
+    assert_eq!(SignatureHandlerRegistry::list().len(), 21);
 
     let trusted =
         ExpectedSignerV2::from_majik_key(&key, &DEFAULT_SIGNATURE_ALGORITHMS.map(str::to_string)).unwrap();

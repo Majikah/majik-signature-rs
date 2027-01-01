@@ -1,12 +1,42 @@
+## V3 Rust quickstart
+
+The root facade signs with logical protocol V3. Verification should use signer descriptors resolved from an application-owned trust source rather than treating embedded keys as identity assertions.
+
+```rust
+use majik_signature::{
+    CreateEnvelopeV3Options, MajikSignature, VerifyEnvelopeOptionsV3,
+};
+
+let content = b"document to sign";
+let envelope = MajikSignature::create_issuer_envelope(
+    content,
+    &issuer_key,
+    &CreateEnvelopeV3Options::default(),
+)?;
+let trusted_signer = MajikSignature::expected_signer_from_key(&issuer_key)?;
+let verification = MajikSignature::verify_envelope(
+    &envelope,
+    &VerifyEnvelopeOptionsV3 {
+        content: Some(content.to_vec()),
+        expected_signers: vec![trusted_signer],
+        require_trusted_signers: Some(true),
+        ..Default::default()
+    },
+)?;
+assert!(verification.valid);
+```
+
+Use `MajikSignatureV2Facade` for the historical V2-first static dispatcher. The explicit versioned modules remain the compatibility boundary for V1 and V2 artifacts.
+
 # Majik Signature for Rust
 
 [![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
 
-[![Crates.io](https://img.shields.io/crates/v/majik-signature?logo=rust)](https://crates.io/crates/majik-signature) ![crates downloads](https://img.shields.io/crates/d/majik-signature?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-signature)](https://badge.socket.dev/cargo/package/majik-signature) [![Documentation](https://docs.rs/majik-signature/badge.svg)](https://docs.rs/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](./LICENSE) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-D34516)
+[![Crates.io](https://img.shields.io/crates/v/majik-signature?logo=rust)](https://crates.io/crates/majik-signature) ![crates downloads](https://img.shields.io/crates/d/majik-signature?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-signature)](https://badge.socket.dev/cargo/package/majik-signature) [![Documentation](https://docs.rs/majik-signature/badge.svg)](https://docs.rs/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](./LICENSE) ![Rust](https://img.shields.io/badge/Rust-1.89%2B-D34516)
 
 [![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![IANA MJKSMAP](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
-**Majik Signature** is an algorithm-agile Rust SDK for signing and verifying content. The crate-root `MajikSignature` facade uses **protocol V2** for new signing operations. Its default profile combines **Ed25519** with **ML-DSA-87 (FIPS 204)**; applications can select other registered signature and hash algorithms when the required key material is available.
+**Majik Signature** is an algorithm-agile Rust SDK for signing and verifying content. The crate-root `MajikSignature` facade uses **protocol V3** for new signing operations. V1 and V2 remain available through explicit compatibility modules and `MajikSignatureV2Facade`. Its default profile combines **Ed25519** with **ML-DSA-87 (FIPS 204)**; applications can select other registered signature and hash algorithms when the required key material is available.
 
 Sign byte slices or streams, embed signatures into supported file formats, or keep evidence in detached `.mjksig` containers. The SDK also provides multi-signer policies, envelope seals, file-revision chains, `.mjksmap` manifests, SignRoom session binding, and timestamp-authority (TSA) support.
 
@@ -28,7 +58,7 @@ Sign byte slices or streams, embed signatures into supported file formats, or ke
 | **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms. |
 | **Session binding** | Bind signatures to SignRoom session, challenge, and policy context. |
 | **Trusted timestamps** | Create and verify TSA tokens, with optional independent TSA-key pinning. |
-| **Portable evidence** | V2 `.mjksig` and `.mjksmap` containers use CBOR; legacy V1 data remains supported by compatibility paths. |
+| **Portable evidence** | V3 logical signature/envelope records use deterministic CBOR inside MJKSIG transport containers; historical V1/V2 data remains available through explicit compatibility paths. |
 
 The Rust API uses owned and borrowed Rust types, synchronous `std::io::Read` interfaces, and explicit protocol-version types. Public functions return `MajikSignatureResult<T>` for fallible operations.
 
