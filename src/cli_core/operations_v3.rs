@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine as _;
 use majik_key::MajikKey;
 use serde_json::{json, Map, Value};
 
@@ -12,8 +14,12 @@ use crate::cli_core::io::{
 };
 use crate::cli_core::key::{load_majik_key, load_signing_key_for_algorithms, lock_key};
 use crate::cli_core::types::*;
+use crate::core::cbor::deterministic::{decode_deterministic_cbor, DeterministicCborValue};
+use crate::core::embed::embedded_envelope_codec::EMBEDDED_CBOR_PREFIX;
+use crate::core::embed::types::FormatHandler;
 use crate::core::hash::{HashAlgorithmId, MajikHashJSON};
 use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
+use crate::protocol::v1::embed::MajikSignatureEmbed as MajikSignatureEmbedV1;
 use crate::protocol::v3::embed::{
     EnvelopeInputV3, MajikSignatureEmbedV3, SignFileV3Options, VerifyFileV3Options,
 };
@@ -36,6 +42,25 @@ fn result(command: &str, data: Value, ok: bool, message: &str) -> CliResult {
 
 fn path_string(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+fn embedded_payload_declares_v3(payload: &str) -> bool {
+    let Some(encoded) = payload.strip_prefix(EMBEDDED_CBOR_PREFIX) else {
+        return false;
+    };
+    if encoded.is_empty() || encoded.len() % 4 != 0 {
+        return false;
+    }
+    let Ok(bytes) = B64.decode(encoded) else {
+        return false;
+    };
+    if B64.encode(&bytes) != encoded {
+        return false;
+    }
+    let Ok(DeterministicCborValue::Map(fields)) = decode_deterministic_cbor(&bytes) else {
+        return false;
+    };
+    fields.iter().any(|(key, value)| key == "version" && matches!(value, DeterministicCborValue::Integer(3)))
 }
 
 fn algorithms(options: &SignCliOptions) -> Vec<String> {
@@ -451,7 +476,14 @@ pub fn run_inspect_if_v3(options: &InspectCliOptions) -> R<Option<CliResult>> {
     let envelope = if detached {
         MajikSignatureEnvelopeV3::from_mjksig_bytes(&bytes).ok()
     } else {
-        MajikSignatureEmbedV3::extract_envelope(&bytes, Some(&mime_type), false)?.0
+        let handler = MajikSignatureEmbedV1::registry().resolve(&bytes, Some(&mime_type));
+        let Some(payload) = handler.extract(&bytes)?.filter(|payload| !payload.is_empty()) else {
+            return Ok(None);
+        };
+        if !embedded_payload_declares_v3(&payload) {
+            return Ok(None);
+        }
+        Some(crate::core::embed::embedded_envelope_codec_v3::parse_embedded_envelope_v3(&payload)?)
     };
     let Some(envelope) = envelope else {
         return Ok(None);

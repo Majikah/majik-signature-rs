@@ -1,7 +1,7 @@
 use majik_key::{KeyId, MajikKey, MajikKeyCreateOptions};
 use majik_signature::bytes_to_base64;
-use majik_signature::protocol::v3::envelope::MajikSignatureEnvelopeV3;
 use majik_signature::protocol::v3::embed::{MajikSignatureEmbedV3, SignFileV3Options};
+use majik_signature::protocol::v3::envelope::MajikSignatureEnvelopeV3;
 use majik_signature::{
     EnvelopeAlgorithmRuleV3, EnvelopePolicyV3, EnvelopeQuorumV3, EnvelopeSignerRuleV3, ExpectedSignerV3,
     HashAlgorithmId, MajikHash, MajikSignatureRecordV3, SealOptionsV3, SignOptionsV3, SignerKeyEntryV3,
@@ -128,9 +128,8 @@ fn v3_embedded_envelope_round_trips_with_the_default_hybrid_profile() {
         }),
     )
     .unwrap();
-    let (envelope, _, _) =
-        MajikSignatureEmbedV3::extract_envelope(&signed.blob, Some("text/plain"), false)
-            .unwrap_or_else(|error| panic!("V3 embedded envelope failed to parse: {error:?}"));
+    let (envelope, _, _) = MajikSignatureEmbedV3::extract_envelope(&signed.blob, Some("text/plain"), false)
+        .unwrap_or_else(|error| panic!("V3 embedded envelope failed to parse: {error:?}"));
     assert_eq!(envelope.unwrap().to_json(), signed.envelope);
 }
 
