@@ -167,7 +167,7 @@ fn embedded_sign_inspect_verify_seal() {
     assert_eq!(c, 0, "sign failed: {out} {err}");
     assert!(out.contains("\"mode\": \"embedded\""));
 
-    let (c, out, err) = mjksig(&["inspect", f, "--json"]);
+    let (c, out, err) = mjksig(&["inspect", f, "--v2", "--json"]);
     assert_eq!(c, 0, "inspect failed: {out} {err}");
     assert!(out.contains("\"signed\": true"));
 
@@ -636,7 +636,7 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     assert_eq!(verified["verdict"], "valid");
     assert!(verified["signatures"].is_array());
 
-    let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--v2", "--json"]);
     assert_eq!(code, 0, "inspect failed: {stdout} {stderr}");
     let inspected: serde_json::Value = serde_json::from_str(&stdout).expect("inspect JSON");
     assert_eq!(inspected["command"], "inspect");
@@ -654,7 +654,7 @@ fn cli_json_result_schema_is_stable_for_every_command_and_operation_errors() {
     assert!(sealed["sealedBy"].as_str().is_some());
     assert!(sealed["sealHash"]["hash"].as_str().is_some());
 
-    let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["inspect", input_path, "--v2", "--json"]);
     assert_eq!(code, 0, "inspect sealed file failed: {stdout} {stderr}");
     let sealed_inspection: serde_json::Value = serde_json::from_str(&stdout).expect("sealed inspect JSON");
     assert_eq!(sealed_inspection["sealed"], true);
@@ -791,7 +791,7 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     assert_eq!(detached_verified["verdict"], "valid");
     assert_eq!(detached_verified["valid"], true);
 
-    let (code, stdout, stderr) = mjksig(&["inspect", &sidecar, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["inspect", &sidecar, "--v2", "--json"]);
     assert_eq!(code, 0, "detached inspect failed: {stdout} {stderr}");
     let inspected: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(inspected["command"], "inspect");
@@ -808,7 +808,7 @@ fn cli_json_schema_covers_v1_and_each_single_file_signing_mode() {
     assert!(detached_seal["sealedBy"].as_str().is_some());
     assert!(detached_seal["sealHash"]["hash"].as_str().is_some());
 
-    let (code, stdout, stderr) = mjksig(&["inspect", &sidecar, "--json"]);
+    let (code, stdout, stderr) = mjksig(&["inspect", &sidecar, "--v2", "--json"]);
     assert_eq!(code, 0, "sealed detached inspect failed: {stdout} {stderr}");
     let sealed_inspection: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(sealed_inspection["sealed"], true);
