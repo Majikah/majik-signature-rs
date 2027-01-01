@@ -167,8 +167,8 @@ fn embedded_sign_inspect_verify_seal() {
     assert_eq!(c, 0, "sign failed: {out} {err}");
     assert!(out.contains("\"mode\": \"embedded\""));
 
-    let (c, out, _) = mjksig(&["inspect", f, "--json"]);
-    assert_eq!(c, 0);
+    let (c, out, err) = mjksig(&["inspect", f, "--json"]);
+    assert_eq!(c, 0, "inspect failed: {out} {err}");
     assert!(out.contains("\"signed\": true"));
 
     let (c, out, err) = mjksig(&["verify", f, "--json"]);
@@ -222,7 +222,7 @@ fn usage_errors_exit_2() {
 }
 
 #[test]
-fn cli_usage_validation_matches_typescript_2_0_2() {
+fn cli_usage_validation_matches_current_protocol_options() {
     let (code, _, stderr) = mjksig(&["verify", "missing.txt", "--strict"]);
     assert_eq!(code, 2, "--strict without --order must be a usage error: {stderr}");
     assert!(stderr.contains("--strict requires --order"));
@@ -242,7 +242,7 @@ fn cli_usage_validation_matches_typescript_2_0_2() {
         "hash:sha3-512",
     ]);
     assert_eq!(code, 2, "V1 sealing must reject a V2 hash selector: {stderr}");
-    assert!(stderr.contains("--hash-algorithm requires the v2 protocol"));
+    assert!(stderr.contains("--hash-algorithm requires V2 or V3"));
 
     let (code, _, stderr) = mjksig(&[
         "sign",
@@ -825,11 +825,11 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
     let cases: &[(&[&str], &str)] = &[
         (
             &["sign", "input.txt", "-k", "key.json", "--v1", "--algorithm", "classic:ed25519"],
-            "--algorithm and --hash-algorithm require the v2 protocol.",
+            "--algorithm, --hash-algorithm, --required-signer, and --quorum require V2 or V3.",
         ),
         (
             &["sign", "input.txt", "-k", "key.json", "--v1", "--hash-algorithm", "hash:sha256"],
-            "--algorithm and --hash-algorithm require the v2 protocol.",
+            "--algorithm, --hash-algorithm, --required-signer, and --quorum require V2 or V3.",
         ),
         (
             &["sign", "input.txt", "-k", "key.json", "--tsa-token", "token.json"],
@@ -854,7 +854,7 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
         ),
         (
             &["seal", "input.txt", "-k", "key.json", "--v1", "--hash-algorithm", "hash:sha256"],
-            "--hash-algorithm requires the v2 protocol.",
+            "--hash-algorithm requires V2 or V3.",
         ),
     ];
 
@@ -1283,7 +1283,7 @@ fn cli_custom_usage_diagnostics_match_the_stable_typescript_messages_exactly() {
         ),
         (
             &["seal", "input.mjksig", "--key", "key.json", "--v1", "--hash-algorithm", "hash:sha3-512"],
-            "--hash-algorithm requires the v2 protocol.",
+            "--hash-algorithm requires V2 or V3.",
         ),
     ];
 
