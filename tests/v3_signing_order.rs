@@ -46,7 +46,8 @@ fn signing_order_payload_binds_policy_and_exact_ordered_records() {
     assert!(payload.starts_with(b"majikah-signature-order-v3:"));
     assert_ne!(
         payload,
-        build_signing_order_payload_v3(&issuer, &policy, &[signer, issuer.clone()], &[second, first]).unwrap()
+        build_signing_order_payload_v3(&issuer, &policy, &[signer, issuer.clone()], &[second, first])
+            .unwrap()
     );
 }
 
