@@ -43,10 +43,8 @@ const KEY_SUPPORTED_BUT_SIGNATURE_UNAVAILABLE: [&str; 11] = [
 
 #[test]
 fn registered_rust_signature_inventory_matches_the_declared_support_baseline() {
-    let actual = SignatureHandlerRegistry::list()
-        .iter()
-        .map(|algorithm| algorithm.id)
-        .collect::<BTreeSet<_>>();
+    let actual =
+        SignatureHandlerRegistry::list().iter().map(|algorithm| algorithm.id).collect::<BTreeSet<_>>();
     let expected = REGISTERED.into_iter().collect::<BTreeSet<_>>();
 
     assert_eq!(actual.len(), 21, "Rust 3.0.1 registry size changed; update the compatibility matrix");
@@ -70,10 +68,7 @@ fn majik_key_classical_ids_without_rust_handlers_are_explicitly_unavailable() {
 
     for id in KEY_SUPPORTED_BUT_SIGNATURE_UNAVAILABLE {
         let key_id = KeyId::parse(id).unwrap_or_else(|| panic!("Majik Key must parse {id}"));
-        assert!(
-            available_key_ids.contains(&key_id),
-            "Majik Key 1.6.0 must expose {id}",
-        );
+        assert!(available_key_ids.contains(&key_id), "Majik Key 1.6.0 must expose {id}",);
         assert!(
             SignatureHandlerRegistry::get(id).is_none(),
             "{id} must remain unavailable until a Rust sign/verify handler is implemented",

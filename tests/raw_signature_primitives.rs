@@ -11,10 +11,7 @@ fn key_with_composite() -> MajikKey {
         MNEMONIC,
         PASSPHRASE,
         Some("Majik Signature raw primitive test"),
-        &MajikKeyCreateOptions {
-            keys: vec![KeyId::CompositeMlDsa44Ed25519],
-            ..Default::default()
-        },
+        &MajikKeyCreateOptions { keys: vec![KeyId::CompositeMlDsa44Ed25519], ..Default::default() },
     )
     .unwrap()
 }
@@ -42,20 +39,11 @@ fn raw_bytes_sign_and_verify_cover_default_and_composite_profiles() {
 
     let algorithm = "pq:composite-ml-dsa-44-ed25519";
     let context = b"raw-primitive-context";
-    let signature =
-        MajikSignature::sign_bytes_with_context(MESSAGE, &key, algorithm, context).unwrap();
+    let signature = MajikSignature::sign_bytes_with_context(MESSAGE, &key, algorithm, context).unwrap();
     let public_key = MajikSignature::public_key_from_majik_key(&key, algorithm).unwrap();
 
-    assert!(
-        MajikSignature::verify_bytes_with_context(
-            MESSAGE,
-            &signature,
-            &public_key,
-            algorithm,
-            context,
-        )
-        .unwrap(),
-    );
+    assert!(MajikSignature::verify_bytes_with_context(MESSAGE, &signature, &public_key, algorithm, context,)
+        .unwrap(),);
     assert!(
         !MajikSignature::verify_bytes_with_context(
             MESSAGE,
@@ -80,9 +68,7 @@ fn raw_byte_verification_uses_caller_public_keys_while_locked_accounts_cannot_si
     assert!(MajikSignature::sign_bytes(MESSAGE, &locked, "classic:ed25519").is_err());
 
     let public_key = MajikSignature::public_key_from_majik_key(&locked, "classic:ed25519").unwrap();
-    assert!(
-        MajikSignature::verify_bytes(MESSAGE, &signature, &public_key, "classic:ed25519").unwrap()
-    );
+    assert!(MajikSignature::verify_bytes(MESSAGE, &signature, &public_key, "classic:ed25519").unwrap());
     assert!(locked.is_locked());
 }
 

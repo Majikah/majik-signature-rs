@@ -89,7 +89,11 @@ fn verifies_typescript_v3_fixtures_and_emits_rust_v3_fixtures() {
     )
     .unwrap();
     let envelope = empty.with_signature(&record).unwrap();
-    let signer = MajikSignatureV3::expected_signer_from_key(&key, &["classic:ed25519".to_string(), "pq:ml-dsa-87".to_string()]).unwrap();
+    let signer = MajikSignatureV3::expected_signer_from_key(
+        &key,
+        &["classic:ed25519".to_string(), "pq:ml-dsa-87".to_string()],
+    )
+    .unwrap();
 
     fs::write(dir.join("rust-record.cbor"), record.to_cbor_bytes().unwrap()).unwrap();
     fs::write(dir.join("rust-envelope.cbor"), envelope.to_cbor_bytes().unwrap()).unwrap();

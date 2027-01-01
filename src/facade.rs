@@ -37,11 +37,7 @@ impl MajikSignature {
     /// This primitive API does not create a V3 record, policy commitment, or
     /// content digest. Use the versioned record APIs when protocol evidence is
     /// required. The supplied Majik Key must contain the selected signature key.
-    pub fn sign_bytes(
-        message: &[u8],
-        key: &MajikKey,
-        algorithm: &str,
-    ) -> MajikSignatureResult<Vec<u8>> {
+    pub fn sign_bytes(message: &[u8], key: &MajikKey, algorithm: &str) -> MajikSignatureResult<Vec<u8>> {
         Self::sign_bytes_with_context(message, key, algorithm, &[])
     }
 
@@ -81,10 +77,7 @@ impl MajikSignature {
     /// Return the public key for a registered signature algorithm from a Majik Key.
     ///
     /// Public-key extraction does not establish signer identity or trust.
-    pub fn public_key_from_majik_key(
-        key: &MajikKey,
-        algorithm: &str,
-    ) -> MajikSignatureResult<Vec<u8>> {
+    pub fn public_key_from_majik_key(key: &MajikKey, algorithm: &str) -> MajikSignatureResult<Vec<u8>> {
         crate::core::signature::SignatureHandlerRegistry::require(algorithm)?;
         let key_id = majik_key::KeyId::parse(algorithm).ok_or_else(|| {
             crate::core::errors::MajikSignatureError::validation(

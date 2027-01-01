@@ -1,9 +1,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
-use majik_signature::{
-    CreateEnvelopeV3Options, MajikSignature, MajikSignatureRecordV3,
-};
+use majik_signature::{CreateEnvelopeV3Options, MajikSignature, MajikSignatureRecordV3};
 
 const PASSPHRASE: &str = "MajikSignatureParserMutationTestPassphrase123!";
 const CONTENT: &[u8] = b"Bounded V3 parser mutation input.";
@@ -17,9 +15,7 @@ fn signed_record_cbor() -> Vec<u8> {
         &MajikKeyCreateOptions::default(),
     )
     .unwrap();
-    let envelope =
-        MajikSignature::create_issuer_envelope(CONTENT, &key, &CreateEnvelopeV3Options::default())
-            .unwrap();
+    let envelope = MajikSignature::create_issuer_envelope(CONTENT, &key, &CreateEnvelopeV3Options::default()).unwrap();
     envelope.signatures().first().unwrap().to_cbor_bytes().unwrap()
 }
 
