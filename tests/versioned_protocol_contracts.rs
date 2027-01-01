@@ -24,7 +24,13 @@ const PASSPHRASE: &str = "VersionedProtocolContractPassphrase123!";
 const CONTENT: &[u8] = b"All logical signature protocol versions satisfy common structural contracts.";
 
 fn key() -> MajikKey {
-    MajikKey::create(MNEMONIC, PASSPHRASE, Some("Versioned protocol contract tests"), &MajikKeyCreateOptions::default()).unwrap()
+    MajikKey::create(
+        MNEMONIC,
+        PASSPHRASE,
+        Some("Versioned protocol contract tests"),
+        &MajikKeyCreateOptions::default(),
+    )
+    .unwrap()
 }
 
 fn assert_record<T: VersionedSignatureRecordContract>(record: &T, version: ProtocolVersion, signer: &str) {
@@ -110,16 +116,26 @@ fn generic_v3_protocol_handler_signs_and_verifies_streams() {
     assert_eq!(<MajikSignatureV3 as ProtocolHandler>::VERSION, ProtocolVersion::V3);
     let mut sign_reader = Cursor::new(CONTENT);
     let mut sign_options = StreamingHashOptions::default();
-    let signature = handler.sign_stream(ProtocolSignStreamInput {
-        reader: &mut sign_reader, key: &key, options: Some(&options), streaming: &mut sign_options,
-    }).unwrap();
+    let signature = handler
+        .sign_stream(ProtocolSignStreamInput {
+            reader: &mut sign_reader,
+            key: &key,
+            options: Some(&options),
+            streaming: &mut sign_options,
+        })
+        .unwrap();
 
     let trusted = MajikSignatureV3::expected_signer_from_key(&key, &algorithms).unwrap();
     let mut verify_reader = Cursor::new(CONTENT);
     let mut verify_options = StreamingHashOptions::default();
-    let result = handler.verify_stream(ProtocolVerifyStreamInput {
-        reader: &mut verify_reader, signature: &signature, signer: &trusted,
-        now: None, streaming: &mut verify_options,
-    }).unwrap();
+    let result = handler
+        .verify_stream(ProtocolVerifyStreamInput {
+            reader: &mut verify_reader,
+            signature: &signature,
+            signer: &trusted,
+            now: None,
+            streaming: &mut verify_options,
+        })
+        .unwrap();
     assert!(result.valid, "V3 stream verification failed: {:?}", result.reason);
 }

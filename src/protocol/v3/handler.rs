@@ -631,18 +631,14 @@ impl crate::protocol::protocol_handler::ProtocolHandler for MajikSignatureV3 {
         &self,
         input: crate::protocol::protocol_handler::ProtocolExpectedSignerInput<'_>,
     ) -> R<Self::ExpectedSigner> {
-        let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter()
-            .map(|algorithm| (*algorithm).to_string()).collect::<Vec<_>>();
+        let algorithms =
+            DEFAULT_SIGNATURE_ALGORITHMS.iter().map(|algorithm| (*algorithm).to_string()).collect::<Vec<_>>();
         Self::expected_signer_from_key(input.key, &algorithms)
     }
 
     fn verify(
         &self,
-        input: crate::protocol::protocol_handler::ProtocolVerifyInput<
-            '_,
-            Self::Signature,
-            Self::Signer,
-        >,
+        input: crate::protocol::protocol_handler::ProtocolVerifyInput<'_, Self::Signature, Self::Signer>,
     ) -> R<Self::Verification> {
         input.signature.verify(input.content, input.signer, input.now)
     }
@@ -662,11 +658,6 @@ impl crate::protocol::protocol_handler::ProtocolHandler for MajikSignatureV3 {
             algorithm,
             input.streaming,
         )?;
-        MajikSignatureRecordV3::verify_digest(
-            &hashed.hash,
-            input.signature,
-            input.signer,
-            input.now,
-        )
+        MajikSignatureRecordV3::verify_digest(&hashed.hash, input.signature, input.signer, input.now)
     }
 }

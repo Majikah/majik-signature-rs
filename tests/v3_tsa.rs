@@ -301,18 +301,20 @@ fn timestamp_authority_trust_provider_resolves_trusted_identity_and_active_key()
     let (record, _signer_key, _content) = record();
     let tsa_key = tsa();
     let (token, request) = issue(&record, &tsa_key);
-    let result = token.verify_for_record(
-        &record,
-        &TSAVerificationOptionsV3 {
-            trust_provider: Some(Arc::new(TsaTrustProvider { expected: signer(&tsa_key) })),
-            expected_request: Some(request),
-            now: Some(jiff::Timestamp::from_str("2027-01-02T00:00:20.000Z").unwrap()),
-            max_age_ms: Some(60_000),
-            max_future_skew_ms: Some(0),
-            algorithm_policy_provider: Some(Arc::new(ActivePolicy)),
-            ..Default::default()
-        },
-    ).unwrap();
+    let result = token
+        .verify_for_record(
+            &record,
+            &TSAVerificationOptionsV3 {
+                trust_provider: Some(Arc::new(TsaTrustProvider { expected: signer(&tsa_key) })),
+                expected_request: Some(request),
+                now: Some(jiff::Timestamp::from_str("2027-01-02T00:00:20.000Z").unwrap()),
+                max_age_ms: Some(60_000),
+                max_future_skew_ms: Some(0),
+                algorithm_policy_provider: Some(Arc::new(ActivePolicy)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
 
     assert!(result.cryptographically_valid);
     assert!(result.trusted);

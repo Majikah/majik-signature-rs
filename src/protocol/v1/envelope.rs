@@ -1128,7 +1128,6 @@ impl crate::core::implementations::VersionedEnvelopeContract for MajikSignatureE
         self.signatures().len()
     }
     fn algorithms(&self) -> Vec<String> {
-        self.allowed_signing_algorithms().iter()
-            .map(|algorithm| (*algorithm).to_string()).collect()
+        self.allowed_signing_algorithms().iter().map(|algorithm| (*algorithm).to_string()).collect()
     }
 }

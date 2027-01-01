@@ -85,13 +85,15 @@ impl ProtocolImplementationRegistry {
     /// Build a registry backed by the executable V1, V2, and V3 protocol handlers.
     pub fn with_builtin_descriptors() -> Self {
         let mut registry = Self::new();
-        registry.register(std::sync::Arc::new(crate::protocol::v1::handler::MajikSignatureV1))
+        registry
+            .register(std::sync::Arc::new(crate::protocol::v1::handler::MajikSignatureV1))
             .expect("the V1 implementation is registered exactly once");
-        registry.register(std::sync::Arc::new(crate::protocol::v2::handler::MajikSignatureV2))
+        registry
+            .register(std::sync::Arc::new(crate::protocol::v2::handler::MajikSignatureV2))
             .expect("the V2 implementation is registered exactly once");
-        registry.register(std::sync::Arc::new(crate::protocol::v3::handler::MajikSignatureV3))
+        registry
+            .register(std::sync::Arc::new(crate::protocol::v3::handler::MajikSignatureV3))
             .expect("the V3 implementation is registered exactly once");
         registry
     }
 }
-

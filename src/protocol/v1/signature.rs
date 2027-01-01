@@ -2036,7 +2036,9 @@ impl crate::core::implementations::VersionedSignatureRecordContract for MajikSig
         MajikSignature::signer_id(self)
     }
     fn algorithms(&self) -> Vec<String> {
-        crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter()
-            .map(|algorithm| (*algorithm).to_string()).collect()
+        crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS
+            .iter()
+            .map(|algorithm| (*algorithm).to_string())
+            .collect()
     }
 }

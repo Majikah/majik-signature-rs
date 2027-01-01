@@ -5,8 +5,8 @@ use std::io::Read;
 use majik_key::MajikKey;
 
 use crate::core::errors::MajikSignatureResult;
-use crate::core::hash::{HashAlgorithmId, MajikHash};
 use crate::core::hash::streaming::{hash_reader_with_algorithm, StreamingHashOptions};
+use crate::core::hash::{HashAlgorithmId, MajikHash};
 use crate::protocol::v3::embed::{
     EnvelopeInputV3, FileVerificationV3, SignFileDetachedV3Result, SignFileV3Options, SignFileV3Result,
     VerifyFileV3Options,
