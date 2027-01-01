@@ -4,12 +4,38 @@
 
 
 **Registered Media Type:** `application/vnd.majikah.mjksmap`
-**Status:** Container version 2 (CBOR); legacy JSON-v1 containers and prior schema-v1 CBOR manifests remain readable
-**Manifest schema version:** `2` current; `1` legacy compatibility
+**Status:** Container version 2 (CBOR); logical V3 SDK manifests are available alongside historical V1/V2 manifest compatibility
+**Manifest schemas:** V3 authenticated root envelope; V2 current legacy map model; V1 legacy compatibility
 **Format:** Self-identifying binary container carrying a CBOR-native manifest
 **Purpose:** Batch/folder/archive mapping of file paths to detached `MajikSignatureEnvelope` objects
 
 ---
+
+## Current logical protocol V3
+
+V3 MJKSMAP is a distinct authenticated manifest model available in the Rust and TypeScript SDKs. It is not the historical V1/V2 map schema described in the remaining sections of this document.
+
+A V3 manifest contains a canonical creation timestamp, a sorted unique entry list, a SHA3-512 root digest, and an issuer-authenticated V3 root envelope. Each entry carries a normalized relative path, an algorithm-tagged digest of the exact file bytes, optional size/MIME metadata, and its own nested V3 file-signature envelope.
+
+### V3 root commitment
+
+The V3 root preimage is domain-separated by `majikah-mjksmap-manifest-v3:` and encodes version, timestamp, entry count, and canonical entries as deterministic CBOR. The root hash uses SHA3-512. The issuer signs this root payload with a V3 envelope and policy. A root digest detects changed manifest data; only verification of the root envelope against caller-trusted issuer keys authenticates the issuer's commitment.
+
+### V3 path and resource validation
+
+V3 rejects empty, oversized, control-containing, absolute/traversal, or non-canonical path segments and rejects duplicate paths after normalization. It applies configured entry, payload, path, and nested-envelope bounds. A valid manifest is not a filesystem sandbox; applications must enforce their own extraction, symlink, and storage containment policy.
+
+### V3 verification outcomes
+
+The SDK distinguishes:
+1. deterministic-CBOR/schema and root-digest validation;
+2. exact supplied-file path coverage, size, and content-digest verification;
+3. root-envelope verification using caller-trusted issuer identity/policy; and
+4. nested per-file envelope verification using caller-trusted signers.
+
+Content-only `verify_files` does not authenticate the issuer. Use `verify_authenticated_files` or `verify_entry` with caller-trusted root/signer descriptors when issuer authenticity is required.
+
+The Rust SDK exposes `MjksMapV3::create`, `from_json`, `from_cbor_bytes`, `to_cbor_bytes`, `verify_files`, `verify_authenticated_files`, `verify_entry`, and `resolve_entry`, together with bounded batch helpers in `protocol::v3::batch`. The Rust CLI currently keeps folder/MJKSMAP commands on V2; this is a CLI-surface difference, not a missing V3 SDK workflow.
 
 ## 1. Scope
 

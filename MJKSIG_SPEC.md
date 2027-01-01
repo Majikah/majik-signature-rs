@@ -19,6 +19,49 @@ MJKSIG carries per-signer signature records inside an envelope. **Legacy V1 reco
 
 ---
 
+## Current logical protocol V3
+
+The crate's current root facade creates logical V3 records and envelopes. The V1/V2 sections later in this document remain normative for their respective historical formats.
+
+MJKSIG has independent version layers:
+
+| Layer | Meaning |
+| --- | --- |
+| Container encoding byte | `0x01` selects legacy JSON transport; `0x02` selects CBOR transport. |
+| Logical record/envelope version | Identifies V1, V2, or V3 schema and verification rules. |
+| Canonical signing-payload version | Identifies the exact cryptographic preimage and domain separator. |
+
+A V3 logical record or envelope carried inside an MJKSIG CBOR container still uses container encoding byte `0x02`. A transport byte is not a logical protocol version. A decoder must inspect and validate the logical schema inside the decoded container and must never retry a failed V3 parse or verification as V1/V2.
+
+### V3 signature record
+
+A V3 record contains:
+- `version` and `payloadVersion`, both fixed to 3;
+- signer fingerprint, exact algorithm/public-key entries, and algorithm-specific signatures;
+- an algorithm-tagged content digest, canonical timestamp, and mandatory issuer-policy hash;
+- optional validity, revision-chain, SignRoom context, and immediate-predecessor commitments; and
+- an optional request-bound TSA token.
+
+The signed preimage is the V3 deterministic-CBOR representation with V3 domain separation. Every declared algorithm entry is mandatory: an implementation must not drop, substitute, or accept a subset of signatures. The complete key set and signatures are canonicalized consistently before signing and verification.
+
+### V3 issuer policy and multi-signature envelope
+
+A V3 envelope contains its logical version, canonical aggregate algorithm inventory, issuer-authenticated policy, ordered V3 records, and optional authenticated snapshot seal. The issuer policy commits to issuer identity and algorithms, signer admission, algorithm admission, required signer identities, and distinct-signer quorum.
+
+Each participant record carries the policy commitment. Every appended signature commits to the immediately preceding immutable record using the V3 predecessor hash. Applications that support concurrent signing requests must atomically compare-and-append against the state used to produce that predecessor hash.
+
+### V3 trust, seals, and time
+
+V3 separates cryptographic validity, original-content verification, caller-trusted identity, policy satisfaction, trusted quorum, authenticated order, seal integrity, sealer trust, and trusted time. Embedded keys are not identity trust. Any embedded-key compatibility mode must not mark an identity as trusted or satisfy trusted-required-signer/quorum constraints.
+
+V3 seals sign a canonical immutable envelope snapshot. Seal presence, cryptographic integrity, and caller-trusted sealer identity are separate results. Historical V2 hash-only seals are not equivalent to authenticated V3 signature seals.
+
+A trusted historical-time decision requires a request-matched TSA token attesting the signature record, with independently trusted TSA identity and freshness checks. Ordinary signer timestamps and content-only TSA tokens do not prove signature creation time.
+
+### V3 algorithm availability
+
+Rust 3.0.1 implements 18 standalone signature handlers and three RFC 10073 composite handlers. This is narrower than the TypeScript 3.0.1 standalone classical inventory. See [docs/COMPATIBILITY.md](./docs/COMPATIBILITY.md) for the exact supported and unavailable identifiers. Majik Key keypair support alone does not imply a corresponding signature handler exists in this crate.
+
 ## 2. Cryptographic Model
 
 Legacy V1 records use a fixed hybrid pair. Current V2 records use the selected algorithm set described in §2.3.

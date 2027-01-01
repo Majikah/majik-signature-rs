@@ -23,7 +23,7 @@ use crate::core::constants::{
 };
 use crate::core::errors::{MajikSignatureError, MajikSignatureResult};
 
-/// Default V2 signing profile remains the established Ed25519 + ML-DSA-87 hybrid.
+/// Default V3 signing profile: Ed25519 + ML-DSA-87 hybrid.
 pub const DEFAULT_SIGNATURE_ALGORITHMS: [&str; 2] = SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 
 /// Key, signature, and standards metadata for one registered signature algorithm.

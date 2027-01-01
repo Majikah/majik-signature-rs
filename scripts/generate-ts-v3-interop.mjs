@@ -18,7 +18,7 @@ const mnemonic = "abandon abandon abandon abandon abandon abandon abandon abando
 const passphrase = "MajikSignatureTypeScriptInteropPassphrase123!";
 const label = "Majik Signature 3.0.1 cross-language fixture";
 const content = Buffer.from("Majik Signature TypeScript 3.0.1 V3 cross-language fixture.");
-const algorithms = [KeyId.ED25519];
+const algorithms = [KeyId.ED25519, KeyId.ML_DSA_87];
 await mkdir(out, { recursive: true });
 const key = await MajikKey.create(mnemonic, passphrase, label);
 const empty = MajikSignatureEnvelopeV3.empty(
