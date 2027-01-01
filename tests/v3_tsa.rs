@@ -12,10 +12,10 @@ use majik_signature::protocol::v3::tsa::{
     build_signature_attestation_payload_v3, build_timestamp_policy_payload_v3, build_tsa_canonical_bytes_v3,
 };
 use majik_signature::{
-    ExpectedSignerV3, HashAlgorithmId, IdentityTrustStatus, MajikHash, MajikSignatureRecordV3, MajikTimestampV3,
-    SignOptionsV3,
-    SignTSAOptionsV3, SignerKeyEntryV3, TSADigestScopeV3, TSAVerificationOptionsV3, TrustProvider,
-    TrustProviderRequest, TrustPurpose, TrustedKeyResolution, TrustedKeyStatus, TrustedSignerResolution,
+    ExpectedSignerV3, HashAlgorithmId, IdentityTrustStatus, MajikHash, MajikSignatureRecordV3,
+    MajikTimestampV3, SignOptionsV3, SignTSAOptionsV3, SignerKeyEntryV3, TSADigestScopeV3,
+    TSAVerificationOptionsV3, TrustProvider, TrustProviderRequest, TrustPurpose, TrustedKeyResolution,
+    TrustedKeyStatus, TrustedSignerResolution,
 };
 
 const SIGNER_MNEMONIC: &str =

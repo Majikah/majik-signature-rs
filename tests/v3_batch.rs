@@ -43,17 +43,14 @@ fn signed_envelope(content: &[u8], issuer: &MajikKey) -> MultiSigEnvelopeV3JSON 
 }
 
 fn inputs(issuer: &MajikKey) -> Vec<MjksMapBatchInputV3> {
-    [
-        ("a.bin", b"alpha".as_slice()),
-        ("b.bin", b"beta".as_slice()),
-    ]
-    .into_iter()
-    .map(|(path, content)| MjksMapBatchInputV3 {
-        path: path.into(),
-        content: content.to_vec(),
-        envelope: signed_envelope(content, issuer),
-    })
-    .collect()
+    [("a.bin", b"alpha".as_slice()), ("b.bin", b"beta".as_slice())]
+        .into_iter()
+        .map(|(path, content)| MjksMapBatchInputV3 {
+            path: path.into(),
+            content: content.to_vec(),
+            envelope: signed_envelope(content, issuer),
+        })
+        .collect()
 }
 
 #[test]
