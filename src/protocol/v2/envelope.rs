@@ -2591,6 +2591,18 @@ impl MajikSignatureEnvelopeV2 {
     }
 }
 
+impl crate::core::implementations::VersionedEnvelopeContract for MajikSignatureEnvelopeV2 {
+    fn protocol_version(&self) -> crate::core::implementations::ProtocolVersion {
+        crate::core::implementations::ProtocolVersion::V2
+    }
+    fn signature_count(&self) -> usize {
+        self.signatures().len()
+    }
+    fn algorithms(&self) -> Vec<String> {
+        MajikSignatureEnvelopeV2::algorithms(self).to_vec()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

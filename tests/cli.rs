@@ -7,7 +7,7 @@ use std::process::Command;
 
 use majik_signature::{MajikSignatureMap, MajikSignatureMapV2};
 
-fn mjksig(args: &[&str]) -> (i32, String, String) {
+fn mjksig_raw(args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_mjksig"))
         .args(args)
         .env("MAJIK_KEY_PASSPHRASE", common::PASSPHRASE)
@@ -18,6 +18,18 @@ fn mjksig(args: &[&str]) -> (i32, String, String) {
         String::from_utf8_lossy(&out.stdout).into_owned(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     )
+}
+
+fn mjksig(args: &[&str]) -> (i32, String, String) {
+    let has_protocol = args.iter().any(|value| matches!(*value, "--v1" | "--v2" | "--v3"));
+    if !has_protocol && args.first().is_some_and(|value| matches!(*value, "sign" | "verify" | "seal")) {
+        let mut explicit_v2 = Vec::with_capacity(args.len() + 1);
+        explicit_v2.push(args[0]);
+        explicit_v2.push("--v2");
+        explicit_v2.extend_from_slice(&args[1..]);
+        return mjksig_raw(&explicit_v2);
+    }
+    mjksig_raw(args)
 }
 
 fn write_key(dir: &Path, name: &str) -> String {
@@ -31,7 +43,7 @@ fn write_key(dir: &Path, name: &str) -> String {
 fn cli_help_and_version_advertise_the_complete_supported_command_surface() {
     let (code, stdout, stderr) = mjksig(&["--help"]);
     assert_eq!(code, 0, "help must exit successfully: {stdout} {stderr}");
-    for command in ["sign", "verify", "seal", "can-sign", "inspect"] {
+    for command in ["sign", "verify", "seal", "can-sign", "inspect", "tsa-request", "tsa-attach"] {
         assert!(stdout.contains(command), "help output omitted {command}: {stdout}");
     }
 
@@ -67,6 +79,9 @@ fn every_cli_command_rejects_unknown_options_and_conflicting_protocol_selectors(
         &["sign", "input.txt", "-k", "key.json", "--v1", "--v2"],
         &["verify", "input.txt", "--v1", "--v2"],
         &["seal", "input.txt", "-k", "key.json", "--v1", "--v2"],
+        &["sign", "input.txt", "-k", "key.json", "--v1", "--v3"],
+        &["verify", "input.txt", "--v2", "--v3"],
+        &["seal", "input.txt", "-k", "key.json", "--v1", "--v3"],
     ];
     for args in conflicting_protocols {
         let (code, stdout, stderr) = mjksig(args);
@@ -152,8 +167,8 @@ fn embedded_sign_inspect_verify_seal() {
     assert_eq!(c, 0, "sign failed: {out} {err}");
     assert!(out.contains("\"mode\": \"embedded\""));
 
-    let (c, out, _) = mjksig(&["inspect", f, "--json"]);
-    assert_eq!(c, 0);
+    let (c, out, err) = mjksig(&["inspect", f, "--json"]);
+    assert_eq!(c, 0, "inspect failed: {out} {err}");
     assert!(out.contains("\"signed\": true"));
 
     let (c, out, err) = mjksig(&["verify", f, "--json"]);
@@ -207,7 +222,7 @@ fn usage_errors_exit_2() {
 }
 
 #[test]
-fn cli_usage_validation_matches_typescript_2_0_2() {
+fn cli_usage_validation_matches_current_protocol_options() {
     let (code, _, stderr) = mjksig(&["verify", "missing.txt", "--strict"]);
     assert_eq!(code, 2, "--strict without --order must be a usage error: {stderr}");
     assert!(stderr.contains("--strict requires --order"));
@@ -227,7 +242,7 @@ fn cli_usage_validation_matches_typescript_2_0_2() {
         "hash:sha3-512",
     ]);
     assert_eq!(code, 2, "V1 sealing must reject a V2 hash selector: {stderr}");
-    assert!(stderr.contains("--hash-algorithm requires the v2 protocol"));
+    assert!(stderr.contains("--hash-algorithm requires V2 or V3"));
 
     let (code, _, stderr) = mjksig(&[
         "sign",
@@ -810,11 +825,11 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
     let cases: &[(&[&str], &str)] = &[
         (
             &["sign", "input.txt", "-k", "key.json", "--v1", "--algorithm", "classic:ed25519"],
-            "--algorithm and --hash-algorithm require the v2 protocol.",
+            "--algorithm, --hash-algorithm, --required-signer, and --quorum require V2 or V3.",
         ),
         (
             &["sign", "input.txt", "-k", "key.json", "--v1", "--hash-algorithm", "hash:sha256"],
-            "--algorithm and --hash-algorithm require the v2 protocol.",
+            "--algorithm, --hash-algorithm, --required-signer, and --quorum require V2 or V3.",
         ),
         (
             &["sign", "input.txt", "-k", "key.json", "--tsa-token", "token.json"],
@@ -839,7 +854,7 @@ fn cli_diagnostics_and_exit_codes_are_stable_for_remaining_usage_modes() {
         ),
         (
             &["seal", "input.txt", "-k", "key.json", "--v1", "--hash-algorithm", "hash:sha256"],
-            "--hash-algorithm requires the v2 protocol.",
+            "--hash-algorithm requires V2 or V3.",
         ),
     ];
 
@@ -1268,7 +1283,7 @@ fn cli_custom_usage_diagnostics_match_the_stable_typescript_messages_exactly() {
         ),
         (
             &["seal", "input.mjksig", "--key", "key.json", "--v1", "--hash-algorithm", "hash:sha3-512"],
-            "--hash-algorithm requires the v2 protocol.",
+            "--hash-algorithm requires V2 or V3.",
         ),
     ];
 
@@ -1351,4 +1366,42 @@ fn v2_cli_detached_metadata_custom_output_and_seal_roundtrip() {
     let sealed_envelope = MajikSignatureEnvelopeV2::from_mjksig(&std::fs::read(&sealed).unwrap()).unwrap();
     assert!(sealed_envelope.is_sealed());
     assert!(sealed_envelope.verify_seal().valid);
+}
+
+#[test]
+fn v3_default_cli_embedded_sign_verify_and_tsa_request_workflow() {
+    let dir = tempdir("cli_v3_default");
+    let input = dir.join("input.txt");
+    std::fs::write(&input, b"V3 is the default CLI protocol.").unwrap();
+    let key = write_key(&dir, "v3-issuer");
+    let input_path = input.to_string_lossy().into_owned();
+
+    let (code, stdout, stderr) = mjksig_raw(&["sign", &input_path, "-k", &key, "--json"]);
+    assert_eq!(code, 0, "V3 default sign failed: {stdout} {stderr}");
+    let signed: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(signed["schemaVersion"].as_u64(), Some(3));
+
+    let (code, stdout, stderr) = mjksig_raw(&["verify", &input_path, "--key", &key, "--json"]);
+    assert_eq!(code, 0, "V3 default verify failed: {stdout} {stderr}");
+    let verified: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(verified["schemaVersion"].as_u64(), Some(3));
+    assert_eq!(verified["verdict"], "valid");
+
+    let request_path = dir.join("input.txt.tsa-request.json");
+    let request_path_string = request_path.to_string_lossy().into_owned();
+    let (code, stdout, stderr) = mjksig_raw(&[
+        "tsa-request",
+        &input_path,
+        "--scope",
+        "signature",
+        "--output",
+        &request_path_string,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "V3 TSA request failed: {stdout} {stderr}");
+    let request_result: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(request_result["schemaVersion"].as_u64(), Some(3));
+    let request: serde_json::Value = serde_json::from_slice(&std::fs::read(request_path).unwrap()).unwrap();
+    assert_eq!(request["version"].as_u64(), Some(3));
+    assert_eq!(request["digest"]["scope"], "signature");
 }

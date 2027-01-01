@@ -11,6 +11,8 @@ mod cbor_impl;
 pub mod cbor_wire;
 /// Generic typed CBOR encoding and decoding helpers.
 pub mod codec;
+/// Strict deterministic-CBOR profile used by logical V3 protocol data.
+pub mod deterministic;
 /// Owned Rust structs representing the shared CBOR wire models.
 pub mod types;
 

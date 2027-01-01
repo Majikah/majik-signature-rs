@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.0.1 - 2027-01-02 (unpublished release candidate)
+- Fix V2 envelope contract item ordering and borrow/ownership issues in the versioned protocol and signing-order regression tests; document the Windows OS error 1455 paging-file validation blocker without treating it as a source failure.
+
+- Make the root facade V3-first while retaining explicit V1/V2 compatibility APIs.
+- Unify V1/V2/V3 logical protocol identity across the version detector, shared contracts, and executable implementation registry.
+- Implement version-neutral signature-record and envelope contracts for V1, V2, and V3.
+- Implement the generic V3 record handler and reader-based sign/verify operations on the root facade.
+- Exercise caller-owned TSA trust resolution, active key lifecycle, exact request matching, and timestamp freshness.
+- Pin TypeScript 3.0.1 runtime commit 35b17b8a2a92623b2baf76b219979d2adf82f27c and add bidirectional V3 JSON/CBOR/MJKSIG interoperability with tamper rejection.
+- Add Rust 1.89 MSRV validation.
+- Align the package version and public documentation with the V3-first 3.0.1 candidate.
+- Preserve V1/V2 wire formats and canonical payload behavior; do not fall back across protocol versions.
+- This candidate is unpublished and has no tag or GitHub Release.
+
+
 ## 2.3.0 - 2026-12-16
 
 - Add root-facade version-aware commitment verification for V1 and V2 records, with strict version-matched trusted signer inputs.

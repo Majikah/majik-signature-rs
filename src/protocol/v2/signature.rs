@@ -1711,3 +1711,15 @@ pub(crate) fn signature_cbor_value_to_json(value: &Value, depth: usize) -> R<Maj
         tsa,
     })
 }
+
+impl crate::core::implementations::VersionedSignatureRecordContract for MajikSignatureRecordV2 {
+    fn protocol_version(&self) -> crate::core::implementations::ProtocolVersion {
+        crate::core::implementations::ProtocolVersion::V2
+    }
+    fn signer_id(&self) -> &str {
+        MajikSignatureRecordV2::signer_id(self)
+    }
+    fn algorithms(&self) -> Vec<String> {
+        MajikSignatureRecordV2::algorithms(self)
+    }
+}
