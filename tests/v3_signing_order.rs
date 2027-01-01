@@ -46,7 +46,7 @@ fn signing_order_payload_binds_policy_and_exact_ordered_records() {
     assert!(payload.starts_with(b"majikah-signature-order-v3:"));
     assert_ne!(
         payload,
-        build_signing_order_payload_v3(&issuer, &policy, &[signer, issuer], &[second, first]).unwrap()
+        build_signing_order_payload_v3(&issuer, &policy, &[signer, issuer.clone()], &[second, first]).unwrap()
     );
 }
 
@@ -92,7 +92,7 @@ fn issuer_signed_order_attestation_verifies_exact_content_and_sequence() {
             &expected_issuer,
             VerifyEnvelopeOptionsV3 {
                 content: Some(content.to_vec()),
-                expected_signers: vec![expected_issuer],
+                expected_signers: vec![expected_issuer.clone()],
                 ..Default::default()
             },
         )
@@ -145,7 +145,7 @@ fn issuer_signed_order_attestation_rejects_reordered_or_replaced_records() {
             &expected_issuer,
             VerifyEnvelopeOptionsV3 {
                 content: Some(b"different content".to_vec()),
-                expected_signers: vec![expected_issuer],
+                expected_signers: vec![expected_issuer.clone()],
                 ..Default::default()
             },
         )

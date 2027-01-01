@@ -51,12 +51,12 @@ fn v1_v2_v3_records_and_envelopes_share_common_contracts() {
 
     let v1 = V1Record::sign(CONTENT, &key, None).unwrap();
     let v1_envelope = V1Envelope::empty().with_signature(v1.to_json()).unwrap();
-    assert_record(&v1, ProtocolVersion::V1, &key.fingerprint().to_string());
+    assert_record(&v1, ProtocolVersion::V1, key.fingerprint());
     assert_envelope(&v1_envelope, ProtocolVersion::V1);
 
     let v2 = V2Record::sign(CONTENT, &key, None).unwrap();
     let v2_envelope = V2Envelope::empty().with_signature(&v2).unwrap();
-    assert_record(&v2, ProtocolVersion::V2, &key.fingerprint().to_string());
+    assert_record(&v2, ProtocolVersion::V2, key.fingerprint());
     assert_envelope(&v2_envelope, ProtocolVersion::V2);
 
     let policy = EnvelopePolicyV3 {
@@ -82,7 +82,7 @@ fn v1_v2_v3_records_and_envelopes_share_common_contracts() {
     };
     let v3 = V3Record::sign(CONTENT, &key, &options).unwrap();
     let v3_envelope = empty.with_signature(&v3).unwrap();
-    assert_record(&v3, ProtocolVersion::V3, &key.fingerprint().to_string());
+    assert_record(&v3, ProtocolVersion::V3, key.fingerprint());
     assert_envelope(&v3_envelope, ProtocolVersion::V3);
 }
 
