@@ -15,7 +15,8 @@ fn signed_record_cbor() -> Vec<u8> {
         &MajikKeyCreateOptions::default(),
     )
     .unwrap();
-    let envelope = MajikSignature::create_issuer_envelope(CONTENT, &key, &CreateEnvelopeV3Options::default()).unwrap();
+    let envelope =
+        MajikSignature::create_issuer_envelope(CONTENT, &key, &CreateEnvelopeV3Options::default()).unwrap();
     envelope.signatures().first().unwrap().to_cbor_bytes().unwrap()
 }
 
