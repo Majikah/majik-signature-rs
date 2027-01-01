@@ -16,7 +16,6 @@ use crate::cli_core::key::{load_majik_key, load_signing_key_for_algorithms, lock
 use crate::cli_core::types::*;
 use crate::core::cbor::deterministic::{decode_deterministic_cbor, DeterministicCborValue};
 use crate::core::embed::embedded_envelope_codec::EMBEDDED_CBOR_PREFIX;
-use crate::core::embed::types::FormatHandler;
 use crate::core::hash::{HashAlgorithmId, MajikHashJSON};
 use crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS;
 use crate::protocol::v1::embed::MajikSignatureEmbed as MajikSignatureEmbedV1;

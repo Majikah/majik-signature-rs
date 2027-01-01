@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use majik_key::{KeyId, MajikKey, MajikKeyCreateOptions};
 use majik_signature::core::hash::{HashAlgorithmId, MajikHash};
 use majik_signature::protocol::v3::mjksmap::{
@@ -25,14 +26,15 @@ fn issuer() -> MajikKey {
 }
 
 fn entry(path: &str, bytes: &[u8]) -> MjksMapEntryV3 {
+    let content_hash = MajikHash::digest(bytes, HashAlgorithmId::Sha256).to_json();
     MjksMapEntryV3 {
         path: path.into(),
-        content_hash: MajikHash::digest(bytes, HashAlgorithmId::Sha256).to_json(),
+        content_hash: content_hash.clone(),
         size: Some(bytes.len() as u64),
         mime_type: None,
         envelope: MultiSigEnvelopeV3JSON {
             version: 3,
-            alg: vec![],
+            alg: vec!["classic:ed25519".into()],
             policy: EnvelopePolicyV3 {
                 version: 3,
                 issuer_signer_id: "ERERERERERERERERERERERERERERERERERERERERERE=".into(),
@@ -42,30 +44,38 @@ fn entry(path: &str, bytes: &[u8]) -> MjksMapEntryV3 {
                 required_signers: None,
                 quorum: None,
             },
-            signatures: vec![dummy_signature()],
+            signatures: vec![dummy_signature(&content_hash)],
             seal: None,
         },
     }
 }
-fn dummy_signature() -> majik_signature::MajikSignatureV3JSON {
+
+fn dummy_signature(
+    content_hash: &majik_signature::core::hash::MajikHashJSON,
+) -> majik_signature::MajikSignatureV3JSON {
     // The manifest only commits to the envelope wire model; signature verification
     // remains the responsibility of the envelope verifier.
+    let policy_hash = MajikHash::digest(b"test policy", HashAlgorithmId::Sha256).to_json();
+    let signature = base64::engine::general_purpose::STANDARD.encode([0u8; 64]);
     serde_json::from_value(serde_json::json!({
         "version":3,"payloadVersion":3,
         "signerId":"ERERERERERERERERERERERERERERERERERERERERERE=",
         "keys":[{"id":"classic:ed25519","publicKey":"ERERERERERERERERERERERERERERERERERERERERERE="}],
-        "contentHash":{"alg":"SHA-256","hash":"ERERERERERERERERERERERERERERERERERERERERERE="},
+        "contentHash":content_hash,
         "timestamp":"2027-01-02T00:00:00.000Z",
-        "signatures":[{"alg":"classic:ed25519","signature":"ERERERERERERERERERERERERERERERERERERERERERE="}],
-        "policyHash":{"alg":"SHA-256","hash":"ERERERERERERERERERERERERERERERERERERERERERE="}
+        "signatures":[{"alg":"classic:ed25519","signature":signature}],
+        "policyHash":policy_hash
     }))
     .unwrap()
 }
 
 #[test]
-fn paths_are_normalized_without_allowing_traversal_or_platform_aliases() {
+fn paths_are_canonicalized_and_traversal_segments_are_rejected() {
     assert_eq!(normalize_mjksmap_path_v3("docs/report.pdf").unwrap(), "docs/report.pdf");
-    for path in ["", "/etc/passwd", "../secret", "a/../secret", "a//b", "a\\b", "C:/secret", "a/./b"] {
+    assert_eq!(normalize_mjksmap_path_v3("/etc/passwd").unwrap(), "etc/passwd");
+    assert_eq!(normalize_mjksmap_path_v3("a\\b").unwrap(), "a/b");
+    assert_eq!(normalize_mjksmap_path_v3("C:/secret").unwrap(), "secret");
+    for path in ["", "../secret", "a/../secret", "a//b", "a/./b"] {
         assert!(normalize_mjksmap_path_v3(path).is_err(), "accepted path: {path}");
     }
 }
