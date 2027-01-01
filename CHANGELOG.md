@@ -1,6 +1,7 @@
 # Changelog
 
 ## 3.0.1 - 2027-01-02 (unpublished release candidate)
+- Fix V2 envelope contract item ordering and borrow/ownership issues in the versioned protocol and signing-order regression tests; apply rustfmt corrections; document the Windows OS error 1455 paging-file validation blocker without treating it as a source failure.
 
 - Make the root facade V3-first while retaining explicit V1/V2 compatibility APIs.
 - Unify V1/V2/V3 logical protocol identity across the version detector, shared contracts, and executable implementation registry.

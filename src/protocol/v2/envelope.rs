@@ -2591,6 +2591,18 @@ impl MajikSignatureEnvelopeV2 {
     }
 }
 
+impl crate::core::implementations::VersionedEnvelopeContract for MajikSignatureEnvelopeV2 {
+    fn protocol_version(&self) -> crate::core::implementations::ProtocolVersion {
+        crate::core::implementations::ProtocolVersion::V2
+    }
+    fn signature_count(&self) -> usize {
+        self.signatures().len()
+    }
+    fn algorithms(&self) -> Vec<String> {
+        MajikSignatureEnvelopeV2::algorithms(self).to_vec()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2611,17 +2623,5 @@ mod tests {
         json.alg.push("classic:ed25519".into());
         let error = MajikSignatureEnvelopeV2::from_json(json).unwrap_err();
         assert!(error.to_string().contains("sorted union"));
-    }
-}
-
-impl crate::core::implementations::VersionedEnvelopeContract for MajikSignatureEnvelopeV2 {
-    fn protocol_version(&self) -> crate::core::implementations::ProtocolVersion {
-        crate::core::implementations::ProtocolVersion::V2
-    }
-    fn signature_count(&self) -> usize {
-        self.signatures().len()
-    }
-    fn algorithms(&self) -> Vec<String> {
-        MajikSignatureEnvelopeV2::algorithms(self).to_vec()
     }
 }

@@ -184,3 +184,18 @@ The crate is release-ready only when all are true:
 10. Cargo formatting, Clippy with warnings denied, full tests, docs, package dry-run, Windows/macOS filesystem regressions, security tests and cross-language CI pass on the final PR head.
 11. Public documentation, compatibility matrices, Rustdoc, changelog and package metadata identify 3.0.1 accurately.
 12. The crate is not published and no release tag is created until the owner separately authorizes release execution.
+
+
+## 14. Post-foundation compile and lint corrections — 2027-01-02
+The first CI attempt reported two rustfmt-only diffs in the corrected files. Those exact formatting changes are now applied; formatting, Clippy and test validation must be rerun on the amended commit.
+
+
+The following source-level diagnostics were corrected in a focused follow-up commit:
+
+- The V2 `VersionedEnvelopeContract` implementation is placed before the module's unit-test module, satisfying Clippy's item-order lint.
+- The versioned protocol contract test now borrows the Majik Key fingerprint directly rather than allocating an owned string.
+- The signing-order tests clone the values inserted into owned vectors when those same values are also passed as borrowed verification inputs.
+
+The corrected source still requires a fresh all-target/all-feature Clippy run and a fresh locked workspace test run on the resulting commit.
+
+The Windows `E0786` observed in a local test run was accompanied by OS error 1455 (insufficient paging-file capacity while mapping the generated Rust library metadata). This is an environment resource failure, not a Rust type/source diagnostic. Resolve the machine's paging-file/parallel-build resource constraint and rerun the command before recording a passing local result.

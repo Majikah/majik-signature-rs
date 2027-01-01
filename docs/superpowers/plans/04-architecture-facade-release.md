@@ -184,3 +184,17 @@
 The root facade and Rust CLI now default to logical V3; explicit V1/V2 paths remain. Caller-trusted signers, seals, TSA, signing order, revisions, SignRoom, authenticated MJKSMAP root envelopes and bounded batch APIs are implemented in the PR branch. The V3 CLI exposes single-file embedded/detached workflows; MJKSMAP and batch operations are available through the library API rather than CLI folder commands.
 
 Cargo metadata is set to 3.0.1 and Rust 1.89. No publication, tag or GitHub Release is part of this PR. Latest-head formatting, Clippy, tests, Rustdoc, package dry-run, platform matrix, MSRV and TypeScript interop remain pending the one final CI review.
+
+
+## Post-foundation Clippy and Windows validation correction — 2027-01-02
+- [x] Apply the exact rustfmt diffs reported for the corrective files; a full `cargo fmt --all -- --check` rerun is still required.
+
+- [x] Move `VersionedEnvelopeContract for MajikSignatureEnvelopeV2` before the `#[cfg(test)]` module so Clippy no longer reports `items_after_test_module`.
+- [x] Pass `key.fingerprint()` directly in the V1/V2/V3 contract test instead of allocating with `to_string()`.
+- [x] Preserve signing-order inputs with explicit clones where the same values are also borrowed by verification arguments.
+- [ ] Re-run `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` against the corrected commit.
+- [ ] Re-run `cargo test --locked --workspace --all-features` against the corrected commit.
+
+### Windows local build resource note
+
+The reported `E0786` in `tests/majik_signature.rs` is caused by Windows error 1455 while mapping the generated `.rlib`: the system paging file is too small. It is not a Rust source diagnostic. The preceding Cargo lock waits also indicate another Cargo process held the package/build lock. Close concurrent Cargo processes, ensure Windows virtual memory has sufficient capacity, then rerun the test command (using `$env:CARGO_BUILD_JOBS=1` is a useful way to reduce peak parallel memory pressure). Keep this result marked pending until the command completes successfully; do not suppress the compiler error or change source to work around it.
