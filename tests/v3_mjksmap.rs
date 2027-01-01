@@ -1,16 +1,35 @@
+use majik_key::{KeyId, MajikKey, MajikKeyCreateOptions};
 use majik_signature::core::hash::{HashAlgorithmId, MajikHash};
 use majik_signature::protocol::v3::mjksmap::{
-    build_mjksmap_root_payload_v3, normalize_mjksmap_path_v3, MjksMapEntryV3, MjksMapFileV3, MjksMapV3,
+    build_mjksmap_root_payload_v3, normalize_mjksmap_path_v3, CreateMjksMapV3Options,
+    MjksMapEntryV3, MjksMapFileV3, MjksMapV3,
 };
 use majik_signature::{
     EnvelopeAlgorithmRuleV3, EnvelopePolicyV3, EnvelopeSignerRuleV3, MultiSigEnvelopeV3JSON,
 };
 
+const ISSUER_MNEMONIC: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const PASSPHRASE: &str = "V3MjksMapIssuerPassphrase123!";
+const STAMP: &str = "2027-01-02T00:00:00.000Z";
+const ALGORITHM: &str = "classic:ed25519";
+
+fn issuer() -> MajikKey {
+    MajikKey::create(
+        ISSUER_MNEMONIC,
+        PASSPHRASE,
+        Some("V3 MJKSMAP test issuer"),
+        &MajikKeyCreateOptions { keys: vec![KeyId::Ed25519], ..Default::default() },
+    )
+    .unwrap()
+}
+
 fn entry(path: &str, bytes: &[u8]) -> MjksMapEntryV3 {
     MjksMapEntryV3 {
         path: path.into(),
         content_hash: MajikHash::digest(bytes, HashAlgorithmId::Sha256).to_json(),
-        content_size: bytes.len() as u64,
+        size: Some(bytes.len() as u64),
+        mime_type: None,
         envelope: MultiSigEnvelopeV3JSON {
             version: 3,
             alg: vec![],
@@ -57,28 +76,38 @@ fn root_commitment_is_independent_of_input_order_but_binds_all_entry_fields() {
     let mut second = first.clone();
     second.reverse();
     assert_eq!(
-        build_mjksmap_root_payload_v3(&first).unwrap(),
-        build_mjksmap_root_payload_v3(&second).unwrap()
+        build_mjksmap_root_payload_v3(STAMP, &first).unwrap(),
+        build_mjksmap_root_payload_v3(STAMP, &second).unwrap()
     );
     let mut changed = first.clone();
-    changed[0].content_size += 1;
+    changed[0].size = changed[0].size.map(|size| size + 1);
     assert_ne!(
-        build_mjksmap_root_payload_v3(&first).unwrap(),
-        build_mjksmap_root_payload_v3(&changed).unwrap()
+        build_mjksmap_root_payload_v3(STAMP, &first).unwrap(),
+        build_mjksmap_root_payload_v3(STAMP, &changed).unwrap()
     );
 }
 
 #[test]
 fn duplicate_normalized_paths_are_rejected() {
-    let duplicate = vec![entry("docs/./report.pdf", b"A"), entry("docs/report.pdf", b"B")];
-    assert!(build_mjksmap_root_payload_v3(&duplicate).is_err());
+    let duplicate = vec![entry("docs\\report.pdf", b"A"), entry("docs/report.pdf", b"B")];
+    assert!(build_mjksmap_root_payload_v3(STAMP, &duplicate).is_err());
 }
 
 #[test]
 fn manifest_verification_requires_exact_path_coverage_and_original_content_bytes() {
     let entries = vec![entry("a.txt", b"alpha"), entry("b.txt", b"beta")];
-    let manifest =
-        MjksMapV3::create("2027-01-02T00:00:00.000Z".into(), entries, HashAlgorithmId::Sha3_512).unwrap();
+    let issuer = issuer();
+    let manifest = MjksMapV3::create(
+        entries,
+        &issuer,
+        &CreateMjksMapV3Options {
+            created_at: Some(STAMP.into()),
+            issuer_algorithms: Some(vec![ALGORITHM.into()]),
+            timestamp: Some(STAMP.into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let files = vec![
         MjksMapFileV3 { path: "a.txt", content: b"alpha" },
         MjksMapFileV3 { path: "b.txt", content: b"beta" },
