@@ -580,3 +580,93 @@ impl MajikSignatureV3 {
         MajikSignatureEmbedV3::attach_tsa_file(file, signer_id, token, options, mime_type, force_fallback)
     }
 }
+
+impl crate::protocol::protocol_handler::ProtocolHandler for MajikSignatureV3 {
+    type Signature = MajikSignatureRecordV3;
+    type SignatureJson = MajikSignatureV3JSON;
+    type SignOptions = SignOptionsV3;
+    type Signer = ExpectedSignerV3;
+    type ExpectedSigner = ExpectedSignerV3;
+    type Verification = VerificationResultV3;
+
+    const VERSION: ProtocolVersion = ProtocolVersion::V3;
+
+    fn sign(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSignInput<'_, Self::SignOptions>,
+    ) -> R<Self::Signature> {
+        let options = input.options.ok_or_else(|| {
+            MajikSignatureError::validation(
+                "V3 signing requires an explicit issuer policy commitment",
+                Some("options"),
+            )
+        })?;
+        MajikSignatureRecordV3::sign(input.content, input.key, options)
+    }
+
+    fn sign_stream(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolSignStreamInput<'_, '_, Self::SignOptions>,
+    ) -> R<Self::Signature> {
+        let options = input.options.ok_or_else(|| {
+            MajikSignatureError::validation(
+                "V3 streaming signing requires an explicit issuer policy commitment",
+                Some("options"),
+            )
+        })?;
+        let algorithm = options.hash_algorithm.unwrap_or(HashAlgorithmId::Sha256);
+        let hashed = crate::core::hash::streaming::hash_reader_with_algorithm(
+            input.reader,
+            algorithm,
+            input.streaming,
+        )?;
+        MajikSignatureRecordV3::sign_digest(hashed.hash, input.key, options)
+    }
+
+    fn parse_json(&self, input: Self::SignatureJson) -> R<Self::Signature> {
+        MajikSignatureRecordV3::from_json(input)
+    }
+
+    fn expected_signer_from_key(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolExpectedSignerInput<'_>,
+    ) -> R<Self::ExpectedSigner> {
+        let algorithms = DEFAULT_SIGNATURE_ALGORITHMS.iter()
+            .map(|algorithm| (*algorithm).to_string()).collect::<Vec<_>>();
+        Self::expected_signer_from_key(input.key, &algorithms)
+    }
+
+    fn verify(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolVerifyInput<
+            '_,
+            Self::Signature,
+            Self::Signer,
+        >,
+    ) -> R<Self::Verification> {
+        input.signature.verify(input.content, input.signer, input.now)
+    }
+
+    fn verify_stream(
+        &self,
+        input: crate::protocol::protocol_handler::ProtocolVerifyStreamInput<
+            '_,
+            '_,
+            Self::Signature,
+            Self::Signer,
+        >,
+    ) -> R<Self::Verification> {
+        let algorithm = input.signature.content_hash()?.alg();
+        let hashed = crate::core::hash::streaming::hash_reader_with_algorithm(
+            input.reader,
+            algorithm,
+            input.streaming,
+        )?;
+        MajikSignatureRecordV3::verify_digest(
+            &hashed.hash,
+            input.signature,
+            input.signer,
+            input.now,
+        )
+    }
+}

@@ -1,33 +1,3 @@
-## V3 Rust quickstart
-
-The root facade signs with logical protocol V3. Verification should use signer descriptors resolved from an application-owned trust source rather than treating embedded keys as identity assertions.
-
-```rust
-use majik_signature::{
-    CreateEnvelopeV3Options, MajikSignature, VerifyEnvelopeOptionsV3,
-};
-
-let content = b"document to sign";
-let envelope = MajikSignature::create_issuer_envelope(
-    content,
-    &issuer_key,
-    &CreateEnvelopeV3Options::default(),
-)?;
-let trusted_signer = MajikSignature::expected_signer_from_key(&issuer_key)?;
-let verification = MajikSignature::verify_envelope(
-    &envelope,
-    &VerifyEnvelopeOptionsV3 {
-        content: Some(content.to_vec()),
-        expected_signers: vec![trusted_signer],
-        require_trusted_signers: Some(true),
-        ..Default::default()
-    },
-)?;
-assert!(verification.valid);
-```
-
-Use `MajikSignatureV2Facade` for the historical V2-first static dispatcher. The explicit versioned modules remain the compatibility boundary for V1 and V2 artifacts.
-
 # Majik Signature for Rust
 
 [![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
@@ -74,7 +44,7 @@ Add the SDK and Majik Key to your application:
 cargo add majik-signature majik-key
 ```
 
-The crate requires **Rust 1.88 or newer**. Add `majik-key` directly when your application creates, unlocks, or otherwise uses `MajikKey` values.
+The crate requires **Rust 1.89 or newer**. Add `majik-key` directly when your application creates, unlocks, or otherwise uses `MajikKey` values.
 
 ### Optional CLI
 
@@ -154,11 +124,11 @@ For detached signing, pass the returned envelope to `MajikSignature::verify_file
 
 ## Protocol versions
 
-The root `MajikSignature` facade is **V2-first**. Unsuffixed signing methods create V2 records. Versioned parsing and verification dispatch from the record's declared version and require matching V1 or V2 trusted-key types; a failed V2 operation is not retried as V1.
+The root `MajikSignature` facade is **V3-first**. Unsuffixed signing and envelope methods create V3 records. Versioned parsing and verification dispatch from the record's declared version and require matching V1 or V2 trusted-key types; a failed V2 operation is not retried as V1.
 
-Use `MajikSignature::sign_v1` or the explicit `protocol::v1` API only when a workflow needs legacy V1 behavior. See [API_REFERENCE.md](./API_REFERENCE.md) for the compatibility model and examples.
+Use `MajikSignatureV2Facade` or the explicit `protocol::v1` / `protocol::v2` modules for historical workflows. See [API_REFERENCE.md](./API_REFERENCE.md) for the compatibility model and examples.
 
-## V2 revision and multi-party verification
+## V2 compatibility workflows
 
 V2 supports more than sequential signatures. The SDK can validate the signer order recorded in an envelope, inspect expected/signed/pending signers, and verify documents that change between signing participants.
 
@@ -180,7 +150,7 @@ The built-in format handlers cover PNG, JPEG, PDF, WAV, MP3, FLAC, MP4, MKV, MSI
 
 | Document | Covers |
 | --- | --- |
-| [API_REFERENCE.md](./API_REFERENCE.md) | V2 and V1 APIs, examples, streaming, files, SignRoom, TSA, serialization, and security boundaries. |
+| [API_REFERENCE.md](./API_REFERENCE.md) | V3-first APIs, V1/V2 compatibility, examples, streaming, files, SignRoom, TSA, serialization, and security boundaries. |
 | [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | TypeScript/Rust V2 feature coverage, Rust API adaptations, and verification semantics. |
 | [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
 | [SECURITY.md](./SECURITY.md) | Security model, trust requirements, input hardening, and vulnerability reporting. |

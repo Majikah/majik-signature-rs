@@ -1,3 +1,39 @@
+## 3.0.1 V3-first release contract
+
+The crate-root `MajikSignature` facade uses logical V3 for new signing, envelope, seal, file, and timestamp workflows. V3 records use deterministic-CBOR signing preimages and mandatory issuer-policy commitments. V3 verification requires caller-sourced signer trust by default. V1 and V2 remain explicit compatibility protocols under `MajikSignatureV2Facade` and `protocol::v1` / `protocol::v2`; parsing and verification never retry under another version.
+
+The TypeScript runtime parity baseline is pinned to [commit `35b17b8a2a92623b2baf76b219979d2adf82f27c`](https://github.com/Majikah/majik-signature/commit/35b17b8a2a92623b2baf76b219979d2adf82f27c). The separate unmerged PR #44 documentation/IETF review is not treated as runtime behavior.
+
+### V3 record and envelope APIs
+
+- `MajikSignature::create_issuer_envelope` creates the issuer policy commitment and first signature.
+- `MajikSignature::co_sign` appends a signature committed to the immediately preceding immutable record.
+- `MajikSignature::verify_envelope` separates cryptographic validity, content verification, signer trust, policy/quorum, authenticated order, seal, and TSA results.
+- `MajikSignature::seal_envelope` and `verify_seal` provide authenticated V3 snapshot sealing.
+- `MajikSignature::sign_stream` and `verify_stream` process content through bounded readers.
+- V3 MJKSMAP, batch, revision, session, signing-order, timestamp, and chain-anchor APIs are exposed under `protocol::v3`.
+
+### Canonical signature algorithm inventory
+
+| Identifier | Algorithm |
+| --- | --- |
+| `classic:ed25519` | Ed25519 |
+| `pq:composite-ml-dsa-44-ed25519` | RFC 10073 ML-DSA-44 + Ed25519 |
+| `pq:composite-ml-dsa-65-ed25519` | RFC 10073 ML-DSA-65 + Ed25519 |
+| `pq:composite-ml-dsa-65-ecdsa-p256` | RFC 10073 ML-DSA-65 + ECDSA P-256 |
+| `pq:falcon-512`, `pq:falcon-1024` | Falcon Round 3 compatibility |
+| `pq:ml-dsa-44`, `pq:ml-dsa-65`, `pq:ml-dsa-87` | FIPS 204 ML-DSA |
+| `pq:slh-dsa-sha2-128s`, `pq:slh-dsa-sha2-128f` | FIPS 205 SLH-DSA |
+| `pq:slh-dsa-sha2-192s`, `pq:slh-dsa-sha2-192f` | FIPS 205 SLH-DSA |
+| `pq:slh-dsa-sha2-256s`, `pq:slh-dsa-sha2-256f` | FIPS 205 SLH-DSA |
+| `pq:slh-dsa-shake-128s`, `pq:slh-dsa-shake-128f` | FIPS 205 SLH-DSA |
+| `pq:slh-dsa-shake-192s`, `pq:slh-dsa-shake-192f` | FIPS 205 SLH-DSA |
+| `pq:slh-dsa-shake-256s`, `pq:slh-dsa-shake-256f` | FIPS 205 SLH-DSA |
+
+The default V3 signing profile is Ed25519 + ML-DSA-87. Registry membership does not claim external certification or independent cryptographic audit.
+
+---
+
 # Majik Signature Rust API Reference
 
 This guide describes the public Rust API, common workflows, protocol boundaries, and security-sensitive inputs. It complements the [README](./README.md), which covers installation and a first signature, and the [CLI guide](./CLI_README.md), which documents mjksig.

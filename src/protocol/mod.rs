@@ -1,8 +1,8 @@
 //! Explicit versioned protocol surfaces and shared operation contracts.
 //!
-//! V1 remains available for legacy signatures. V2 has separate models and
-//! canonical signing rules. Version detection is structural only; callers
-//! must still perform cryptographic verification with trusted keys.
+//! V1 and V2 remain available through explicit compatibility surfaces.
+//! V3 is the default for new signing operations. Version detection is
+//! structural only; callers must still verify using caller-trusted keys.
 
 pub mod envelope_handler;
 pub mod protocol_handler;
@@ -30,6 +30,7 @@ pub fn detect_signature_version(
     match version {
         Some(1) => Ok(SignatureProtocolVersion::V1),
         Some(2) => Ok(SignatureProtocolVersion::V2),
+        Some(3) => Ok(SignatureProtocolVersion::V3),
         Some(other) => Err(crate::core::errors::MajikSignatureError::validation(
             format!("Unsupported signature protocol version: {other}"),
             Some("version"),

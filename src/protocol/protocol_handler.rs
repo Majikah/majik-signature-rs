@@ -10,14 +10,8 @@ use std::io::Read;
 
 use crate::core::errors::MajikSignatureResult;
 
-/// Logical version implemented by a protocol handler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProtocolVersion {
-    /// Legacy fixed-field V1 signature protocol.
-    V1,
-    /// Current algorithm-agile V2 signature protocol.
-    V2,
-}
+/// Logical protocol version shared with the typed implementation registry.
+pub use crate::core::implementations::ProtocolVersion;
 
 /// Named arguments for signing an in-memory byte sequence.
 pub struct ProtocolSignInput<'a, TOptions> {
@@ -151,8 +145,8 @@ pub struct ProtocolVerifySessionFileInput<'a, TEnvelope, TOptions> {
 
 /// Common signing, parsing, signer-derivation, and verification surface.
 ///
-/// The associated types keep V1 and V2 records, options, signer models, and
-/// verification results distinct while allowing generic callers to dispatch
+/// The associated types keep V1, V2, and V3 records, options, signer models,
+/// and verification results distinct while allowing generic callers to dispatch
 /// through one version-aware contract.
 pub trait ProtocolHandler {
     /// Parsed, version-specific signature record type.

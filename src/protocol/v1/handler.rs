@@ -327,3 +327,17 @@ impl EnvelopeHandler for MajikSignatureEnvelope {
         MajikSignatureEnvelope::signatures(self)
     }
 }
+
+static V1_DESCRIPTOR: std::sync::LazyLock<crate::core::implementations::ProtocolImplementationDescriptor> =
+    std::sync::LazyLock::new(|| crate::core::implementations::ProtocolImplementationDescriptor {
+        version: crate::core::implementations::ProtocolVersion::V1,
+        name: "majik-signature-v1".to_string(),
+        capabilities: vec![crate::core::implementations::ProtocolCapability::SignatureRecords],
+        can_sign: true,
+        can_verify: true,
+    });
+impl crate::core::implementations::ProtocolImplementation for MajikSignatureV1 {
+    fn descriptor(&self) -> &crate::core::implementations::ProtocolImplementationDescriptor {
+        &V1_DESCRIPTOR
+    }
+}

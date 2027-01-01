@@ -31,6 +31,8 @@ jobs:
         run: |
           node --check scripts/generate-ts-v2-interop.mjs
           node --check scripts/verify-rust-v2-interop.mjs
+          node --check scripts/generate-ts-v3-interop.mjs
+          node --check scripts/verify-rust-v3-interop.mjs
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -58,6 +60,56 @@ jobs:
           path: Cargo.lock
           if-no-files-found: error
           retention-days: 1
+
+  rust-msrv:
+    name: Rust 1.89 MSRV
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.89
+      - name: Resolve dependencies on the declared MSRV
+        run: cargo generate-lockfile
+      - name: Validate locked metadata
+        run: cargo metadata --locked --format-version 1 > /dev/null
+      - name: Run complete locked all-feature workspace tests
+        run: cargo test --locked --workspace --all-features
+      - name: Validate Rustdoc on the MSRV
+        run: cargo doc --locked --workspace --no-deps
+
+  typescript-v3-interop:
+    name: TypeScript 3.0.1 V3 interoperability
+    needs: ci
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_call' || (github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) }}
+    runs-on: ubuntu-latest
+    env:
+      MAJIK_TS_SDK_DIR: ${{ github.workspace }}/majik-signature-ts
+      MAJIK_TS_V3_INTEROP_DIR: ${{ github.workspace }}/.ci/majik-ts-v3-interop
+    steps:
+      - uses: actions/checkout@v7
+      - name: Checkout pinned TypeScript 3.0.1 runtime
+        uses: actions/checkout@v7
+        with:
+          repository: Majikah/majik-signature
+          ref: 35b17b8a2a92623b2baf76b219979d2adf82f27c
+          path: majik-signature-ts
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install and build pinned TypeScript SDK
+        run: |
+          npm ci --prefix "$MAJIK_TS_SDK_DIR" --no-audit --no-fund
+          npm run --prefix "$MAJIK_TS_SDK_DIR" build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Generate TypeScript V3 fixtures
+        run: node scripts/generate-ts-v3-interop.mjs
+      - name: Resolve Rust dependencies for interop
+        run: cargo generate-lockfile
+      - name: Verify TypeScript fixtures with Rust and emit Rust fixtures
+        run: cargo test --locked --test ts_v3_interop -- --ignored --nocapture
+      - name: Verify Rust fixtures with TypeScript
+        run: node scripts/verify-rust-v3-interop.mjs
 
   # Run on pull requests, master pushes, and version-tag/reusable release checks.
   windows-cli-path-containment:

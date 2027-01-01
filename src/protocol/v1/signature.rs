@@ -2027,3 +2027,16 @@ type _MapAlias = MajikSignatureMap;
 
 /// V1 protocol record alias retained for version-explicit callers.
 pub type MajikSignatureRecordV1 = MajikSignature;
+
+impl crate::core::implementations::VersionedSignatureRecordContract for MajikSignature {
+    fn protocol_version(&self) -> crate::core::implementations::ProtocolVersion {
+        crate::core::implementations::ProtocolVersion::V1
+    }
+    fn signer_id(&self) -> &str {
+        MajikSignature::signer_id(self)
+    }
+    fn algorithms(&self) -> Vec<String> {
+        crate::core::signature::DEFAULT_SIGNATURE_ALGORITHMS.iter()
+            .map(|algorithm| (*algorithm).to_string()).collect()
+    }
+}

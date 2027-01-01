@@ -651,3 +651,20 @@ impl ProtocolHandler for MajikSignatureV2 {
         )
     }
 }
+
+static V2_DESCRIPTOR: std::sync::LazyLock<crate::core::implementations::ProtocolImplementationDescriptor> =
+    std::sync::LazyLock::new(|| crate::core::implementations::ProtocolImplementationDescriptor {
+        version: crate::core::implementations::ProtocolVersion::V2,
+        name: "majik-signature-v2".to_string(),
+        capabilities: vec![
+            crate::core::implementations::ProtocolCapability::SignatureRecords,
+            crate::core::implementations::ProtocolCapability::MultiSignatureEnvelope,
+        ],
+        can_sign: true,
+        can_verify: true,
+    });
+impl crate::core::implementations::ProtocolImplementation for MajikSignatureV2 {
+    fn descriptor(&self) -> &crate::core::implementations::ProtocolImplementationDescriptor {
+        &V2_DESCRIPTOR
+    }
+}

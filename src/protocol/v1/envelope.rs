@@ -1119,3 +1119,16 @@ fn validate_expected_signer_entry(entry: &Value, index: usize) -> R<()> {
     }
     Ok(())
 }
+
+impl crate::core::implementations::VersionedEnvelopeContract for MajikSignatureEnvelope {
+    fn protocol_version(&self) -> crate::core::implementations::ProtocolVersion {
+        crate::core::implementations::ProtocolVersion::V1
+    }
+    fn signature_count(&self) -> usize {
+        self.signatures().len()
+    }
+    fn algorithms(&self) -> Vec<String> {
+        self.allowed_signing_algorithms().iter()
+            .map(|algorithm| (*algorithm).to_string()).collect()
+    }
+}

@@ -1,9 +1,12 @@
 //! Default V3-first public facade with explicit V1/V2 compatibility namespaces.
 
+use std::io::Read;
+
 use majik_key::MajikKey;
 
 use crate::core::errors::MajikSignatureResult;
 use crate::core::hash::{HashAlgorithmId, MajikHash};
+use crate::core::hash::streaming::{hash_reader_with_algorithm, StreamingHashOptions};
 use crate::protocol::v3::embed::{
     EnvelopeInputV3, FileVerificationV3, SignFileDetachedV3Result, SignFileV3Options, SignFileV3Result,
     VerifyFileV3Options,
@@ -38,6 +41,18 @@ impl MajikSignature {
         MajikSignatureV3::sign(content, key, options)
     }
 
+    /// Sign a reader with V3 without materializing the complete content.
+    pub fn sign_stream<Rd: Read>(
+        reader: &mut Rd,
+        key: &MajikKey,
+        options: &SignOptionsV3,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> MajikSignatureResult<MajikSignatureRecordV3> {
+        let algorithm = options.hash_algorithm.unwrap_or(HashAlgorithmId::Sha256);
+        let hashed = hash_reader_with_algorithm(reader, algorithm, streaming)?;
+        MajikSignatureRecordV3::sign_digest(hashed.hash, key, options)
+    }
+
     /// Verify a V3 record against its original content and independently sourced signer keys.
     pub fn verify(
         record: &MajikSignatureRecordV3,
@@ -46,6 +61,24 @@ impl MajikSignature {
         options: Option<&VerifyOptionsV3>,
     ) -> MajikSignatureResult<VerificationResultV3> {
         MajikSignatureV3::verify(content, record, expected_signer, options)
+    }
+
+    /// Verify a reader against a V3 record without retaining the complete content.
+    pub fn verify_stream<Rd: Read>(
+        reader: &mut Rd,
+        record: &MajikSignatureRecordV3,
+        expected_signer: &ExpectedSignerV3,
+        options: Option<&VerifyOptionsV3>,
+        streaming: &mut StreamingHashOptions<'_>,
+    ) -> MajikSignatureResult<VerificationResultV3> {
+        let algorithm = record.content_hash()?.alg();
+        let hashed = hash_reader_with_algorithm(reader, algorithm, streaming)?;
+        MajikSignatureRecordV3::verify_digest(
+            &hashed.hash,
+            record,
+            expected_signer,
+            options.and_then(|value| value.now),
+        )
     }
 
     /// Verify a V3 commitment without claiming that original content was checked.

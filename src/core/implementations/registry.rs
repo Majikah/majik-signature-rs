@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::contracts::{ProtocolCapability, ProtocolImplementationDescriptor, ProtocolVersion};
+use super::contracts::{ProtocolImplementationDescriptor, ProtocolVersion};
 
 /// Executable protocol implementation registered by the host or crate.
 pub trait ProtocolImplementation: Send + Sync + std::fmt::Debug {
@@ -82,46 +82,16 @@ impl ProtocolImplementationRegistry {
         self.implementations.keys().copied().collect()
     }
 
-    /// Build a registry of the protocol surfaces currently shipped in this crate.
+    /// Build a registry backed by the executable V1, V2, and V3 protocol handlers.
     pub fn with_builtin_descriptors() -> Self {
         let mut registry = Self::new();
-        let builtins = [
-            ProtocolImplementationDescriptor {
-                version: ProtocolVersion::V1,
-                name: "majik-signature-v1".into(),
-                capabilities: vec![ProtocolCapability::SignatureRecords],
-                can_sign: true,
-                can_verify: true,
-            },
-            ProtocolImplementationDescriptor {
-                version: ProtocolVersion::V2,
-                name: "majik-signature-v2".into(),
-                capabilities: vec![
-                    ProtocolCapability::SignatureRecords,
-                    ProtocolCapability::MultiSignatureEnvelope,
-                ],
-                can_sign: true,
-                can_verify: true,
-            },
-        ];
-        for descriptor in builtins {
-            registry
-                .register(std::sync::Arc::new(DescriptorOnlyImplementation { descriptor }))
-                .expect("built-in versions are unique");
-        }
-        registry
-            .register(std::sync::Arc::new(crate::protocol::v3::handler::MajikSignatureV3))
+        registry.register(std::sync::Arc::new(crate::protocol::v1::handler::MajikSignatureV1))
+            .expect("the V1 implementation is registered exactly once");
+        registry.register(std::sync::Arc::new(crate::protocol::v2::handler::MajikSignatureV2))
+            .expect("the V2 implementation is registered exactly once");
+        registry.register(std::sync::Arc::new(crate::protocol::v3::handler::MajikSignatureV3))
             .expect("the V3 implementation is registered exactly once");
         registry
     }
 }
 
-#[derive(Debug)]
-struct DescriptorOnlyImplementation {
-    descriptor: ProtocolImplementationDescriptor,
-}
-impl ProtocolImplementation for DescriptorOnlyImplementation {
-    fn descriptor(&self) -> &ProtocolImplementationDescriptor {
-        &self.descriptor
-    }
-}
