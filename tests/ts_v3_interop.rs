@@ -65,7 +65,7 @@ fn verifies_typescript_v3_fixtures_and_emits_rust_v3_fixtures() {
     let policy = EnvelopePolicyV3 {
         version: 3,
         issuer_signer_id: key.fingerprint().to_string(),
-        issuer_algorithms: vec!["classic:ed25519".into()],
+        issuer_algorithms: vec!["classic:ed25519".into(), "pq:ml-dsa-87".into()],
         signers: EnvelopeSignerRuleV3::Open,
         algorithms: EnvelopeAlgorithmRuleV3::Issuer,
         required_signers: None,
@@ -76,7 +76,7 @@ fn verifies_typescript_v3_fixtures_and_emits_rust_v3_fixtures() {
         CONTENT,
         &key,
         &SignOptionsV3 {
-            algorithms: Some(vec!["classic:ed25519".into()]),
+            algorithms: Some(vec!["classic:ed25519".into(), "pq:ml-dsa-87".into()]),
             hash_algorithm: Some(HashAlgorithmId::Sha256),
             content_type: Some("text/plain".into()),
             timestamp: Some(TIMESTAMP.into()),
@@ -89,7 +89,11 @@ fn verifies_typescript_v3_fixtures_and_emits_rust_v3_fixtures() {
     )
     .unwrap();
     let envelope = empty.with_signature(&record).unwrap();
-    let signer = MajikSignatureV3::expected_signer_from_key(&key, &["classic:ed25519".to_string()]).unwrap();
+    let signer = MajikSignatureV3::expected_signer_from_key(
+        &key,
+        &["classic:ed25519".to_string(), "pq:ml-dsa-87".to_string()],
+    )
+    .unwrap();
 
     fs::write(dir.join("rust-record.cbor"), record.to_cbor_bytes().unwrap()).unwrap();
     fs::write(dir.join("rust-envelope.cbor"), envelope.to_cbor_bytes().unwrap()).unwrap();

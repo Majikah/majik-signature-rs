@@ -32,6 +32,109 @@ impl MajikSignature {
         crate::core::implementations::ProtocolVersion::V3
     }
 
+    /// Sign raw message bytes with one algorithm registered by this Rust build.
+    ///
+    /// This primitive API does not create a V3 record, policy commitment, or
+    /// content digest. Use the versioned record APIs when protocol evidence is
+    /// required. The supplied Majik Key must contain the selected signature key.
+    pub fn sign_bytes(message: &[u8], key: &MajikKey, algorithm: &str) -> MajikSignatureResult<Vec<u8>> {
+        Self::sign_bytes_with_context(message, key, algorithm, &[])
+    }
+
+    /// Sign raw message bytes with an optional algorithm-specific context.
+    ///
+    /// Non-empty contexts are accepted only by ML-DSA, SLH-DSA, and RFC 10073
+    /// composite handlers. Composite contexts are passed as bytes without text
+    /// normalization.
+    pub fn sign_bytes_with_context(
+        message: &[u8],
+        key: &MajikKey,
+        algorithm: &str,
+        context: &[u8],
+    ) -> MajikSignatureResult<Vec<u8>> {
+        crate::core::signature::SignatureHandlerRegistry::require(algorithm)?;
+        let key_id = majik_key::KeyId::parse(algorithm).ok_or_else(|| {
+            crate::core::errors::MajikSignatureError::validation(
+                format!("No Majik Key identifier is registered for {algorithm}"),
+                Some("algorithm"),
+            )
+        })?;
+        let adapter = crate::core::signature::MajikKeySignatureAdapter::new(key);
+        let private_key = adapter.private_key(key_id)?;
+        crate::core::signature::SignatureValidator::validate_private_key(
+            algorithm,
+            &private_key,
+            "privateKey",
+        )?;
+        crate::core::signature::MajikSignatureHandler::sign_with_context(
+            algorithm,
+            message,
+            &private_key,
+            context,
+        )
+    }
+
+    /// Return the public key for a registered signature algorithm from a Majik Key.
+    ///
+    /// Public-key extraction does not establish signer identity or trust.
+    pub fn public_key_from_majik_key(key: &MajikKey, algorithm: &str) -> MajikSignatureResult<Vec<u8>> {
+        crate::core::signature::SignatureHandlerRegistry::require(algorithm)?;
+        let key_id = majik_key::KeyId::parse(algorithm).ok_or_else(|| {
+            crate::core::errors::MajikSignatureError::validation(
+                format!("No Majik Key identifier is registered for {algorithm}"),
+                Some("algorithm"),
+            )
+        })?;
+        let adapter = crate::core::signature::MajikKeySignatureAdapter::new(key);
+        let public_key = adapter.public_key(key_id)?;
+        crate::core::signature::SignatureValidator::validate_public_key_bytes(
+            algorithm,
+            &public_key,
+            "publicKey",
+        )
+    }
+
+    /// Verify raw message bytes using a caller-supplied public key and registered algorithm.
+    ///
+    /// This primitive API does not establish signer identity. The application is
+    /// responsible for sourcing and trusting the public key independently.
+    pub fn verify_bytes(
+        message: &[u8],
+        signature: &[u8],
+        public_key: &[u8],
+        algorithm: &str,
+    ) -> MajikSignatureResult<bool> {
+        Self::verify_bytes_with_context(message, signature, public_key, algorithm, &[])
+    }
+
+    /// Verify raw message bytes with an optional algorithm-specific context.
+    pub fn verify_bytes_with_context(
+        message: &[u8],
+        signature: &[u8],
+        public_key: &[u8],
+        algorithm: &str,
+        context: &[u8],
+    ) -> MajikSignatureResult<bool> {
+        crate::core::signature::SignatureHandlerRegistry::require(algorithm)?;
+        let public_key = crate::core::signature::SignatureValidator::validate_public_key_bytes(
+            algorithm,
+            public_key,
+            "publicKey",
+        )?;
+        let signature = crate::core::signature::SignatureValidator::validate_signature_bytes(
+            algorithm,
+            signature,
+            "signature",
+        )?;
+        crate::core::signature::MajikSignatureHandler::verify_with_context(
+            algorithm,
+            message,
+            &signature,
+            &public_key,
+            context,
+        )
+    }
+
     /// Sign content using the V3 signature-record protocol and an explicit policy hash.
     pub fn sign(
         content: &[u8],
